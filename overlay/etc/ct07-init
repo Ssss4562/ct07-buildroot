@@ -1,0 +1,47 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin TZ=MSK-3
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755 tmpfs /run
+mkdir -p /dev/pts /dev/shm /run/dropbear /run/phone /run/lock /run/log
+chmod 700 /run/phone /run/dropbear
+mount -t devpts -o mode=620,gid=5 devpts /dev/pts
+ln -sf /proc/self/fd /dev/fd
+hostname ct07-br
+echo 1 >/proc/sys/kernel/printk
+ip link set lo up
+echo "172.16.42.2 ct07-usb-host" >>/etc/hosts
+test "$(date +%s)" -ge "$(cat /etc/epoch)" || date -u -s "@$(cat /etc/epoch)"
+case " $(cat /proc/cmdline) " in *" ct07.test=virt "*)
+ ip link set eth0 name usb0
+ /usr/bin/ct07 --preview o >/run/test.ppm && echo 'UI OK'
+ /etc/usb &
+ sleep 4
+ cat /proc/mounts
+ cat /usr/lib/os-release
+ ip addr show usb0
+ ps
+ echo 'CT07-QEMU ready'
+ exit 0;;
+esac
+/etc/storage >/run/storage.log 2>&1 || echo "RAM fallback" >>/run/storage.log
+( /etc/card; touch /run/card-done ) </dev/null >/run/card.log 2>&1 &
+/etc/jvm >/run/jvm.log 2>&1 || :
+/etc/usb >/run/usb.log 2>&1 &
+/etc/modem </dev/null >/run/modem.log 2>&1 &
+if [ -s /userdata/opt/ct07-desktop/wifi/wifi.conf ]; then /etc/connect </dev/null >/dev/null 2>&1 & fi
+(
+ for i in $(seq 1 50);do
+  [ -c /dev/fb0 ] && [ -c /dev/input/event1 ] && break
+  sleep 0.2
+ done
+ chvt 1
+ for i in 1 2 3; do
+  /usr/bin/ct07
+  echo "UI exited $?"
+  sleep 2
+ done
+ echo 'Restarting CT07'
+ sleep 6
+ reboot -f
+) </dev/null >/run/display.log 2>&1 &

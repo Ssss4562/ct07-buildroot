@@ -1,0 +1,105 @@
+#!/bin/bash
+# Test the real ARM64 daemon against the host adb. In this VM only, two FIFOs
+# replace USB bulk endpoints. A local virtio channel carries the bytes.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+base=$PWD
+d=$(mktemp -d "$base/work/adb-test.XXXXXX")
+port=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+serial=127.0.0.1:$port
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+cleanup() {
+    adb disconnect "$serial" >/dev/null 2>&1 || :
+    if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || :; wait "$pid" || :; fi
+    rm -rf "$d"
+}
+trap cleanup EXIT
+mkdir -p "$d/etc"
+extra=(check-adb)
+if [[ ${2:-} == --staged ]]; then
+    mkdir -p "$d/usr/bin"
+    cp work/adb/adbd "$d/usr/bin"
+    extra+=(usr/bin/adbd)
+fi
+case "${1:---once}" in
+    --once) action=Y ;;
+    --untrusted) action=N ;;
+    --remember) action=S ;;
+    *) exit 2 ;;
+esac
+echo "$action" >"$d/decision"
+extra+=(decision)
+cat >"$d/check-adb" <<'SH'
+#!/bin/sh
+set -ex
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/usb-ffs/adb
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /run
+mkdir -p /run/phone
+cd /dev/usb-ffs/adb
+touch ep0
+mkfifo ep1 ep2
+ls /dev/vport*
+adbd </dev/null &
+sleep 1
+test -s ep0
+exec 7<>/dev/vport0p1
+cat ep2 >&7 &
+(
+    while [ ! -s /run/adb-request ]; do sleep 0.1; done
+    read id hash </run/adb-request
+    test "${#hash}" = 64
+    echo "Fingerprint $hash"
+    echo "$id $(cat /decision)" >/run/adb-reply.test
+    mv /run/adb-reply.test /run/adb-reply
+    while [ -e /run/adb-request ]; do sleep 0.1; done
+    echo DECIDED
+) &
+echo 'CT07 ADB ready'
+while :; do cat <&7 >ep1; sleep 0.1; done
+SH
+chmod +x "$d/check-adb"
+(cd "$d"; printf '%s\n' "${extra[@]}"|cpio --quiet -o -H newc) >"$d/extra"
+cat work/buildroot-*/output/images/rootfs.cpio "$d/extra" >"$d/initrd"
+log=work/adb-vm.log
+qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+ -nic none -device virtio-rng-device -kernel "$kernel" -initrd "$d/initrd" \
+ -device virtio-serial-device -chardev socket,id=wire,host=127.0.0.1,port=$port,server=on,wait=off,nodelay=on \
+ -device virtserialport,chardev=wire,name=usbtest \
+ -append 'console=ttyAMA0 rdinit=/check-adb loglevel=4 panic=1' >"$log" 2>&1 &
+pid=$!
+for i in {1..100}; do grep -q 'CT07 ADB ready' "$log" && break; sleep .2; done
+grep -q 'CT07 ADB ready' "$log" || { tail -18 "$log"; exit 1; }
+timeout 12 adb connect "$serial" || :
+for i in {1..100}; do grep -q '^DECIDED' "$log" && break; sleep .1; done
+grep -q '^DECIDED' "$log" || { tail -18 "$log"; exit 1; }
+fingerprint=$(cut -d' ' -f1 "$HOME/.android/adbkey.pub" |base64 -d|sha256sum|cut -d' ' -f1|tr a-f A-F)
+grep -q "^Fingerprint $fingerprint" "$log" || { echo "Fingerprint mismatch"; exit 1; }
+a=(timeout 60 adb -s "$serial")
+if [[ ${1:-} == --untrusted ]]; then
+    sleep .5
+    adb devices | awk -v id="$serial" '$1==id && $2=="unauthorized" {ok=1} END{exit !ok}'
+    if "${a[@]}" shell true >"$d/check" 2>&1; then exit 1; fi
+    grep -qi unauthorized "$d/check"
+    echo 'Untrusted host rejected'
+    exit 0
+fi
+"${a[@]}" wait-for-device
+test "$("${a[@]}" get-state)" = device
+if [ "$action" = S ]; then
+    "${a[@]}" shell 'cat /run/phone/.adb-trusted' | grep -q "$fingerprint"
+else
+    "${a[@]}" shell 'test ! -e /run/phone/.adb-trusted && echo ONCE' | grep -q ONCE
+fi
+adb devices -l | grep -F "$serial" | grep -F 'device:ct07'
+"${a[@]}" shell 'echo CT07-ADB-HOST' | grep -q CT07-ADB-HOST
+"${a[@]}" shell 'echo CT07; uname -m; id'
+dd if=/dev/urandom of="$d/sent" bs=1024 count=1024 status=none
+"${a[@]}" push "$d/sent" /run/Проверка.bin
+"${a[@]}" pull /run/Проверка.bin "$d/received"
+cmp "$d/sent" "$d/received"
+echo 'VM shell + sync OK'

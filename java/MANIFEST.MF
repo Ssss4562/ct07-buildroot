@@ -1,0 +1,7 @@
+MIDlet-Name: Keypad
+MIDlet-1: Keypad,,Keys
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: CT07
+MicroEdition-Configuration: CLDC-1.1
+MicroEdition-Profile: MIDP-2.0
+

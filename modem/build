@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/..
+mt="$HOME/pmos-ct07/mtk-oss"
+cc=(work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -Os -Wall -s -I"$mt/platform/mt6735-k3.18" -I"$mt/common/config")
+"${cc[@]}" modem/monitor.c -o work/mdinit
+"${cc[@]}" -Imodem -static "$mt/components/ccci/src/ccci_fsd/ccci_fsd.c" "$mt/common/config/mtkoss_config.c" -o work/fsd
+"${cc[@]}" modem/at.c -o work/atcheck
+"${cc[@]}" modem/cell.c -o work/cell
+mux="$mt/components/ccci/src/gsm0710muxd"
+# On warm handover from a running AT service EIND 128 has already been consumed.
+# CCCI may already be ready by the time the serial device opens. If no
+# notification arrives within one timeout, still require AT/OK before CMUX.
+sed -e 's/if (poll_modem_ready() < 0)/if (access("\/run\/mux-warm",F_OK) \&\& poll_modem_ready() < 0)/' \
+    -e '/^int poll_modem_ready(void) {$/a\    const time_t deadline = time(NULL) + HANDSHAKE_TIMEOUT;' \
+    -e '/^int poll_modem_ready(void) {$/,/^}$/s/if (serial_read_into(HANDSHAKE_TIMEOUT)/if (time(NULL) >= deadline \&\& !access("\/run\/baseband\/ready",F_OK)) return 0;\n        if (serial_read_into(HANDSHAKE_TIMEOUT)/' \
+    "$mux/modem.c" > work/mux-modem.c
+grep -q 'time(NULL) >= deadline' work/mux-modem.c
+"${cc[@]}" -Imodem/mux -I"$mux" "$mux"/{main,channel,frame,loop}.c work/mux-modem.c "$mt/common/config/mtkoss_config.c" -o work/muxd
+./voice/build

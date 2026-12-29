@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+./phone 'set -e
+test -e /etc/ct07-buildroot && test -f /run/baseband/ready
+old=$(pidof cell)
+test "$(readlink /proc/$old/exe)" = /usr/bin/cell
+if test -e /run/call; then grep -q "^0 " /run/call; fi
+test ! -e /run/packet.dns
+cat >/usr/bin/cell.new
+chmod 755 /usr/bin/cell.new
+mv /usr/bin/cell.new /usr/bin/cell
+kill "$old"
+sleep 1
+setsid /usr/bin/cell </dev/null >>/run/modem.log 2>&1 &' <work/cell
+sleep 3
+./phone 'pidof cell && test -S /run/ct07-control && cat /run/cell'

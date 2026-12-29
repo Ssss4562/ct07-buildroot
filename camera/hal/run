@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run only over the local USB cable, never via another route or through MTP.
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+kind=${1:-factory}
+case "$kind" in
+    factory|r8j) files=(launch probe system) ;;
+    dual) files=(seninf) ;;
+    *) exit 2;;
+esac
+dev=/sys/bus/usb/devices/1-4
+if [[ $(cat "$dev/product" 2>/dev/null) != CT07-Buildroot || $(cat "$dev/idProduct" 2>/dev/null) != d001 ]]; then
+    echo 'CT07 USB network required' >&2
+    exit 3
+fi
+iface=$(ip route get 172.16.42.1 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
+[[ -n $iface && -d "$dev":1.0/net/"$iface" ]] || { echo 'Run ./wait-usb first' >&2; exit 3; }
+camera/hal/build "$kind"
+remote=$(cat camera/hal/device.sh)
+tar -C "work/hal-$kind" -cf - "${files[@]}" | ./phone "kind=$kind
+$remote" 2>&1 | tee "work/hal-$kind.device"

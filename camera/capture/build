@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+base=$PWD
+mkdir -p work/capture/system/{lib/hw,vendor/lib,bin}
+cd work/capture
+if [[ ! -e ready ]]; then
+python3 - "$HOME/ctyon/system.img" <<'PY'
+from pathlib import Path
+import sys,subprocess,re
+def get(path):
+    dest=Path("system"+path)
+    if dest.exists() and dest.stat().st_size: return dest
+    subprocess.run(["debugfs","-R","dump "+path+" "+str(dest),sys.argv[1]],stderr=subprocess.DEVNULL,check=True)
+    if not dest.is_file(): raise RuntimeError(path)
+    return dest
+get('/bin/linker').chmod(0o755)
+todo={'hw/camera.mt6737t.so','hw/gralloc.mt6737t.so','libcam_platform.so','libcam.device1.so'}
+done=set()
+while todo:
+    name=todo.pop()
+    try: p=get('/lib/'+name)
+    except RuntimeError: p=get('/vendor/lib/'+name)
+    done.add(name)
+    todo.update(set(re.findall(r'NEEDED.*?\[([^]]+)\]',subprocess.check_output(['readelf','-d',str(p)],text=True)))-done)
+print(len(done),'libraries')
+PY
+touch ready
+fi
+clang --target=armv7a-linux-androideabi23 -mthumb -fPIE -fno-stack-protector -Os -fuse-ld=lld \
+ -nostdlib -pie -Wl,--export-dynamic -Wl,--allow-shlib-undefined,-e,_start,--dynamic-linker=/system/bin/linker \
+ "$base/camera/capture/client.c" -Lsystem/lib -lc -ldl -o probe
+"$base"/work/buildroot-*/output/host/bin/aarch64-linux-gcc -static -Os -Wall -Wextra -Werror -s "$base/camera/hal/launch.c" -o launch
+du -sh .
+if [[ ! -s system.tgz || ready -nt system.tgz ]]; then
+    tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - system |gzip -n -6 > system.tgz.new
+    mv system.tgz.new system.tgz
+fi
+sha256sum system.tgz |cut -d' ' -f1 >system.sha256

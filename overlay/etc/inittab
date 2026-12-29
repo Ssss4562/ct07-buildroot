@@ -1,0 +1,2 @@
+::sysinit:/etc/ct07-init
+::shutdown:/bin/sync

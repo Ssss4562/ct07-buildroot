@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+f=private/ct07-$(date +%Y%m%d-%H%M%S).tar
+./phone 'test -f /etc/ct07-buildroot && cd /run/phone && tar cf - .' >"$f.part"
+tar tf "$f.part" >/dev/null
+mv "$f.part" "$f"
+echo "$PWD/$f"

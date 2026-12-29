@@ -1,0 +1,21 @@
+#!/bin/sh
+# Wi-Fi retains priority. Keep DNS from DHCP if it is active.
+set -eu
+test -e /etc/ct07-buildroot
+if [ "$1" = down ]; then
+ ip link set ccmni0 down || :
+ ip addr flush dev ccmni0 || :
+ if [ -f /run/packet.dns ] && cmp -s /run/packet.dns /run/resolv.conf;then
+  rm -f /run/resolv.conf
+ fi
+ rm -f /run/packet.dns
+ exit
+fi
+ip link set ccmni0 up
+ip addr replace "$2/32" dev ccmni0
+ip route add default dev ccmni0 metric 80
+printf 'nameserver %s\nnameserver %s\n' "$3" "$4" >/run/packet.dns
+if ! ip route |grep -q '^default .*dev wlan0';then
+ cp /run/packet.dns /run/resolv.conf
+ chmod 644 /run/resolv.conf
+fi

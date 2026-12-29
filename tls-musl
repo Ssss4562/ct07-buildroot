@@ -1,0 +1,10 @@
+#!/bin/bash
+# Linux/musl provides SYS_getrandom just like glibc. Use upstream Linux polling.
+set -eu
+cd "$(dirname "$0")"
+./br mbedtls-patch
+f=work/buildroot-2026.02.3/output/build/mbedtls-3.6.6/library/entropy_poll.c
+if grep -q 'defined(__linux__) && defined(__GLIBC__)' "$f";then
+ sed -i 's/(defined(__linux__) \&\& defined(__GLIBC__))/defined(__linux__)/' "$f"
+ ./br mbedtls-rebuild
+fi

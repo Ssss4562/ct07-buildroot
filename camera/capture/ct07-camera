@@ -1,0 +1,37 @@
+#!/bin/sh
+# fd 0 is an unlinked, caller-owned tmpfs file with one NV21 frame.
+set -eu
+case "$1" in 0|1|test0|test1) ;; *) exit 2;; esac
+test -f /etc/ct07-buildroot
+test -f /run/persistent
+grep -q ' /run tmpfs ' /proc/mounts
+grep -q '^0 ' /run/call
+exec 8>/run/lock/ct07-hal
+flock -n 8
+test "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -gt 98304
+root=/usr/lib/ct07-camera
+cache=/run/ct07-camlib
+umask 022
+d=$(mktemp -d /run/ct07-hal.XXXXXX)
+trap 'cd / && rm -rf "$d"' EXIT
+cd "$d"
+if ! cmp -s "$root/system.sha256" "$cache/verified"; then
+    archive=/userdata/ct07-camera/system.tgz
+    test ! -L "$archive"
+    echo "$(cat "$root/system.sha256")  $archive" |sha256sum -c - >/dev/null
+    mkdir -m700 libs
+    gzip -dc "$archive" | tar -xf - -C libs
+    cp "$root/system.sha256" libs/verified
+    if [ -e "$cache" ]; then mv "$cache" old; fi
+    mv libs "$cache"
+fi
+cp -al "$cache/system" .
+cp "$root/probe" .
+mkdir -p sys/bus/platform/drivers/dev_info sys/disp sys/devices/system/cpu
+for node in sys/bus/platform/drivers/dev_info/dev_info sys/disp/dbg4 sys/devices/system/cpu/online; do
+    cat "/$node" >"$node"
+done
+case "$1" in *1) touch front;; esac
+case "$1" in 0|1) touch live;; esac
+grep -q '^0 ' /run/call
+"$root/launch" capture 8>&-

@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+s=/sys/class/android_usb/android0
+for i in $(seq 1 60); do
+ [ -e "$s/enable" ] && break
+ [ -e /sys/class/net/usb0 ] && break
+ sleep 0.2
+done
+if [ -e "$s/enable" ]; then
+ # A saved choice only positions the cursor. Data needs a keypress on each cable.
+ exec /etc/usb-mode charge
+fi
+# The QEMU network is virtio and has no Android USB gadget.
+for i in $(seq 1 60); do
+ for net in usb0 rndis0; do
+  [ -e "/sys/class/net/$net" ] || continue
+  ip link set "$net" up
+  ip addr add 172.16.42.1/24 dev "$net"
+  cat >/run/udhcpd.conf <<END
+interface $net
+start 172.16.42.2
+end 172.16.42.2
+max_leases 1
+lease_file /run/udhcpd.leases
+option subnet 255.255.255.0
+END
+  touch /run/udhcpd.leases
+  udhcpd -f /run/udhcpd.conf &
+  exec dropbear -F -E -s -R -p 172.16.42.1:22
+ done
+ sleep 0.2
+done
+exit 1

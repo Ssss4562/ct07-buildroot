@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p work private dist
+chmod 700 private dist
+br=work/buildroot-2026.02.3
+if [ ! -f "$br/Makefile" ]; then
+ curl -fLSs https://buildroot.org/downloads/buildroot-2026.02.3.tar.xz -o work/br.tar.xz
+ echo '5a59e7501b0b4ec52c41f4bfa79412320e0b37eae5f719605a258e8d0c6fc7fb  work/br.tar.xz'|sha256sum -c -
+ tar -C work -xf work/br.tar.xz
+fi
+if [[ ! -e "$br/.config" || ct07_defconfig -nt "$br/.config" ]];then
+ ./br defconfig BR2_DEFCONFIG="$PWD/ct07_defconfig"
+fi
+./br toolchain libxml2 libcurl mpg123 jpeg-turbo
+./tls-musl
+./helpers
+./camera/capture/build
+./adb/build
+./modem/build
+./mtp/build
+if [[ ${1:-} == --public || ! -e private/userdata.uuid ]]; then exec ./release/build; fi
+./ui
+./br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/post-build"
+python3 pack.py

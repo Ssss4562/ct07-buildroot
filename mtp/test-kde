@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+test "$(cat /sys/bus/usb/devices/1-4/product)" = CT07-Buildroot
+test "$(cat /sys/bus/usb/devices/1-4/idProduct)" = 4ee1
+test "$(kioclient ls mtp:/ |grep -cx CT07)" = 1
+t=$(mktemp -d "$PWD/work/mtp/check-XXXXXXXX")
+file="Проверка-${t##*-}.bin"
+echo "$file"
+dd if=/dev/urandom of="$t/$file" bs=1M count=1 status=none
+for folder in CT07/Downloads microSD;do
+ uri="mtp:/CT07/$folder/$file"
+ timeout 10 kioclient --noninteractive copy "file://$t/$file" "$uri"
+ timeout 10 kioclient --noninteractive cat "$uri" >"$t/back.bin"
+ cmp "$t/$file" "$t/back.bin"
+ timeout 8 kioclient --noninteractive remove "$uri"
+ echo "$folder: 1 MiB roundtrip and cleanup OK"
+done
+unlink "$t/back.bin"
+unlink "$t/$file"
+rmdir "$t"

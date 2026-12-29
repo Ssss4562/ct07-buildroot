@@ -1,0 +1,14 @@
+#!/bin/bash
+# Called after compiling the common tools. The public variant has its own resources.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+if [[ ! -f work/ct07-boot64-v3-pcm.img ]]; then
+    curl -fsSL https://github.com/Ssss4562/pmos-ct07/releases/download/v4.0.0-ml.3/ct07-boot64-v3-pcm.img -o work/ct07-boot64-v3-pcm.img
+fi
+echo '3addf626b05983642c54bbfbd62f7ee18745e0662854fa02621b176c39bbb6f3  work/ct07-boot64-v3-pcm.img' | sha256sum -c -
+./release/screens
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+"$cc" -Os -std=gnu11 -Wall -Wextra -Iwork/public src/phone.c -s -ljpeg -o work/public/ct07
+./br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/release/post-build"
+python3 pack.py --public
+(cd dist/public && sha256sum -c SHA256SUMS)

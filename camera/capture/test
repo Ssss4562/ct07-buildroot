@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -Iwork camera/capture/test.c -ljpeg -s -o work/test-capture
+ip route get 172.16.42.1|grep -q 'dev enp0s20f0u4 '
+./phone 'set -eu
+test -f /etc/ct07-buildroot
+grep -q "^0 " /run/call
+grep -q " /run tmpfs " /proc/mounts
+umask 077
+d=$(mktemp -d /run/ct07-photo.XXXXXX)
+trap "cd / && rm -rf $d" EXIT
+cd "$d"
+cat >test-capture
+chmod 700 test-capture
+./test-capture </dev/null
+set -- IMG*.jpg
+test "$#" = 2
+for f do
+    /usr/bin/picture <"$f" >verify
+    test "$(wc -c <verify)" = 230400
+    echo "JPEG decoded, $(wc -c <"$f") bytes"
+done' < work/test-capture

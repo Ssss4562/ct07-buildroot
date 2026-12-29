@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/..
+mkdir -p work/j/classes work/j/test
+cd work/j
+if [ ! -e classes/CT07.class ] || [ ../../java/CT07.java -nt classes/CT07.class ];then javac --release 8 -encoding UTF-8 -d classes $(find freej2me/src -name '*.java') ../../java/CT07.java;fi
+javac --release 8 -cp classes -d test ../../java/Keys.java
+jar cf me.jar -C classes . -C freej2me/resources .
+jar cfm Keys.jar ../../java/MANIFEST.MF -C test .

@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/..
+mt="$HOME/pmos-ct07/mtk-oss"
+mkdir -p work/voice
+python3 voice/config.py
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -Wextra -Iwork/voice -I"$mt/platform/mt6735-k3.18" voice/voice.c -lasound -s -o work/talk

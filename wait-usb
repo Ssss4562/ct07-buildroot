@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+umask 077
+dev=/sys/bus/usb/devices/1-4
+for i in {1..80}; do
+ if [[ $(cat "$dev/product" 2>/dev/null || true) == CT07-Buildroot ]];then
+  for path in "$dev":*/net/*;do
+   [ -d "$path" ] || continue
+   iface=${path##*/}
+   if ! ip -4 addr show dev "$iface"|grep -q '172.16.42.2/24';then
+     sudo -n ip link set "$iface" up
+     sudo -n ip addr replace 172.16.42.2/24 dev "$iface"
+   fi
+   ip route get 172.16.42.1 |grep -q "dev $iface " || continue
+   if ssh-keyscan -T 15 -t ed25519 172.16.42.1 >private/host.new 2>/dev/null && [ -s private/host.new ];then
+    mv private/host.new private/host
+    ./phone 'test -f /etc/ct07-buildroot && test "$(hostname)" = ct07-br && uname -a && cat /etc/os-release && cat /run/display.log' || continue
+    ./phone "date -u -s @$(date +%s)"
+    exit 0
+   fi
+  done
+ fi
+ sleep 1
+done
+echo 'No CT07-Buildroot SSH on 1-4' >&2
+exit 1

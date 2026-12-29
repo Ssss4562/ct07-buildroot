@@ -1,0 +1,25 @@
+#!/bin/bash
+# Optional host inputs for a new Java setup. Does not connect to the phone.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/j
+cd work/j
+version=zulu8.98.0.201-ca-jre8.0.514-linux_musl_aarch64
+if [[ ! -s jre.tar.gz ]];then
+ curl -fsSL "https://cdn.azul.com/zulu/bin/$version.tar.gz" -o jre.tar.gz.new
+ mv jre.tar.gz.new jre.tar.gz
+fi
+echo '67d1d3b9c9fc90d0c99b9d501fe609d32774814bc965afe049f097cb5e754486  jre.tar.gz'|sha256sum -c -
+if [[ ! -d jre ]];then
+ mkdir jre.new
+ tar --strip-components=1 -C jre.new -xf jre.tar.gz
+ mv jre.new jre
+fi
+test -x jre/bin/java
+rev=eb4ac87e9a0b212ba701691eb67ee4892b2b1173
+if [[ ! -d freej2me ]];then
+ git clone --no-checkout https://github.com/hex007/freej2me.git freej2me
+ git -C freej2me checkout --detach "$rev"
+fi
+test "$(git -C freej2me rev-parse HEAD)" = "$rev"
+exec ../../java/build

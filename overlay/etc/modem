@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+umask 077
+test -f /etc/ct07-buildroot
+test "$(uname -r)" = 3.18.140
+grep -q '^md1:1/0/0 ' /sys/kernel/ccci/boot
+! pidof mdinit >/dev/null
+test ! -e /run/baseband
+b=/run/baseband
+mkdir -p "$b/data/nvram" "$b/protect_f" "$b/protect_s" "$b/system/etc/firmware" "$b/dev" /run/mdsource
+mkdir -p /run/ct07-wifi/fw
+if [ ! -e /etc/firmware ];then ln -s /run/ct07-wifi/fw /etc/firmware;fi
+test "$(readlink /etc/firmware)" = /run/ct07-wifi/fw
+source_mount(){
+ grep -q "^PARTNAME=$2$" /sys/class/block/mmcblk0p$1/uevent
+ mount -t ext4 -o ro,noload,nodev,nosuid,noexec "/dev/mmcblk0p$1" /run/mdsource
+ trap 'umount /run/mdsource' EXIT
+}
+source_close(){
+ umount /run/mdsource
+ trap - EXIT
+}
+source_mount 20 system
+cp /run/mdsource/etc/firmware/modem_1_lwg_n.img /run/mdsource/etc/firmware/dsp_1_lwg_n.bin /etc/firmware/
+source_close
+(cd /etc/firmware; sha256sum -c - <<'SUM'
+cd8dd7a965bf15360f0193f2dce151748d1754f17632e9af1839991ca5a6988e  dsp_1_lwg_n.bin
+94fa01a20a7d9f9572e227de3bedcdea494ed208deec9625da806a8d2929469b  modem_1_lwg_n.img
+SUM
+)
+cp /etc/firmware/dsp_1_lwg_n.bin "$b/system/etc/firmware/"
+source_mount 18 nvdata
+cp -a /run/mdsource/md /run/mdsource/md_cmn "$b/data/nvram/"
+source_close
+source_mount 3 protect1
+cp -a /run/mdsource/md "$b/protect_f/"
+source_close
+source_mount 4 protect2
+cp -a /run/mdsource/md "$b/protect_s/"
+source_close
+cp /usr/bin/fsd "$b/fsd"
+touch "$b/dev/ccci_fs"
+mount -o bind /dev/ccci_fs "$b/dev/ccci_fs"
+setsid chroot "$b" /fsd 0 </dev/null >/run/fsd.log 2>&1 &
+sleep 1
+pidof fsd >/dev/null
+ls -l /proc/$(pidof fsd)/fd |grep -q 'ccci_fs'
+sync
+setsid /usr/bin/mdinit </dev/null >/run/mdinit.log 2>&1 &
+for i in $(seq 1 30);do
+ if [ -f /run/baseband/ready ];then
+  mkdir -p /dev/radio
+  chmod 700 /dev/radio
+  setsid /usr/bin/muxd -s /dev/ttyC0 -f 512 -n 8 -m basic </dev/null >/run/mux.log 2>&1 &
+  for j in $(seq 1 40);do
+    [ -c /dev/radio/ptty2cmd1 ] && break
+    sleep 1
+  done
+  test -c /dev/radio/ptty2cmd1
+  sleep 1
+  exec /usr/bin/cell
+ fi
+ sleep 1
+done
+exit 1

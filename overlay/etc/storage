@@ -1,0 +1,32 @@
+#!/bin/sh
+# Rely on three independent v3 markers before using any writable storage.
+set -eu
+umask 077
+dev=/dev/mmcblk0p22
+mkdir -p /userdata /run/phone
+for dir in Pictures Downloads Documents Java Music; do mkdir -p "/run/phone/$dir"; done
+# A generic live image never opens an unconfigured userdata partition.
+test -s /etc/ct07-uuid
+uuid=$(cat /etc/ct07-uuid)
+if ! grep -q "^$dev /userdata ext4 rw," /proc/mounts;then
+ grep -q '^PARTNAME=userdata$' /sys/class/block/mmcblk0p22/uevent
+ blkid "$dev" |grep -Fq "UUID=\"$uuid\""
+ mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$dev" /userdata
+ trap 'umount /userdata' EXIT
+ test "$(cat /userdata/etc/ct07-root)" = 'CT07 direct ext4 v1'
+ test ! -L /userdata/ct07-storage
+ umount /userdata
+ trap - EXIT
+ mount -t ext4 -o rw,noatime,nodev,nosuid,noexec "$dev" /userdata
+fi
+root=/userdata/ct07-storage
+test ! -L "$root"
+if [ ! -e "$root" ];then
+ mkdir -m700 "$root.new"
+ cp -a /run/phone/. "$root.new/"
+ mv "$root.new" "$root"
+fi
+mkdir -p "$root/Pictures" "$root/Downloads" "$root/Documents" "$root/Java" "$root/Music"
+mount -o bind "$root" /run/phone
+touch /run/persistent
+sync

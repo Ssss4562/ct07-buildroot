@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+base=$PWD
+d=$(mktemp -d "$base/work/hal-test.XXXXXX")
+trap 'rm -rf "$d"' EXIT
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+for kind in factory r8j; do
+    camera/hal/build "$kind"
+    tar -C "work/hal-$kind" -cf "$d/$kind.tar" launch probe system
+done
+camera/hal/build dual
+tar -C work/hal-dual -cf "$d/dual.tar" seninf
+cp camera/hal/device.sh "$d"
+cat >"$d/check-hal" <<'SH'
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /run
+mkdir /run/lock
+touch /run/persistent
+hostname ct07-br
+echo "0 idle" >/run/call
+# Only inside this virtual machine. Null devices force ISP mapping to fail.
+for name in ion kd_camera_hw camera-isp; do mknod /dev/$name c 1 3; done
+for kind in dual factory r8j; do
+    kind=$kind sh -x /device.sh </$kind.tar
+    echo "$kind exit=$?"
+    if ls /run/ct07-hal.* >/dev/null 2>&1; then echo 'cleanup failed'; fi
+done
+poweroff -f
+SH
+chmod +x "$d/check-hal"
+(cd "$d"; printf '%s\n' check-hal device.sh dual.tar factory.tar r8j.tar | cpio -o --quiet -H newc) >"$d/extra"
+cat work/buildroot-*/output/images/rootfs.cpio "$d/extra" >"$d/initrd"
+log=work/hal-guest.log
+timeout 35 qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+ -nic none -device virtio-rng-device -kernel "$kernel" -initrd "$d/initrd" \
+ -append 'console=ttyAMA0 rdinit=/check-hal loglevel=4 panic=1' >"$log" 2>&1
+grep -E 'CT07:|exit=|cleanup failed|Error' "$log"
+test "$(grep -c 'CT07: search=0 count=0' "$log")" -eq 2
+grep -q 'dual exit=3' "$log"
+grep -q 'factory exit=11' "$log"
+grep -q 'r8j exit=11' "$log"
+! grep -q 'cleanup failed' "$log"

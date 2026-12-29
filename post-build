@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+r=$1
+cd "$(dirname "$0")"
+p=$HOME/pmos-ct07
+wifi=$p/check-release/pmos-ct07/wifi
+if [ ! -x "$wifi/launcher" ]; then wifi=$p/live/wifi; fi
+install -m 755 work/ct07 "$r/usr/bin/ct07"
+install -m755 work/adb/adbd "$r/usr/bin/adbd"
+if [ -f "$r/etc/ct07-adb.pem" ]; then unlink "$r/etc/ct07-adb.pem"; fi
+install -Dm644 work/adb/copyright "$r/usr/share/licenses/adbd/copyright"
+install -Dm755 camera/capture/ct07-camera "$r/usr/bin/ct07-camera"
+install -d "$r/usr/lib/ct07-camera"
+install -m755 work/capture/{launch,probe} "$r/usr/lib/ct07-camera/"
+install -m644 work/capture/system.sha256 "$r/usr/lib/ct07-camera/"
+install -m 755 work/{camera-id,radio,fetch,picture,mdinit,fsd,atcheck,cell,talk,muxd,seninf,camtrace,ctbt} "$r/usr/bin/"
+install -Dm 755 work/mtp/umtprd "$r/usr/sbin/umtprd"
+install -Dm 644 work/mtp/src/LICENSE "$r/usr/share/licenses/umtprd/LICENSE"
+install -m 755 work/chime "$r/usr/bin/"
+install -d "$r/usr/share/ct07"
+install -m 644 sounds/*.mp3 "$r/usr/share/ct07/"
+install -d -m 700 "$r/root/.ssh" "$r/opt/wmt/fw"
+# Buildroot reuses target/ between builds. Explicitly prune personal inputs.
+for file in "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_keys" "$r"/opt/wmt/fw/*; do
+    if [ -f "$file" ]; then unlink "$file"; fi
+done
+install -m755 "$wifi/"{launcher,wmt_loader} "$r/opt/wmt"
+if [[ ${CT07_PUBLIC:-0} == 1 ]]; then
+    install -m755 release/wmt-start "$r/etc/wmt-start"
+    install -m755 "$wifi/start" "$r/etc/wmt-local"
+    install -m644 "$p/check-release/pmos-ct07/wifi/firmware.sha256" "$r/etc/wmt.sha256"
+else
+    grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' private/userdata.uuid
+    install -m600 private/userdata.uuid "$r/etc/ct07-uuid"
+    install -m600 "$p/live/private/ct07.pub" "$r/root/.ssh/authorized_keys"
+    install -m644 "$wifi/fw/"{WIFI_RAM_CODE_6735,WMT_SOC.cfg,ROMv2_lm_patch_1_0_hdr.bin,ROMv2_lm_patch_1_1_hdr.bin} "$r/opt/wmt/fw"
+    install -m755 "$wifi/start" "$r/etc/wmt-start"
+fi
+install -m 644 "$p/check-release/pmos-ct07/audio/asound.conf" "$r/etc/asound.conf"
+install -Dm 644 "${DEJAVU_LICENSE:-/usr/share/licenses/ttf-dejavu/LICENSE}" "$r/usr/share/licenses/dejavu/LICENSE"
+# Maintain passwordless public-key access only, with no console login.
+sed -i 's|^root:[^:]*:|root:*:|' "$r/etc/shadow"
+date +%s >"$r/etc/epoch"
+echo MSK-3 >"$r/etc/TZ"
+install -d "$r/etc/profile.d"
+echo 'export TZ=MSK-3' >"$r/etc/profile.d/ct07.sh"
+install -Dm 644 work/bt/LICENSE "$r/usr/share/licenses/btstack/LICENSE"

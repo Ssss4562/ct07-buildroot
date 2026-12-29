@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+case ${1:-0} in 0|1) ;; *) exit 2;; esac
+camera/capture/build
+ip route get 172.16.42.1|grep -q 'dev enp0s20f0u4 '
+[[ $(cat /sys/bus/usb/devices/1-4/product) == CT07-Buildroot ]]
+remote=$(cat <<'SH'
+set -eu
+test -f /etc/ct07-buildroot
+test "$(hostname)" = ct07-br
+grep -q ' /run tmpfs ' /proc/mounts
+grep -q '^0 ' /run/call
+exec 8>/run/lock/ct07-hal
+flock -n 8
+if pidof camera-id camtrace seninf probe >/dev/null; then exit 4; fi
+test "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -gt 98304
+umask 022
+d=$(mktemp -d /run/ct07-hal.XXXXXX)
+trap 'cd / && rm -rf "$d"' EXIT
+cd "$d"
+tar -xf -
+cp -al /run/ct07-camlib/system .
+mkdir -p sys/bus/platform/drivers/dev_info sys/disp sys/devices/system/cpu
+for node in sys/bus/platform/drivers/dev_info/dev_info sys/disp/dbg4 sys/devices/system/cpu/online; do cat "/$node" >"$node"; done
+if [ "$id" = 1 ]; then touch front; fi
+./launch capture </dev/null 8>&-
+SH
+)
+tar -C work/capture -cf - launch probe |./phone "id=${1:-0}
+$remote" >work/capture/device.log 2>&1 || { rc=$?; tail -22 work/capture/device.log; exit "$rc"; }
+tail -14 work/capture/device.log

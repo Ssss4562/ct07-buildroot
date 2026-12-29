@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p screens work/public
+NOKIA_FONT='' CT07_ART=work/public/art.h python3 src/assets.py
+gcc -Os -std=gnu11 -Iwork/public release/screens.c -ljpeg -o work/public/screens
+./work/public/screens
+python3 - <<'PY'
+from PIL import Image
+from pathlib import Path
+for src in Path('work/public').glob('*.ppm'):
+    with Image.open(src) as im:
+        assert im.size == (240,320)
+        im.save(Path('screens',src.stem+'.png'),optimize=True)
+PY

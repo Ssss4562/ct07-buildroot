@@ -1,0 +1,428 @@
+#include <dirent.h>
+#include <grp.h>
+#include <sys/statvfs.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <ctype.h>
+static int64_t boot_time;
+static int sleeping, booting;
+static int live_md(void) {
+    if (!real)
+        return -1;
+    unsigned state = 0;
+    int fd = open("/dev/ccci_ioctl0", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    int rc = ioctl(fd, _IOR('C', 1, unsigned), &state);
+    close(fd);
+    return rc ? -1 : (int)state;
+}
+static void reboot_phone(void) {
+    if (!real)
+        return;
+    if (usb_worker || system("/etc/usb-mode stop")) {
+        info("USB занят");
+        return;
+    }
+    sync();
+    if (!access("/run/card-ready", F_OK))
+        system("umount /run/card");
+    system("umount /run/midlet; umount /opt/jvm; umount /run/phone; umount /userdata || mount -o "
+           "remount,ro /userdata");
+    sync();
+    reboot(RB_AUTOBOOT);
+}
+static int fd_app = -1;
+static pid_t worker = 0, jpid = 0;
+static unsigned char rgb[H * W * 3], pending[H * W * 3];
+static int have_frame, got;
+static void picture(void) {
+    const unsigned char *p = rgb;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++, p += 3)
+            fb[y][x] = (p[0] << 16) | (p[1] << 8) | p[2];
+}
+static void endjava(void) {
+    if (jpid > 0) {
+        kill(jpid, SIGKILL);
+        waitpid(jpid, NULL, 0);
+        jpid = 0;
+    }
+    if (fd_app >= 0)
+        close(fd_app);
+    fd_app = -1;
+    have_frame = got = 0;
+    unlink("/run/ct07.jar");
+}
+static void java_key(int k, int up) {
+    if (fd_app < 0)
+        return;
+    unsigned char data = k | (up ? 128 : 0);
+    send(fd_app, &data, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+}
+static void midlet(int fd) {
+    if (access("/opt/jvm/me.jar", R_OK)) {
+        info("Не установлен FreeJ2ME");
+        return;
+    }
+    int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
+    if (out < 0)
+        return;
+    char buf[8192];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof buf)) > 0)
+        if (write(out, buf, n) != n)
+            break;
+    fchmod(out, 0644);
+    close(out);
+    int pair[2];
+    if (n || socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
+        info("Ошибка чтения JAR");
+        return;
+    }
+    pid_t p = fork();
+    if (!p) {
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        close(pair[0]);
+        dup2(pair[1], 0);
+        dup2(pair[1], 1);
+        close(pair[1]);
+        if (setgroups(0, NULL) || setgid(11001) || setuid(11001) || chdir("/run/midlet"))
+            _exit(125);
+        setenv("HOME", "/run/midlet", 1);
+        execl("/opt/jvm/jre/bin/java", "java", "-Xms8m", "-Xmx48m", "-Djava.awt.headless=true",
+              "-Duser.home=/run/midlet", "-cp", "/opt/jvm/me.jar", "CT07", "/run/ct07.jar",
+              (char *)0);
+        _exit(127);
+    }
+    close(pair[1]);
+    if (p < 0) {
+        close(pair[0]);
+        info("Нет памяти");
+        return;
+    }
+    fd_app = pair[0];
+    jpid = p;
+    have_frame = got = 0;
+    go(JAVA);
+}
+static char rows[1500][160], urls[192][1024], history[10][1024];
+static int links[1500], nr, nu, hist, loading;
+static void lines(char *s, int id) {
+    while (*s && nr < 1500) {
+        const char *b = s, *p = s, *space = NULL;
+        int w = 0;
+        while (*p && p - b < 150) {
+            const char *q = p;
+            w += glyph(1, &q)->advance;
+            if (w > 222) {
+                if (space && space > b)
+                    p = space;
+                break;
+            }
+            if (*p == 32)
+                space = p;
+            p = q;
+        }
+        if (p == b)
+            break;
+        memcpy(rows[nr], b, p - b);
+        rows[nr][p - b] = 0;
+        links[nr++] = id;
+        s += (p - b);
+        while (*s == ' ')
+            s++;
+    }
+}
+static void readpage(FILE *f, int html) {
+    nr = nu = 0;
+    char b[2048];
+    while (f && nr < 1499 && fgets(b, sizeof b, f)) {
+        b[strcspn(b, "\r\n")] = 0;
+        char *u = html ? strchr(b, '\t') : NULL;
+        int id = -1;
+        if (u) {
+            *u++ = 0;
+            if (nu < 192 && strlen(u) < 1024) {
+                id = nu;
+                strcpy(urls[nu++], u);
+            }
+        }
+        lines(b, id);
+    }
+    if (!nr)
+        lines("Пустая страница", -1);
+    if (f)
+        fclose(f);
+    sel = 0;
+}
+static void cancelweb(void) {
+    if (worker > 0) {
+        kill(worker, SIGKILL);
+        waitpid(worker, NULL, 0);
+        worker = 0;
+    }
+    loading = 0;
+}
+static void visit(const char *url, int remember) {
+    if (!real)
+        return;
+    char target[1024];
+    snprintf(target, sizeof target, "%s%s", strstr(url, "://") ? "" : "https://", url);
+    cancelweb();
+    if (remember) {
+        if (hist == 10) {
+            memmove(history, history + 1, 9 * sizeof *history);
+            hist--;
+        }
+        strcpy(history[hist++], target);
+    }
+    if (page != READER)
+        go(READER);
+    sel = 0;
+    loading = 1;
+    nr = 0;
+    worker = fork();
+    if (!worker) {
+        int fd = open("/run/web.tmp", O_WRONLY | O_TRUNC | O_CREAT | O_NOFOLLOW, 0600);
+        if (fd < 0)
+            _exit(1);
+        dup2(fd, 1);
+        close(fd);
+        execl("/usr/bin/fetch", "fetch", target, (char *)0);
+        _exit(1);
+    }
+    if (worker < 0) {
+        loading = 0;
+        lines("Не удалось открыть", -1);
+    }
+}
+static void reader(void) {
+    header(hist ? "Интернет" : reader_sms ? "Сообщение" : ussd_read ? "Ответ USSD" : "Документ", 0);
+    box(2, 51, 236, 237, 0xf5fcff, 248);
+    if (loading)
+        center(120, 156, 2, INK, "Загрузка…");
+    int start = sel < 10 ? 0 : sel - 9;
+    for (int i = start; i < nr && i < start + 11; i++) {
+        int y = 69 + (i - start) * 21;
+        if (i == sel)
+            box(3, y - 17, 231, 21, 0x1261aa, 255);
+        text(6, y, 1, i == sel ? WHITE : links[i] >= 0 ? 0x0d58bc : INK, rows[i]);
+        if (links[i] >= 0)
+            box(6, y + 2, width(1, rows[i]), 1, i == sel ? WHITE : 0x0d58bc, 200);
+    }
+    soft(hist         ? "Адрес"
+         : reader_sms ? "Ещё"
+                      : "",
+         !loading && nr && links[sel] >= 0 ? "Открыть" : "", "Назад");
+}
+static char path[768], files[128][256];
+static int folder[128], nf, rootlen, kind;
+static int ends(const char *name, const char *ext) {
+    size_t n = strlen(name), m = strlen(ext);
+    return n >= m && !strcasecmp(name + n - m, ext);
+}
+static int photo(const char *s) {
+    return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
+}
+static const char *files_root(void) {
+    if (kind == 1)
+        return "/run/phone/Pictures";
+    if (kind == 2)
+        return "/run/phone/Java";
+    if (kind == 3)
+        return "/run/phone/Music";
+    return "/run/phone";
+}
+static void scan(void) {
+    nf = 0;
+    sel = 0;
+    int first = !strcmp(path, files_root()) && !access("/run/card-ready", F_OK);
+    if (first) {
+        strcpy(files[0], "Карта памяти");
+        folder[0] = 2;
+        nf = 1;
+    }
+    DIR *dir = opendir(path);
+    if (!dir)
+        return;
+    struct dirent *e;
+    while (nf < 128 && (e = readdir(dir))) {
+        const char *s = e->d_name;
+        if (*s == '.' || !strcmp(s, "data") || !strcmp(s, "JavaData") || strlen(s) > 254)
+            continue;
+        struct stat st;
+        if (fstatat(dirfd(dir), s, &st, AT_SYMLINK_NOFOLLOW))
+            continue;
+        if (!S_ISDIR(st.st_mode) &&
+            (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
+             (kind == 3 && !ends(s, ".mp3") && !ends(s, ".wav")) ||
+             (kind == 4 && !ends(s, ".mp3"))))
+            continue;
+        int i = nf++;
+        while (i > first && strcasecmp(s, files[i - 1]) < 0) {
+            memcpy(files[i], files[i - 1], 256);
+            folder[i] = folder[i - 1];
+            i--;
+        }
+        strcpy(files[i], s);
+        folder[i] = S_ISDIR(st.st_mode);
+    }
+    closedir(dir);
+}
+static void browse(int type) {
+    if (!real) {
+        info("На устройстве");
+        return;
+    }
+    kind = type;
+    strcpy(path, files_root());
+    rootlen = strlen(path);
+    go(FILES);
+    scan();
+}
+static void drawfiles(void) {
+    header(!strcmp(path, "/run/card") ? "Карта памяти"
+           : kind == 1                ? "Изображения"
+           : kind == 2                ? "Java ME"
+           : kind == 3                ? "Музыка"
+           : kind == 4                ? "Выбрать MP3"
+                                      : "Файлы",
+           nf ? sel + 1 : 0);
+    if (!nf)
+        center(120, 138, 2, WHITE, "Папка пуста");
+    int top = sel < 6 ? 0 : sel - 5;
+    for (int i = top; i < nf && i < top + 6; i++) {
+        int y = 52 + (i - top) * 39;
+        if (sel == i)
+            selection(1, y, 237, 38, 0);
+        icon(folder[i]                ? 11
+             : photo(files[i])        ? 4
+             : ends(files[i], ".jar") ? 7
+                                      : 13,
+             20, y + 18, 28);
+        text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
+    }
+    soft("Обнов.", "Открыть", "Назад");
+}
+static void openfile(void) {
+    if (!nf || !real)
+        return;
+    char name[1100];
+    snprintf(name, sizeof name, "%s/%s", path, files[sel]);
+    if (folder[sel] == 2) {
+        strcpy(path, "/run/card");
+        rootlen = strlen(path);
+        scan();
+        return;
+    }
+    if (folder[sel]) {
+        if (strlen(name) >= sizeof path)
+            return;
+        struct stat st;
+        if (lstat(name, &st) || !S_ISDIR(st.st_mode))
+            return;
+        strcpy(path, name);
+        scan();
+        return;
+    }
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > (16 << 20)) {
+        if (fd >= 0)
+            close(fd);
+        info("Файл недоступен\nили больше 16 МБ");
+        return;
+    }
+    if (kind == 4 && ends(name, ".mp3")) {
+        strcpy(selected_ring, name);
+        go(PICK_RING);
+    } else if (ends(name, ".mp3") || ends(name, ".wav"))
+        play_file(fd, ends(name, ".mp3"));
+    else if (photo(name)) {
+        pid_t p = fork();
+        if (!p) {
+            dup2(fd, 0);
+            int out = open("/run/still", O_WRONLY | O_TRUNC | O_CREAT, 0600);
+            if (out < 0)
+                _exit(1);
+            dup2(out, 1);
+            close(out);
+            execl("/usr/bin/picture", "picture", (char *)0);
+            _exit(1);
+        }
+        int status;
+        if (p > 0 && waitpid(p, &status, 0) > 0 && !status) {
+            FILE *pic = fopen("/run/still", "rb");
+            if (pic && fread(rgb, sizeof rgb, 1, pic))
+                go(IMAGE);
+            else
+                info("Ошибка чтения");
+            if (pic)
+                fclose(pic);
+        } else
+            info("Ошибка изображения");
+    } else if (ends(name, ".jar"))
+        midlet(fd);
+    else if (ends(name, ".txt") || ends(name, ".log") || ends(name, ".md")) {
+        hist = 0;
+        go(READER);
+        readpage(fdopen(fd, "r"), 0);
+        return;
+    } else {
+        char b[80];
+        snprintf(b, sizeof b, "Размер %lld байт", (long long)st.st_size);
+        info(b);
+    }
+    close(fd);
+}
+static void address(void) {
+    edit(4);
+    mode = 2;
+}
+static void webkey(char k, int ok, int delta) {
+    if (k == 'r') {
+        cancelweb();
+        if (hist > 1) {
+            hist--;
+            visit(history[hist - 1], 0);
+        } else
+            back();
+        return;
+    }
+    if (k == 'l' && hist) {
+        cancelweb();
+        back();
+        address();
+        return;
+    }
+    if (loading || !nr)
+        return;
+    if (ok && links[sel] >= 0) {
+        visit(urls[links[sel]], 1);
+        return;
+    }
+    sel += delta * ((k == 'R' || k == 'L') ? 10 : 1);
+    if (sel < 0)
+        sel = 0;
+    if (sel >= nr)
+        sel = nr - 1;
+}
+static void visuals(void) {
+    if (booting) {
+        int t = (int)(tick - boot_time);
+        box(0, 0, W, H, 0x021943, 255);
+        for (int j = 0; j < H; j++)
+            box(0, j, W, 1, 0x147bf6, (160 - abs(j - 160)) * t / 800);
+        center(120, 147, 4, WHITE, "CT07");
+        center(120, 177, 1, 0xb6e5ff, "Buildroot Linux");
+        box(49, 205, 142, 2, WHITE, 60);
+        box(49, 205, t * 142 / 1350, 2, WHITE, 255);
+    } else if (sleeping) {
+        box(0, 0, W, H, 0, 255);
+        int t = (tick - last_input) / 80;
+        int x = 62 + abs(t % 232 - 116), y = 50 + abs(t % 418 - 209);
+        center(x, y, 4, 0xb5e7ff, clocktext);
+        center(x, y + 21, 0, 0x77aac6, datetext);
+    }
+}

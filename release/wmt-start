@@ -1,0 +1,15 @@
+#!/bin/sh
+# Use only the matching firmware from this phone's own read-only system.
+set -eu
+mkdir -p /run/ct07-wifi/fw /run/wmt-source
+grep -qx 'PARTNAME=system' /sys/class/block/mmcblk0p20/uevent
+mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/mmcblk0p20 /run/wmt-source
+trap 'umount /run/wmt-source' EXIT
+cd /run/ct07-wifi/fw
+while read -r hash file; do
+    cp "/run/wmt-source/etc/firmware/$file" "$file"
+done </etc/wmt.sha256
+sha256sum -c /etc/wmt.sha256
+umount /run/wmt-source
+trap - EXIT
+exec /etc/wmt-local

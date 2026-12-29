@@ -1,0 +1,93 @@
+// Play local alert MP3s and files through the CT07 external speaker route.
+// ALSA hooks own mixer controls. Close the PCM even on an interrupted ring.
+#define _GNU_SOURCE
+#include <alsa/asoundlib.h>
+#include <mpg123.h>
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+static volatile sig_atomic_t stop;
+static void finish(int sig) {
+    (void)sig;
+    stop = 1;
+}
+int main(int argc, char **argv) {
+    if (argc != 3 || access("/etc/ct07-buildroot", F_OK))
+        return 2;
+    int level = atoi(argv[1]);
+    if (level < 1 || level > 5)
+        return 2;
+    signal(SIGTERM, finish);
+    signal(SIGINT, finish);
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() == 1)
+        return 2;
+    int fd = !strcmp(argv[2], "-") ? 0 : open(argv[2], O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode))
+        return 2;
+    int rc = 1, played = 0;
+    snd_pcm_t *pcm = NULL;
+    if (mpg123_init() != MPG123_OK)
+        return 1;
+    mpg123_handle *dec = mpg123_new(NULL, NULL);
+    if (!dec || mpg123_open_fd(dec, fd) != MPG123_OK)
+        goto done;
+    long rate;
+    int channels, format;
+    if (mpg123_getformat(dec, &rate, &channels, &format) != MPG123_OK ||
+        format != MPG123_ENC_SIGNED_16 || channels < 1 || channels > 2 || rate < 8000 ||
+        rate > 48000)
+        goto done;
+    if (stop || snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0)
+        goto done;
+    if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, channels,
+                           rate, 1, 100000) < 0)
+        goto done;
+    while (!stop) {
+        short buffer[1024];
+        size_t bytes = 0;
+        int r = mpg123_read(dec, (unsigned char *)buffer, sizeof buffer, &bytes);
+        if (r != MPG123_OK && r != MPG123_DONE)
+            break;
+        unsigned gain = (unsigned[]){0, 25, 48, 90, 150, 240}[level];
+        for (size_t i = 0; i < bytes / 2; i++)
+            buffer[i] = ((int)buffer[i] * (int)gain) / 256;
+        int left = bytes / (2 * channels);
+        short *p = buffer;
+        while (left > 0 && !stop) {
+            int n = snd_pcm_writei(pcm, p, left);
+            if (n < 0 && snd_pcm_recover(pcm, n, 1) >= 0)
+                continue;
+            if (n <= 0)
+                goto done;
+            p += n * channels;
+            left -= n;
+            played = 1;
+        }
+        if (r == MPG123_DONE) {
+            rc = !played;
+            break;
+        }
+    }
+done:
+    if (pcm) {
+        if (!rc && !stop)
+            snd_pcm_drain(pcm);
+        else
+            snd_pcm_drop(pcm);
+        snd_pcm_close(pcm);
+    }
+    if (dec) {
+        mpg123_close(dec);
+        mpg123_delete(dec);
+    }
+    mpg123_exit();
+    close(fd);
+    return stop ? 0 : rc;
+}

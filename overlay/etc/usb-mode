@@ -1,0 +1,194 @@
+#!/bin/sh
+# Android USB gadget on 3.18. Modes are exclusive. Export only approved bind mounts.
+set -eu
+umask 077
+s=/sys/class/android_usb/android0
+cmode=/sys/devices/platform/mt_usb/cmode
+root=/run/mtp-root
+ffs=$root/dev/ffs-mtp
+adbfs=/dev/usb-ffs/adb
+shared=/run/phone/USB
+folders="Documents Downloads Music Pictures Java"
+test -f /etc/ct07-buildroot
+test -e "$s/enable"
+case "${1:-}" in mtp|adb|net|charge|stop) ;; *) exit 2;; esac
+mkdir /run/usb-busy || exit 3
+trap 'rmdir /run/usb-busy' EXIT
+mounted() { grep -q " $1 " /proc/mounts; }
+# MTK starts the controller on VBUS even with android0 disabled. Keep it
+# in charge-only mode until the gadget actually has a USB configuration.
+connect_usb() {
+    echo 1 >"$s/enable"
+    if [ -e "$cmode" ]; then echo 1 >"$cmode"; fi
+}
+detach() {
+    if [ -f /run/usb-adbd ]; then
+        pid=$(cat /run/usb-adbd)
+        if [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = adbd ]; then
+            kill "$pid" || :
+            for n in $(seq 1 30); do
+                [ -e "/proc/$pid" ] || break
+                sleep 0.1
+            done
+        fi
+        rm -f /run/usb-adbd
+    fi
+    echo 0 >"$s/enable"
+    rm -f /run/adb-request /run/adb-reply
+    if [ -e "$cmode" ]; then echo 0 >"$cmode"; fi
+    if pidof udhcpd >/dev/null; then kill $(pidof udhcpd) || :; fi
+    if [ -f /run/usb-sshd ]; then
+        pid=$(cat /run/usb-sshd)
+        if [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = dropbear ]; then kill "$pid" || :; fi
+        rm -f /run/usb-sshd
+    fi
+    if pidof umtprd >/dev/null; then
+        kill $(pidof umtprd) || :
+        sleep 0.3
+    fi
+    sync
+    for target in "$adbfs" "$ffs" "$root/card"; do
+        if mounted "$target"; then umount "$target"; fi
+    done
+    for dir in $folders; do
+        if mounted "$root/phone/$dir"; then
+            umount "$root/phone/$dir"
+            rmdir "$root/phone/$dir" 2>/dev/null || :
+        fi
+    done
+    if mounted "$root/phone"; then umount "$root/phone"; fi
+    echo 0 >/run/usb-mode
+}
+start_adb() {
+    test -x /usr/bin/adbd
+    mkdir -p "$adbfs"
+    echo 18d1 >"$s/idVendor"
+    echo 4ee7 >"$s/idProduct"
+    echo CT07-Buildroot >"$s/iProduct"
+    echo CT07BR01 >"$s/iSerial"
+    echo ffs >"$s/functions"
+    grep -qx ffs "$s/functions"
+    mount -t functionfs adb "$adbfs"
+    (cd / && exec /usr/bin/adbd) </dev/null >/run/adbd.log 2>&1 &
+    pid=$!
+    echo "$pid" >/run/usb-adbd
+    for n in $(seq 1 50); do
+        [ ! -e "$adbfs/ep2" ] || break
+        kill -0 "$pid"
+        sleep 0.1
+    done
+    test -e "$adbfs/ep2"
+    connect_usb
+    sleep 0.5
+    kill -0 "$pid"
+    echo 4 >/run/usb-mode
+}
+start_mtp() {
+    for n in $(seq 1 65); do
+        [ ! -e /run/card-done ] || break
+        sleep 0.2
+    done
+    mkdir -p "$ffs" "$root/phone" "$root/card"
+    cat >"$root/mtp.conf" <<'CONF'
+manufacturer "Ctyon"
+product "CT07"
+serial "CT07BR01"
+interface "MTP"
+firmware_version "Buildroot"
+mtp_extensions "microsoft.com: 1.0; android.com: 1.0;"
+usb_functionfs_mode 1
+usb_max_packet_size 0x200
+usb_max_rd_buffer_size 0x4000
+usb_max_wr_buffer_size 0x4000
+read_buffer_cache_size 0x40000
+sync_when_close 1
+show_hidden_files 0
+no_inotify 1
+umask 077
+loop_on_disconnect 1
+CONF
+    if [ -e /run/persistent ] && mounted /run/phone; then
+        test ! -L "$shared"
+        mkdir -p "$shared"
+        mount -o bind "$shared" "$root/phone"
+        for dir in $folders; do
+            test ! -L "/run/phone/$dir"
+            test -d "/run/phone/$dir"
+            test ! -L "$root/phone/$dir"
+            mkdir -p "$root/phone/$dir"
+            mount -o bind "/run/phone/$dir" "$root/phone/$dir"
+        done
+        echo 'storage "/phone" "CT07" "rw"' >>"$root/mtp.conf"
+    fi
+    if [ -e /run/card-ready ] && grep -q '^/dev/mmcblk1p1 /run/card vfat ' /proc/mounts; then
+        mount -o bind /run/card "$root/card"
+        echo 'storage "/card" "microSD" "rw"' >>"$root/mtp.conf"
+    fi
+    grep -q '^storage ' "$root/mtp.conf"
+    echo 18d1 >"$s/idVendor"
+    echo 4ee1 >"$s/idProduct"
+    echo CT07-Buildroot >"$s/iProduct"
+    echo ffs >"$s/functions"
+    grep -qx ffs "$s/functions"
+    mount -t functionfs mtp "$ffs"
+    /usr/sbin/umtprd </dev/null >/run/mtp.log 2>&1 &
+    pid=$!
+    for n in $(seq 1 30); do
+        [ ! -e "$ffs/ep3" ] || break
+        sleep 0.1
+    done
+    test -e "$ffs/ep3"
+    kill -0 "$pid"
+    connect_usb
+    sleep 1
+    kill -0 "$pid"
+    echo 1 >/run/usb-mode
+}
+detach
+case "$1" in
+    adb)
+        trap 'detach; rmdir /run/usb-busy' EXIT
+        start_adb
+        trap 'rmdir /run/usb-busy' EXIT
+        ;;
+    mtp)
+        trap 'detach; rmdir /run/usb-busy' EXIT
+        start_mtp
+        trap 'rmdir /run/usb-busy' EXIT
+        ;;
+    net)
+        trap 'detach; rmdir /run/usb-busy' EXIT
+        echo 18d1 >"$s/idVendor"
+        echo d001 >"$s/idProduct"
+        echo CT07-Buildroot >"$s/iProduct"
+        echo rndis >"$s/functions"
+        connect_usb
+        for n in $(seq 1 40); do
+            if [ -d /sys/class/net/usb0 ]; then net=usb0; break; fi
+            if [ -d /sys/class/net/rndis0 ]; then net=rndis0; break; fi
+            sleep 0.2
+        done
+        ip link set "$net" up
+        ip addr replace 172.16.42.1/24 dev "$net"
+        cat >/run/udhcpd.conf <<END
+interface $net
+start 172.16.42.2
+end 172.16.42.2
+max_leases 1
+lease_file /run/udhcpd.leases
+option subnet 255.255.255.0
+END
+        touch /run/udhcpd.leases
+        udhcpd -f /run/udhcpd.conf </dev/null >/dev/null 2>&1 &
+        dropbear -F -E -s -R -p 172.16.42.1:22 </dev/null >/run/usb-ssh.log 2>&1 &
+        echo $! >/run/usb-sshd
+        echo 2 >/run/usb-mode
+        trap 'rmdir /run/usb-busy' EXIT
+        ;;
+    charge) echo 3 >/run/usb-mode ;;
+esac
+if [ "${2:-}" = save ] && [ -f /run/persistent ]; then
+    echo "$1" >/run/phone/.usb-mode.tmp
+    mv /run/phone/.usb-mode.tmp /run/phone/.usb-mode
+    sync
+fi

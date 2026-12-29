@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+if [ ! -f work/bt/src/hci.c ];then
+ curl -fsSL https://codeload.github.com/bluekitchen/btstack/tar.gz/51e11ce3692abfe31b4ee3d66cffdeb1ae1626f2 -o work/bt.tar.gz
+ echo '3545d8c5230589ed90a24abcfc92abc7258d1666575df620087737b5acf9d319  work/bt.tar.gz'|sha256sum -c -
+ mkdir -p work/bt
+ tar -C work/bt --strip-components=1 -xf work/bt.tar.gz
+fi
+cd work/bt
+"$root"/work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$root/bluetooth" -Isrc -Iplatform/posix -Iplatform/embedded -I3rd-party/rijndael -s "$root"/bluetooth/bt.c src/{btstack_memory,btstack_memory_pool,btstack_run_loop,btstack_run_loop_base,btstack_linked_list,btstack_util,btstack_tlv,hci,hci_cmd,hci_dump,ad_parser,l2cap,l2cap_signaling}.c src/classic/btstack_link_key_db_tlv.c platform/posix/{btstack_run_loop_posix,btstack_tlv_posix}.c -o ../ctbt

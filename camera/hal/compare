@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+cc $(pkg-config --cflags glib-2.0) -O2 -Wall -shared -fPIC camera/hal/stores.c -o work/hal-stores.so
+cc -Os -Wall -Werror camera/hal/test-dual.c -o work/test-dual
+work/test-dual >work/hal-native.log 2>work/hal-native.errors
+sed '/^end/,$d' work/hal-native.log >work/hal-native.zero
+work/test-dual ones >work/hal-native.ones
+unset SENINF_ONES
+for kind in factory r8j; do
+    camera/hal/build "$kind" model
+    for init in zero ones; do
+        log=work/hal-$kind.model
+        if [[ $init == ones ]]; then export SENINF_ONES=1; log+=.ones; fi
+        rc=0
+        camera/hal/emulate "$kind" probe-model >"$log" 2>&1 || rc=$?
+        [[ $rc == 11 ]] && grep -q '^CT07: search=0 count=0' "$log" || { tail "$log"; exit 1; }
+        if grep -q 'model relocated' "$log"; then exit 1; fi
+        if [[ $init == ones ]]; then
+            grep -q '^model initialized' "$log"
+            sed '1,/^model initialized/d' "$log" >"$log.trim"
+        else
+            cp "$log" "$log.trim"
+        fi
+        unset SENINF_ONES
+        grep -E '^store |^ioctl ' "$log.trim" | sed -E 's/fd=[0-9]+ //' >"$log.calls"
+        test "$(grep -c '0000691e model=-1' "$log.calls")" -eq 4
+        sed '/c0086923/q' "$log.calls" | grep -E '^store |c008693c' >"$log.init"
+        diff -u "work/hal-native.$init" "$log.init"
+    done
+done
+diff -u work/hal-{factory,r8j}.model.calls
+diff -u work/hal-{factory,r8j}.model.ones.calls
+echo "Factory and r8j traces match. Both clock setups match seninf dual."

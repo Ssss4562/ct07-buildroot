@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+ -netdev user,id=n,restrict=on -device virtio-net-device,netdev=n -device virtio-rng-device \
+ -kernel "$kernel" -initrd work/buildroot-2026.02.3/output/images/rootfs.cpio.gz \
+ -append 'console=ttyAMA0 rdinit=/init ct07.test=virt loglevel=4' >work/qemu.log 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for n in {1..100};do
+ if grep -q 'CT07-QEMU ready' work/qemu.log; then
+  cat work/qemu.log
+  grep -q 'UI OK' work/qemu.log
+  grep -q 'dropbear -F' work/qemu.log
+  grep -q 'inet 172.16.42.1/24' work/qemu.log
+  exit
+ fi
+ sleep 1
+done
+cat work/qemu.log
+exit 1

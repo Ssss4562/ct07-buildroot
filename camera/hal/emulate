@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/../..
+kind=${1:-factory}
+case "$kind" in factory|r8j) ;; *) exit 2;; esac
+cd "work/hal-$kind"
+extra=()
+if [[ ${2:-} == probe-model && -f ../hal-stores.so ]]; then extra+=(-plugin ../hal-stores.so); fi
+if [ "$kind" = r8j ]; then extra+=(-E LD_PRELOAD=/system/vendor/lib/libmtkshim_gui.so); fi
+# Bionic relies on 16-bit kernel TIDs, so give qemu a private PID namespace.
+exec unshare -Urpf --mount-proc timeout -k 1 5 qemu-arm -L . "${extra[@]}" "./${2:-probe}"

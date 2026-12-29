@@ -1,0 +1,41 @@
+#!/bin/sh
+# Read only the saved WPA configuration from the installed v3 on request.
+set -eu
+umask 077
+mkdir /run/joining || exit 1
+exec >/run/wifi.log 2>&1
+trap 'rmdir /run/joining' EXIT
+mkdir -p /run/ct07-wifi /run/v3 /run/wpa_supplicant
+cd /run/ct07-wifi
+if [ -e /run/persistent ];then
+ cp /userdata/opt/ct07-desktop/wifi/wifi.conf wifi.conf
+ chmod 600 wifi.conf
+elif [ ! -s wifi.conf ]; then
+ grep -q '^PARTNAME=userdata$' /sys/class/block/mmcblk0p22/uevent
+ mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/mmcblk0p22 /run/v3
+ trap 'umount /run/v3; rmdir /run/joining' EXIT
+ test -f /run/v3/etc/ct07-root
+ cp /run/v3/opt/ct07-desktop/wifi/wifi.conf wifi.conf
+ chmod 600 wifi.conf
+ umount /run/v3
+ trap 'rmdir /run/joining' EXIT
+fi
+if [ ! -e /sys/class/net/wlan0 ]; then
+ cp -R /opt/wmt/* .
+ sh /etc/wmt-start
+ printf 1 >/dev/wmtWifi
+fi
+for i in $(seq 1 15); do [ ! -e /sys/class/net/wlan0 ] || break; sleep 1; done
+ip link set wlan0 up
+if ! pidof wpa_supplicant;then wpa_supplicant -B -i wlan0 -D nl80211 -c /run/ct07-wifi/wifi.conf;fi
+for i in $(seq 1 45);do
+ if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED$'; then
+   umask 022
+   udhcpc -i wlan0 -p /run/dhcp.pid -n -t 5
+   chmod 644 /run/resolv.conf
+   echo 'Wi-Fi ready'
+   exit 0
+ fi
+ sleep 1
+done
+exit 1

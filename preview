@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for i in home: menu:o media:oDRR contacts:r settings:o4 phone:o45 editor:o11223345 calc:o81;do work/preview --preview "${i#*:}" >work/${i%:*}.ppm;done
+montage work/{home,menu,media,contacts,settings,phone,editor,calc}.ppm -tile 4x -geometry +3+3 work/proof.png

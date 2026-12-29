@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+cc=$PWD/work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+mkdir -p work/mtp
+cd work/mtp
+src=umtprd-1.8.1.tar.gz
+if [[ ! -s $src ]]; then
+ curl -fsSL "https://sources.buildroot.net/umtprd/$src" -o "$src"
+fi
+echo "6f57f61a1993059bcdd5f598d8c2a3888991497ef42ba3594947f00bd7746b1f  $src" | sha256sum -c -
+mkdir -p src
+tar -xzf "$src" -C src --strip-components=1
+cd src
+sed -i '/msgqueue_handler_\(de\)\?init( ctx );/d' src/mtp.c
+files=()
+for f in src/*.c src/mtp_operations/*.c; do
+ case "$f" in src/umtprd.c|src/msgqueue.c) continue;; esac
+ files+=("$f")
+done
+"$cc" -DOLD_FUNCTIONFS_DESCRIPTORS -Iinc -Isrc -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -s -pthread -static \
+ "$root/mtp/ct07.c" "${files[@]}" -o ../umtprd

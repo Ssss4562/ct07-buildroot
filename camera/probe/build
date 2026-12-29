@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/../..
+mkdir -p work/probe-id
+cp camera/probe/{Makefile,ct07id.c} work/probe-id/
+k=$HOME/pmos-ct07/mainline/ml3/v3
+grep -q '19:45:14 MSK 2026' "$k/include/generated/compile.h"
+make -C "$k" M="$PWD/work/probe-id" ARCH=arm64 CROSS_COMPILE="$HOME/pmos-ct07/gcc-linaro-4.9.4-2017.01-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-" modules
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -DCT07_TEST_DELAY -s camera/check.c -o work/probe-id/clocked

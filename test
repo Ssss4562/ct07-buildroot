@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test.c -ljpeg -o work/test
+./work/test
+gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test.c -o work/test-sms
+./work/test-sms
+gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test-receive.c -o work/test-receive
+./work/test-receive

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Compare the user-supplied factory images with local copies. No device I/O.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+umask 077
+mkdir -p work/factory
+cd work/factory
+factory="${CT07_FACTORY:-$HOME/ctyon}"
+vendor="$HOME/pmos-ct07/android_vendor_ctyon_ct07/proprietary"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for f in lib/{mtk-ril,libcam.halsensor,libcamdrv,libcameracustom,libcustom_nvram,libbluetooth_mtk}.so etc/{audio_device.xml,firmware/{modem_1_lwg_n.img,dsp_1_lwg_n.bin}} bin/gsm0710muxd;do
+ target="$tmp/${f##*/}"
+ debugfs -R "dump /$f $target" "$factory/system.img" 2>>"$tmp/debug.log"
+ test -s "$target"
+ cmp "$target" "$vendor/$f"
+ echo "identical  $f"
+ mv "$target" .
+done
+echo "066af38a18422a6087e2cfae91150d8203021b5ea57b4ecfd6fca375f7c959cc  $factory/boot.img"|sha256sum -c -
+python3 - "$factory/boot.img" <<'PY'
+from pathlib import Path
+import struct,sys,zlib
+b=Path(sys.argv[1]).read_bytes()
+assert b[:8]==b'ANDROID!'
+def word(blob,offset):
+    return struct.unpack_from('<I',blob,offset)[0]
+page=word(b,36)
+k=b[page:page+word(b,8)]
+end=word(k,44)
+assert k[end:end+4]==bytes.fromhex('d00dfeed')
+Path('stock.zImage').write_bytes(k[:end])
+Path('stock.dtb').write_bytes(k[end:])
+Path('stock.Image').write_bytes(zlib.decompress(k[k.index(b'\x1f\x8b\x08'):end],31))
+PY
+dtc -q -q -I dtb -O dts -o stock.dts stock.dtb
+if [ "${1:-}" = --trace ];then
+ tools/bin/vmlinux-to-elf stock.Image stock.elf >symbol.log 2>&1
+ tools/bin/python ../../camera/stock-power.py
+fi

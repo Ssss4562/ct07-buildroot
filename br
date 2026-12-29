@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PATH="$PWD/work/bin:/usr/local/bin:/usr/bin:/bin"
+exec make -C work/buildroot-2026.02.3 BR2_JLEVEL=4 "$@"

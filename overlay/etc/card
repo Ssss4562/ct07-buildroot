@@ -1,0 +1,16 @@
+#!/bin/sh
+# Optional external microSD. Never fall back to another disk or create a filesystem.
+set -eu
+test -e /etc/ct07-buildroot
+dev=/dev/mmcblk1p1
+for n in $(seq 1 24); do
+    [ -b "$dev" ] && break
+    sleep 0.5
+done
+test -b "$dev"
+test "$(cat /sys/block/mmcblk1/device/type)" = SD
+test "$(cat /sys/block/mmcblk1/mmcblk1p1/partition)" = 1
+mkdir -p /run/card
+mount -t vfat -o rw,noatime,nosuid,nodev,noexec,utf8,dmask=0077,fmask=0177 "$dev" /run/card
+grep -q '^/dev/mmcblk1p1 /run/card vfat ' /proc/mounts
+touch /run/card-ready

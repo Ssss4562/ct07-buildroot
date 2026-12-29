@@ -1,0 +1,19 @@
+#!/bin/bash
+# Choose ADB on the phone and confirm the fingerprint before running this test.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+a=(timeout 15 adb -s CT07BR01)
+"${a[@]}" shell 'test -f /etc/ct07-buildroot && test "$(hostname)" = ct07-br && id' | grep -q 'uid=0'
+d=$(mktemp -d "$PWD/work/adb-live.XXXXXX")
+file="/run/Проверка-${d##*/}.bin"
+cleanup() {
+    "${a[@]}" shell "unlink '$file'" >/dev/null 2>&1 || :
+    for f in "$d/sent" "$d/received"; do if [ -f "$f" ]; then unlink "$f"; fi; done
+    rmdir "$d"
+}
+trap cleanup EXIT
+dd if=/dev/urandom of="$d/sent" bs=1024 count=256 status=none
+"${a[@]}" push "$d/sent" "$file"
+"${a[@]}" pull "$file" "$d/received"
+cmp "$d/sent" "$d/received"
+echo "ADB shell and binary round trip OK"

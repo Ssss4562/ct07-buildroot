@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+base=$PWD
+kind=${1:-factory}
+case "$kind" in
+ dual) mkdir -p work/hal-dual
+       work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -Werror -s camera/check.c -o work/hal-dual/seninf
+       exit ;;
+ factory) img="$HOME/ctyon/system.img" ;;
+ r8j) img="$PWD/work/r8j/system.img" ;;
+ *) exit 2 ;;
+esac
+d="work/hal-$kind"
+mkdir -p "$d"/{dev,proc,sys,data,system/bin,system/lib,system/vendor/lib}
+cd "$d"
+python3 - "$img" <<'PY'
+from pathlib import Path
+import sys,subprocess,re
+def get(path):
+    dest=Path("system"+path)
+    if dest.exists() and dest.stat().st_size: return dest
+    subprocess.run(["debugfs","-R","dump "+path+" "+str(dest),sys.argv[1]],stderr=subprocess.DEVNULL,check=True)
+    if not dest.is_file(): raise RuntimeError(path)
+    return dest
+get('/bin/linker').chmod(0o755)
+if sys.argv[1].endswith('r8j/system.img'):
+    shim=get('/vendor/lib/libmtkshim_gui.so')
+todo={'libcam.halsensor.so'}
+done=set()
+while todo:
+    name=todo.pop()
+    p=get('/lib/'+name)
+    done.add(name)
+    todo.update(set(re.findall(r'NEEDED.*?\[([^]]+)\]',subprocess.check_output(['readelf','-d',str(p)],text=True)))-done)
+print(len(done),'libraries')
+PY
+opts=()
+out=probe
+if [[ ${2:-} == model ]]; then opts+=(-DCT07_MODEL); out=probe-model; fi
+clang --target=armv7a-linux-androideabi23 -mthumb -fPIE -fno-stack-protector -Os -fuse-ld=lld \
+ -nostdlib -pie -Wl,--export-dynamic -Wl,--allow-shlib-undefined,-e,_start,--dynamic-linker=/system/bin/linker \
+ "${opts[@]}" "$base/camera/hal/probe.c" "$base/camera/hal/io.c" -Lsystem/lib -lcam.halsensor -lc -ldl -o "$out"
+du -sh .
+if [[ $out == probe ]]; then
+    "$base"/work/buildroot-*/output/host/bin/aarch64-linux-gcc -static -Os -Wall -Wextra -Werror -s "$base/camera/hal/launch.c" -o launch
+fi

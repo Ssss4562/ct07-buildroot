@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+p=$HOME/pmos-ct07/check-release/pmos-ct07
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+sed 's/ct07-root/ct07-buildroot/g;s/CT07 v3 ROOT/CT07 Buildroot/g' "$p/tests/camera-id.c" >work/camera.c
+"$cc" -Os -s -o work/camera-id work/camera.c
+"$cc" -Os -s -o work/radio "$p/radio/radio-test.c"

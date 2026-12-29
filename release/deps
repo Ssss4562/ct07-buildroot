@@ -1,0 +1,27 @@
+#!/bin/bash
+# Fetch pinned project dependencies. Never reset an existing checkout.
+set -euo pipefail
+root=$HOME/pmos-ct07
+mkdir -p "$root/check-release"
+repo() {
+    if [ ! -e "$1" ]; then
+        git clone --no-checkout "https://github.com/$2.git" "$1"
+        git -C "$1" checkout --detach "$3"
+    fi
+    if [ "$(git -C "$1" rev-parse HEAD)" != "$3" ]; then
+        echo "Expected $1 at $3. Existing checkout left unchanged." >&2
+        exit 1
+    fi
+}
+repo "$root/check-release/pmos-ct07" Ssss4562/pmos-ct07 21f907e0a8a3243cef0c94f09c1faae07ec81438
+repo "$root/mtk-oss" nomorecoolnicknames/mtk-oss f0dde32ff2a6e1ccd9592ff52b2ce7bffed7ec39
+repo "$root/android_vendor_ctyon_ct07" nomorecoolnicknames/android_vendor_ctyon_ct07 60d93da2db44c10d8a9b33a2c9907748226349be
+cd "$root/check-release/pmos-ct07/wifi"
+if [[ ! -x launcher || ! -x wmt_loader ]]; then
+    cc=${WMT_CC:-aarch64-linux-gnu-gcc}
+    src=$root/mtk-oss/components/connectivity/src
+    sed '/^    if (chown(CONNECTIVITY_PROC_WMT_DBG/,/ALOGI("chown wmt_tm/d' "$src/wmt_loader.c" >wmt_loader.c
+    flags=(-D_GNU_SOURCE -std=gnu99 -static -pthread -Os -s -I. -I"$root/mtk-oss/platform/mt6735-k3.18")
+    "$cc" "${flags[@]}" wmt_loader.c -o wmt_loader
+    "$cc" "${flags[@]}" "$src/launcher.c" -o launcher
+fi
