@@ -8,9 +8,10 @@ trap 'rmdir /run/joining' EXIT
 mkdir -p /run/ct07-wifi /run/v3 /run/wpa_supplicant
 cd /run/ct07-wifi
 if [ -e /run/persistent ];then
- cp /userdata/opt/ct07-desktop/wifi/wifi.conf wifi.conf
+ cp /run/installed/opt/ct07-desktop/wifi/wifi.conf wifi.conf
  chmod 600 wifi.conf
 elif [ ! -s wifi.conf ]; then
+ test ! -e /etc/ct07-volumes
  grep -q '^PARTNAME=userdata$' /sys/class/block/mmcblk0p22/uevent
  mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/mmcblk0p22 /run/v3
  trap 'umount /run/v3; rmdir /run/joining' EXIT
@@ -27,9 +28,27 @@ if [ ! -e /sys/class/net/wlan0 ]; then
 fi
 for i in $(seq 1 15); do [ ! -e /sys/class/net/wlan0 ] || break; sleep 1; done
 ip link set wlan0 up
-if ! pidof wpa_supplicant;then wpa_supplicant -B -i wlan0 -D nl80211 -c /run/ct07-wifi/wifi.conf;fi
+if ! pidof wpa_supplicant;then
+ sed -i '/^update_config=/d' wifi.conf
+ echo 'update_config=1' >>wifi.conf
+ wpa_supplicant -B -i wlan0 -D nl80211 -c /run/ct07-wifi/wifi.conf
+fi
+if [ "$#" = 1 ]; then
+ case "$1" in ''|*[!0-9]*) exit 2;; esac
+ wpa_cli -i wlan0 select_network "$1" |grep -qx OK
+fi
 for i in $(seq 1 45);do
  if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED$'; then
+   if [ "$#" = 1 ]; then
+     wpa_cli -i wlan0 status |grep -qx "id=$1" || { sleep 1; continue; }
+     wpa_cli -i wlan0 enable_network all >/dev/null
+     if wpa_cli -i wlan0 save_config | grep -qx OK && [ -f /run/persistent ]; then
+        saved=/run/installed/opt/ct07-desktop/wifi/wifi.conf
+        cp wifi.conf "$saved.new"
+        chmod 600 "$saved.new"
+        mv "$saved.new" "$saved"
+     fi
+   fi
    umask 022
    udhcpc -i wlan0 -p /run/dhcp.pid -n -t 5
    chmod 644 /run/resolv.conf
@@ -38,4 +57,9 @@ for i in $(seq 1 45);do
  fi
  sleep 1
 done
+if [ "$#" = 1 ]; then
+ wpa_cli -i wlan0 remove_network "$1" >/dev/null
+ wpa_cli -i wlan0 enable_network all >/dev/null
+ wpa_cli -i wlan0 reconnect >/dev/null
+fi
 exit 1

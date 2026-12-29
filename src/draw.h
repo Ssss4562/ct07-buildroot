@@ -46,7 +46,30 @@ static void box(int x, int y, int w, int h, unsigned c, int a) {
         for (int i = 0; i < w; i++)
             dot(x + i, y + j, c, a);
 }
+#define NTH_FILE "/run/phone/.theme.rgb"
+static unsigned nth_menu[H][W], nth_accent;
+static int load_nth(void) {
+    FILE *f=fopen(NTH_FILE,"rb");
+    if (!f) return 0;
+    unsigned char row[W*3];
+    int ok=fread(&nth_accent,sizeof nth_accent,1,f)==1;
+    for (int i=0;i<2 && ok;i++)
+        for (int y=0;y<H;y++) {
+            if (fread(row,sizeof row,1,f)!=1) { ok=0; break; }
+            for (int x=0;x<W;x++) {
+                unsigned c=(row[3*x]<<16)|(row[3*x+1]<<8)|row[3*x+2];
+                if (i) nth_menu[y][x]=mix(c,0,85);
+                else paper[y][x]=c;
+            }
+        }
+    fclose(f);
+    return ok;
+}
 static void wallpaper(void) {
+    if (theme==4) {
+        if (!load_nth()) theme=0;
+        else if (background<0) return;
+    }
     int color = background < 0 ? theme : background;
     if (color == 3) {
         se_paper();
@@ -85,7 +108,7 @@ static void selection(int x, int y, int w, int h, int grid) {
             int dx = i < w / 2 ? i : w - 1 - i, dy = j < h / 2 ? j : h - 1 - j;
             if (dx < 4 && dy < 4 && (4 - dx) * (4 - dx) + (4 - dy) * (4 - dy) > 18)
                 continue;
-            unsigned c = mix(0xf6ffff, 0x92e9ff, j * 255 / h);
+            unsigned c = mix(0xf6ffff, theme==4 ? mix(nth_accent, WHITE, 130) : 0x92e9ff, j*255/h);
             dot(x + i, y + j, c, !dx || !dy ? 223 : (grid ? 140 : 230) - i * 64 / w);
         }
 }
@@ -152,6 +175,7 @@ static void soft(const char *l, const char *ok, const char *r) {
         right(236, 312, 1, 0xe0f3ff, r);
         return;
     }
+    if (theme==4) box(0,291,240,29,mix(nth_accent,WHITE,180),245);
     box(0, 291, 240, 1, WHITE, 120);
     text(3, 314, 1, NAVY, l);
     center(120, 314, width(3, ok) > 82 ? 2 : 3, NAVY, ok);

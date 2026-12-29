@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 mkdir -p /opt/jvm /run/midlet
-if [ -e /run/persistent ] && [ -f /userdata/ct07-runtime/jre/bin/java ]; then
+if [ -e /run/persistent ] && [ -f /run/installed/ct07-runtime/jre/bin/java ]; then
     if ! grep -q ' /opt/jvm ' /proc/mounts; then
-        mount -o bind /userdata/ct07-runtime /opt/jvm
+        mount -o bind /run/installed/ct07-runtime /opt/jvm
         mount -o remount,bind,ro,exec,nosuid,nodev /opt/jvm
     fi
 fi

@@ -1,7 +1,7 @@
 #pragma once
 #include <sys/statvfs.h>
 static int profile, level = 3, ringtone, sms_tone = 2, vibration = 1;
-static int lock_seconds, screen_time = 45, alarm_time = 420, alarm_enabled, alerting;
+static int lock_seconds = 30, screen_time = 45, alarm_time = 420, alarm_enabled, alerting;
 static int64_t timer_end, alarm_again, alert_until, alert_next, ring_next;
 static int ring_silent, last_alarm = -1, time_digits;
 static char typed_time[5], sound_rows[8][80], alarm_label[64], timer_label[64];

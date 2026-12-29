@@ -7,7 +7,8 @@
 #define STBI_MAX_DIMENSIONS 8192
 #define STB_IMAGE_IMPLEMENTATION
 #include "../vendor/stb_image.h"
-int main(void) {
+#include "nth.h"
+int main(int argc, char **argv) {
     int w, h, n;
     struct rlimit mem = {96 << 20, 96 << 20};
     if (setrlimit(RLIMIT_AS, &mem) < 0)
@@ -15,6 +16,7 @@ int main(void) {
     if (!getuid() && (setgroups(0, NULL) || setgid(65534) || setuid(65534)))
         return 1;
     alarm(5);
+    if (argc==2 && !strcmp(argv[1],"--nth")) return nth();
     unsigned char *p = stbi_load_from_file(stdin, &w, &h, &n, 3);
     if (!p || w < 1 || h < 1)
         return 1;

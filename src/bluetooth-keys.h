@@ -32,7 +32,7 @@ static void bt_input(char k, int delta) {
             return;
         }
         if (access("/run/persistent", F_OK)) {
-            info("Нужна память userdata");
+            info("Нужна память телефона");
             return;
         }
         pid_t p = fork();

@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 o=work/buildroot-2026.02.3/output
 cc=$o/host/bin/aarch64-linux-gcc
 "$cc" -Os -Wall -Wextra -I"$o/staging/usr/include/libxml2" -s src/fetch.c -lcurl -lxml2 -o work/fetch
-"$cc" -Os -s src/picture.c -lm -o work/picture
+"$cc" -Os -s -I"$o/staging/usr/include/libxml2" src/picture.c -lm -lxml2 -o work/picture
 ./hardware
 "$cc" -Os -Wall -s camera/check.c -o work/seninf
 "$cc" -Os -Wall -s camera/trace.c -o work/camtrace

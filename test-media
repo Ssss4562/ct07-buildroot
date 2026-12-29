@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+dir=$(mktemp -d "$PWD/work/test-media.XXXXXX")
+trap 'find "$dir" -depth -type f -delete; rmdir "$dir"' EXIT
+gcc -Iwork -O1 -g -fsanitize=address,undefined camera/capture/test-video.c -ljpeg -lasound -o "$dir/test-movie"
+gcc -O1 $(pkg-config --cflags libxml-2.0) src/picture.c -lm -lxml2 -o "$dir/picture"
+cd "$dir"
+./test-movie silent.avi
+./test-movie audio.avi audio
+for f in silent.avi audio.avi; do
+    ffmpeg -v error -xerror -i "$f" -f null -
+    ffprobe -v error -select_streams v -show_entries stream=codec_name,width,height,nb_frames -of csv=p=0 "$f" |grep -qx 'mjpeg,240,320,21'
+done
+ffprobe -v error -select_streams a -show_entries stream=codec_name,sample_rate,nb_frames -of csv=p=0 audio.avi |grep -qx 'pcm_s16le,16000,33600'
+python3 - <<'PY'
+from PIL import Image
+import zipfile,io,subprocess
+for mode in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
+    with zipfile.ZipFile("test.nth","w",mode) as z:
+        z.writestr('theme_descriptor.xml','<theme name="Test" version="2.0"><wallpaper src="images/01.png"/><background src="images/02.png"/><colorscheme color="#123456"/></theme>')
+        for idx,color in [(1,"red"), (2,"green")]:
+            b=io.BytesIO()
+            Image.new('RGB',(240,320),color).save(b,'PNG')
+            z.writestr('images/0%d.png'%idx,b.getvalue())
+    with open('test.nth','rb') as f:
+        b=subprocess.check_output(['./picture','--nth'],stdin=f)
+        assert len(b)==460804 and b[:4]==bytes.fromhex('56341200')
+        assert b[4:7]==bytes([255,0,0]) and b[-3:]==bytes([0,128,0])
+    with open('test.nth','r+b') as f:
+        f.truncate(150)
+        assert subprocess.run(['./picture','--nth'],stdin=f).returncode==1
+print('MJPEG, PCM, stored/deflated NTH and invalid archive OK')
+PY

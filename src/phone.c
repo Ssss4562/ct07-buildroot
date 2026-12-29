@@ -426,6 +426,8 @@ static void items(void) {
         ITEM("Питание");
         ITEM("SIM-карты");
         ITEM("О телефоне");
+        ITEM("Wi-Fi");
+        ITEM("Bluetooth");
         break;
     case POWER_MENU:
         title = "Питание";
@@ -486,7 +488,7 @@ static void items(void) {
         title = "Wi-Fi";
         ITEM(wifi ? "Отключиться" : "Подключиться");
         ITEM("Состояние сети");
-        ITEM("Обновить список");
+        ITEM(wifi_scanned ? "Поиск сетей…" : "Искать сети");
         for (int i = 0; i < profile_count; i++)
             ITEM(wifi_profiles[i]);
         break;
@@ -508,6 +510,8 @@ static void items(void) {
         title = "Камера";
         ITEM("Основная камера");
         ITEM("Фронтальная камера");
+        ITEM("Видео · основная");
+        ITEM("Видео · фронтальная");
         break;
     case RADIO:
         title = "Связь";
@@ -529,6 +533,8 @@ static void items(void) {
         title = "Темы";
         for (int i = 0; i < 4; i++)
             ITEM(themes[i]);
+        if (real && !access(NTH_FILE, R_OK)) ITEM("Моя тема NTH");
+        ITEM("Открыть .nth");
         break;
     case NOTEBOOK:
         title = "Заметки";
@@ -597,7 +603,7 @@ static void menu(void) {
             int x = 6;
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16}[i]
-                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1}[i]
+                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4}[i]
@@ -676,7 +682,7 @@ static void calendar(void) {
 #include "bluetooth.h"
 #include "adb-pair.h"
 static void render(void) {
-    memcpy(fb, paper, sizeof fb);
+    memcpy(fb, theme==4 && page!=HOME && page!=LOCK ? nth_menu : paper, sizeof fb);
     char b[256];
     if (alerting && !phone_state && page != SMS_WAIT) {
         alert_screen();
@@ -775,6 +781,7 @@ static void render(void) {
         snprintf(b, sizeof b, "Заряд %d%%  %s", charge, charging ? "(USB)" : "");
         center(120, 217, 1, INK, b);
         center(120, 246, 1, SE ? WHITE : INK,
+               !access("/run/system-ready", F_OK) ? "Система на C:" :
                access("/run/persistent", F_OK) ? "Память RAM" : "Память userdata");
         soft("", "ОК", "Назад");
         break;
@@ -823,7 +830,14 @@ static void render(void) {
     case VIEW: {
         int edit = page == EDITOR;
         const char *s = edit ? entry : viewtype ? notes[chosen] : drafts[chosen];
-        header(edit       ? (editing == 4   ? "Интернет-адрес"
+        char hidden[sizeof entry];
+        if (edit && editing == 5) {
+            memset(hidden, '*', strlen(entry));
+            hidden[strlen(entry)] = 0;
+            s = hidden;
+        }
+        header(edit       ? (editing == 5   ? "Пароль Wi-Fi"
+                             : editing == 4   ? "Интернет-адрес"
                              : editing == 2 ? "Имя"
                              : editing == 3 ? "Номер"
                              : editing      ? "Заметка"
@@ -978,7 +992,7 @@ static void load(void) {
         b[strcspn(b, "\r\n")] = 0;
         if (!strncmp(b, "S\t", 2)) {
             int t, l, g;
-            if (sscanf(b + 2, "%d%d%d", &t, &l, &g) == 3 && t >= 0 && t < 4 && l >= 10 &&
+            if (sscanf(b + 2, "%d%d%d", &t, &l, &g) == 3 && t >= 0 && t <= 4 && l >= 10 &&
                 l <= 100 && (g == 0 || g == 1)) {
                 theme = t;
                 brightness = l;
@@ -1021,6 +1035,13 @@ static void edit(int type) {
 static void finish(void) {
     if (!entry[0]) {
         back();
+        return;
+    }
+    if (editing == 5) {
+        if (!physical_key || !real) return;
+        if (strlen(entry)<8 || strlen(entry)>63) { info("Пароль от 8 до 63 байт"); return; }
+        back();
+        wifi_join_new();
         return;
     }
     if (editing == 4) {
@@ -1099,7 +1120,7 @@ static void tapkey(int d) {
         tap = 0;
     const char *p = s;
     glyph(0, &p);
-    int limit = editing == 2 ? 18 : editing == 3 ? 30 : 108, n = 0;
+    int limit = editing == 5 ? 63 : editing == 2 ? 18 : editing == 3 ? 30 : 108, n = 0;
     for (const char *q = entry; *q; glyph(0, &q))
         n++;
     if (n >= limit || strlen(entry) + (size_t)(p - s) >= sizeof entry ||
@@ -1298,7 +1319,14 @@ static void selectitem(void) {
     case SETTINGS:
         if (sel == 7)
             storage_info();
-        else
+        else if (sel == 11) {
+            wifi_list();
+            go(WIFI_PANEL);
+            wifi_scan();
+        } else if (sel == 12) {
+            go(BLUETOOTH);
+            bt_poll();
+        } else
             go((int[]){THEME, LIGHT, OPTIONS, LOCK, USB_PANEL, SOUNDS, DISPLAY, 0, POWER_MENU, SIM_MENU, ABOUT}[sel]);
         break;
     case SOUNDS:
@@ -1392,6 +1420,7 @@ static void selectitem(void) {
         else {
             wifi_list();
             go(WIFI_PANEL);
+            wifi_scan();
         }
         break;
     case POWER_MENU:
@@ -1413,7 +1442,8 @@ static void selectitem(void) {
                   1);
         break;
     case CAMERA:
-        if (!real || camera_begin(sel == 1))
+        video_mode = sel >= 2;
+        if (!real || camera_begin(sel & 1))
             go(VIEWFINDER);
         else
             info("Камера занята");
@@ -1424,6 +1454,7 @@ static void selectitem(void) {
         else if (sel == 2) {
             wifi_list();
             go(WIFI_PANEL);
+            wifi_scan();
         } else if (sel == 3) {
             go(BLUETOOTH);
             bt_poll();
@@ -1449,6 +1480,10 @@ static void selectitem(void) {
         back();
         break;
     case THEME:
+        if (sel >= 4 && (sel > 4 || !real || access(NTH_FILE,R_OK))) {
+            browse(5);
+            break;
+        }
         theme = sel;
         background = -1;
         grid = 1;
@@ -1529,7 +1564,22 @@ static void calculate(char key) {
 #include "alerts-keys.h"
 #include "telephone-keys.h"
 #include "bluetooth-keys.h"
+static int automatic_lock;
+static int lock_if_idle(void) {
+    if (!lock_seconds || phone_state || alerting || page == LOCK ||
+        tick - last_input < lock_seconds * 1000 || cam_pid || jpid || worker || usb_worker ||
+        audio_pid || call_pending || page == VIEWFINDER || page == JAVA || page == AUDIO ||
+        page == SMS_WAIT || page == USSD_WAIT || page == ADB_TRUST || page == BT_PAIR ||
+        page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
+        return 0;
+    go(LOCK);
+    automatic_lock = 1;
+    unlock = 0;
+    return 1;
+}
 static void press(char k) {
+    if (sleeping && k != 'e' && !phone_state && !alerting)
+        return;
     int d = k >= '0' && k <= '9' ? k - '0' : -1, ok = k == 'o' || k == 'g';
     int delta = (k == 'D' || k == 'R') - (k == 'U' || k == 'L');
     last_input = tick;
@@ -1540,6 +1590,7 @@ static void press(char k) {
         led(brightness);
         return;
     }
+    if (page == EDITOR && editing == 5 && k == 'e') explicit_bzero(entry,sizeof entry);
     if (phone_state) {
         call_keys(k);
         return;
@@ -1568,13 +1619,17 @@ static void press(char k) {
             camera_end();
             if (k == 'e') home();
             else back();
-        } else if (k == 'l' && !cam_switching) {
+        } else if (k == '0' && !movie.f && !cam_switching) {
+            video_mode = !video_mode;
+        } else if (k == 'l' && !movie.f && !cam_switching) {
             if (real) {
                 cam_switching = 1;
                 camera_end();
             } else cam_front = !cam_front;
         } else if (physical_key && real && (ok || k == '5')) {
-            shutter();
+            if (movie.f) movie_stop();
+            else if (video_mode) movie_start();
+            else shutter();
         }
         return;
     }
@@ -1755,7 +1810,7 @@ static void press(char k) {
             if (strlen(path) > (size_t)rootlen) {
                 *strrchr(path, '/') = 0;
                 scan();
-            } else if (!strcmp(path, "/run/card")) {
+            } else if (!strcmp(path, "/run/card") || !strcmp(path, "/run/internal")) {
                 strcpy(path, files_root());
                 rootlen = strlen(path);
                 scan();
@@ -1774,9 +1829,11 @@ static void press(char k) {
         dim = 0;
     }
     if (page == LOCK) {
-        if (unlock && k == '*' && tick < deadline)
-            home();
-        else {
+        if (unlock && k == '*' && tick < deadline) {
+            if (automatic_lock) back();
+            else home();
+            unlock = automatic_lock = 0;
+        } else {
             unlock = k == 'l';
             deadline = tick + 2500;
         }
@@ -2151,8 +2208,12 @@ int main(int argc, char **argv) {
                 char k = keycode(ev.code);
                 if (ev.code == KEY_POWER && !ev.value)
                     power_since = 0;
+                if (sleeping && !phone_state && !alerting && ev.code != KEY_POWER) {
+                    held = 0;
+                    continue;
+                }
                 if (ev.value == 1)
-                    power_since = ev.code == KEY_POWER && page == HOME && !phone_state && !alerting ? tick : 0;
+                    power_since = ev.code == KEY_POWER && !sleeping && page == HOME && !phone_state && !alerting ? tick : 0;
                 if (!ev.value && k == held)
                     held = 0;
                 if (page == JAVA && k && !ev.value)
@@ -2205,6 +2266,14 @@ int main(int argc, char **argv) {
             repeat = tick + 130;
             dirty = 1;
         }
+        if (wifi_scanned && tick >= wifi_scanned) {
+            wifi_scanned = 0;
+            if (page == WIFI_PANEL) {
+                wifi_list();
+                sel = 2;
+                dirty = 1;
+            }
+        }
         if (tick >= call_poll) {
             int prev = phone_state, old = pdp;
             check_call();
@@ -2237,12 +2306,8 @@ int main(int argc, char **argv) {
             unread = has_sms;
             if (clock_tick() || (timer_end && (page == TIMER_SET || page == ORG)))
                 dirty = 1;
-            if (lock_seconds && !phone_state && !alerting && page == HOME &&
-                tick - last_input > lock_seconds * 1000) {
-                go(LOCK);
-                unlock = 0;
+            if (lock_if_idle())
                 dirty = 1;
-            }
             if (page != READER) {
                 int nested = 0;
                 for (int i = 0; i < depth; i++)
@@ -2288,7 +2353,7 @@ int main(int argc, char **argv) {
             usb_poll = tick + 200;
         }
         if (page == VIEWFINDER) {
-            if (phone_state || alerting || tick - last_input > 90000) {
+            if (phone_state || alerting || (!movie.f && tick - last_input > 90000)) {
                 cam_switching = 0;
                 camera_end();
                 back();
@@ -2299,6 +2364,10 @@ int main(int argc, char **argv) {
                 camera_end();
                 back();
                 info("Нет изображения");
+                dirty = 1;
+            }
+            if (movie.f) {
+                movie_update();
                 dirty = 1;
             }
         }
@@ -2358,7 +2427,7 @@ int main(int argc, char **argv) {
                 camera_end();
                 if (page == VIEWFINDER) {
                     if (cam_switching && camera_begin(!cam_front)) {
-                        if (depth) stack[depth-1][1] = cam_front;
+                        if (depth) stack[depth-1][1] = cam_front+2*video_mode;
                     } else {
                         back();
                         info(WIFEXITED(status) && WEXITSTATUS(status) == 42 ? "Нужен заводской раздел system CT07" : "Ошибка камеры");

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Only mount the two explicitly provisioned filesystems. Never initialize a disk here.
+set -eu
+umask 077
+case "$1" in
+ system) part=20; sectors=2523136; line=1; dir=/ct07-system; opts=exec;;
+ userdata) part=22; sectors=3668992; line=2; dir=/userdata; opts=noexec;;
+ *) exit 2;;
+esac
+dev=/dev/mmcblk0p$part
+sys=/sys/class/block/mmcblk0p$part
+uuid=$(sed -n "${line}p" /etc/ct07-volumes)
+test "${#uuid}" = 36
+test -b "$dev"
+grep -qx "PARTNAME=$1" "$sys/uevent"
+test "$(cat "$sys/size")" = "$sectors"
+blkid "$dev" | grep -Fq " UUID=\"$uuid\""
+mkdir -p "$dir"
+mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$dev" "$dir"
+trap 'umount "$dir"' EXIT
+marker="$dir/.ct07-$1-v1"
+test ! -L "$marker"
+test "$(cat "$marker")" = "$uuid"
+if [ "$part" = 20 ]; then data=$dir/ct07-storage; else data=$dir/files; fi
+test -d "$data" && test ! -L "$data" || exit 1
+umount "$dir"
+trap - EXIT
+mount -t ext4 -o "rw,noatime,nodev,nosuid,$opts" "$dev" "$dir"
+if [ "$part" = 22 ]; then
+    trap 'umount "$dir"' EXIT
+    mkdir -p /run/internal
+    mount -o bind "$data" /run/internal
+    trap - EXIT
+    touch /run/internal-ready
+else
+    # Keep init, BusyBox and a rescue copy in boot. Install /usr once per build.
+    os=$dir/os
+    test ! -L "$os"
+    mkdir -p "$os"
+    if ! cmp -s /etc/epoch "$os/current/.build"; then
+        stage=$(mktemp -d "$os/new.XXXXXX")
+        cp -a /usr "$stage/usr"
+        cp /etc/epoch "$stage/.build"
+        sync
+        if [ -d "$os/current" ]; then
+            mv "$os/current" "$stage.previous"
+        fi
+        mv "$stage" "$os/current"
+        sync
+    fi
+    test -x "$os/current/usr/bin/ct07"
+    mount -o bind "$os/current/usr" /usr
+    touch /run/system-ready
+fi

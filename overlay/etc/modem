@@ -20,9 +20,14 @@ source_close(){
  umount /run/mdsource
  trap - EXIT
 }
-source_mount 20 system
-cp /run/mdsource/etc/firmware/modem_1_lwg_n.img /run/mdsource/etc/firmware/dsp_1_lwg_n.bin /etc/firmware/
-source_close
+if [ -f /run/system-ready ]; then
+ fw=/ct07-system/etc/firmware
+else
+ source_mount 20 system
+ fw=/run/mdsource/etc/firmware
+fi
+cp "$fw/modem_1_lwg_n.img" "$fw/dsp_1_lwg_n.bin" /etc/firmware/
+if [ ! -f /run/system-ready ]; then source_close; fi
 (cd /etc/firmware; sha256sum -c - <<'SUM'
 cd8dd7a965bf15360f0193f2dce151748d1754f17632e9af1839991ca5a6988e  dsp_1_lwg_n.bin
 94fa01a20a7d9f9572e227de3bedcdea494ed208deec9625da806a8d2929469b  modem_1_lwg_n.img

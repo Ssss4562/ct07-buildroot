@@ -1,29 +1,4 @@
-static char wifi_profiles[12][80];
-static int profile_count, profile_ids[12];
-static void wifi_list(void) {
-    profile_count = 0;
-    if (!real)
-        return;
-    FILE *f = popen("wpa_cli -i wlan0 list_networks 2>/dev/null", "r");
-    if (!f)
-        return;
-    char line[512];
-    while (profile_count < 12 && fgets(line, sizeof line, f)) {
-        char *end;
-        long id = strtol(line, &end, 10);
-        if (end == line || *end != '\t' || id < 0 || id > 65535)
-            continue;
-        char *ssid = end + 1;
-        char *tab = strchr(ssid, '\t');
-        if (!tab || tab == ssid)
-            continue;
-        *tab++ = 0;
-        snprintf(wifi_profiles[profile_count], 80, "%s%.64s", strstr(tab, "[CURRENT]") ? "* " : "",
-                 ssid);
-        profile_ids[profile_count++] = id;
-    }
-    pclose(f);
-}
+#include "wifi.h"
 static void wifi_details(void) {
     char ssid[68] = "", ip[24] = "", line[192];
     FILE *f = real ? popen("wpa_cli -i wlan0 status 2>/dev/null", "r") : NULL;
@@ -56,11 +31,20 @@ static void wifi_action(int action) {
         return;
     }
     if (action == 2) {
-        wifi_list();
-        sel = 0;
+        wifi_scan();
+        sel = 2;
         return;
     }
     int id = action >= 3 && action - 3 < profile_count ? profile_ids[action - 3] : -1;
+    if (action >= 3 && action - 3 < profile_count && id < 0) {
+        int i = action - 3;
+        if (wifi_auth[i] == 2) { info("Тип защиты не поддерживается"); return; }
+        strcpy(wifi_choice, wifi_ssid[i]);
+        wifi_open = !wifi_auth[i];
+        if (wifi_open) wifi_join_new();
+        else { edit(5); mode = 2; }
+        return;
+    }
     pid_t p = fork();
     if (p < 0) {
         info("Ошибка запуска");

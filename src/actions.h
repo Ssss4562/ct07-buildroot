@@ -4,6 +4,23 @@ static void storage_info(void) {
         info("Память недоступна");
         return;
     }
+    if (!access("/run/system-ready", F_OK)) {
+        const char *dirs[] = {"/run/phone", "/run/internal", "/run/card"};
+        const char *ready[] = {"/run/persistent", "/run/internal-ready", "/run/card-ready"};
+        char lines[3][48], summary[200];
+        for (int i = 0; i < 3; i++) {
+            if (access(ready[i], F_OK) || statvfs(dirs[i], &space))
+                strcpy(lines[i], "нет диска");
+            else
+                snprintf(lines[i], sizeof lines[i], "%llu / %llu",
+                         (unsigned long long)space.f_bavail * space.f_frsize >> 20,
+                         (unsigned long long)space.f_blocks * space.f_frsize >> 20);
+        }
+        snprintf(summary, sizeof summary, "Свободно / всего, МБ\nC: %s\nE: %s\nF: %s",
+                 lines[0], lines[1], lines[2]);
+        info(summary);
+        return;
+    }
     char b[200];
     unsigned long long avail = (unsigned long long)space.f_bavail * space.f_frsize >> 20;
     char card[64] = "SD: не подключена";

@@ -23,7 +23,7 @@ install -d "$r/usr/share/ct07"
 install -m 644 sounds/*.mp3 "$r/usr/share/ct07/"
 install -d -m 700 "$r/root/.ssh" "$r/opt/wmt/fw"
 # Buildroot reuses target/ between builds. Explicitly prune personal inputs.
-for file in "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_keys" "$r"/opt/wmt/fw/*; do
+for file in "$r/etc/ct07-volumes" "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_keys" "$r"/opt/wmt/fw/*; do
     if [ -f "$file" ]; then unlink "$file"; fi
 done
 install -m755 "$wifi/"{launcher,wmt_loader} "$r/opt/wmt"
@@ -39,6 +39,11 @@ if [[ ${CT07_PUBLIC:-0} == 1 ]]; then
 else
     grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' private/userdata.uuid
     install -m600 private/userdata.uuid "$r/etc/ct07-uuid"
+    if [[ -f private/volumes.conf ]]; then
+        test "$(wc -l < private/volumes.conf)" = 2
+        test "$(grep -Ec '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' private/volumes.conf)" = 2
+        install -m600 private/volumes.conf "$r/etc/ct07-volumes"
+    fi
     install -m600 "$p/live/private/ct07.pub" "$r/root/.ssh/authorized_keys"
     install -m644 "$wifi/fw/"{WIFI_RAM_CODE_6735,WMT_SOC.cfg,ROMv2_lm_patch_1_0_hdr.bin,ROMv2_lm_patch_1_1_hdr.bin} "$r/opt/wmt/fw"
     install -m755 "$wifi/start" "$r/etc/wmt-start"

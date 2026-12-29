@@ -27,8 +27,12 @@ static void reboot_phone(int shutdown) {
     sync();
     if (!access("/run/card-ready", F_OK))
         system("umount /run/card");
+    if (!access("/run/internal-ready", F_OK))
+        system("umount /run/internal");
     system("umount /run/midlet; umount /opt/jvm; umount /run/phone; umount /userdata || mount -o "
            "remount,ro /userdata");
+    if (!access("/run/system-ready", F_OK))
+        system("mount -o remount,ro /ct07-system");
     sync();
     if (reboot(shutdown ? RB_POWER_OFF : RB_AUTOBOOT))
         info("Ошибка питания");
@@ -238,12 +242,17 @@ static const char *files_root(void) {
 static void scan(void) {
     nf = 0;
     sel = 0;
-    int first = !strcmp(path, files_root()) && !access("/run/card-ready", F_OK);
-    if (first) {
-        strcpy(files[0], "Карта памяти");
-        folder[0] = 2;
-        nf = 1;
+    if (!strcmp(path, files_root())) {
+        if (!access("/run/internal-ready", F_OK)) {
+            strcpy(files[nf], "E: Накопитель");
+            folder[nf++] = 3;
+        }
+        if (!access("/run/card-ready", F_OK)) {
+            strcpy(files[nf], "F: Карта памяти");
+            folder[nf++] = 2;
+        }
     }
+    int first = nf;
     DIR *dir = opendir(path);
     if (!dir)
         return;
@@ -258,6 +267,7 @@ static void scan(void) {
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              (kind == 3 && !ends(s, ".mp3") && !ends(s, ".wav")) ||
+             (kind == 5 && !ends(s, ".nth")) ||
              (kind == 4 && !ends(s, ".mp3"))))
             continue;
         int i = nf++;
@@ -283,11 +293,14 @@ static void browse(int type) {
     scan();
 }
 static void drawfiles(void) {
-    header(!strcmp(path, "/run/card") ? "Карта памяти"
+    header(!strcmp(path, "/run/card") ? "F: Карта памяти"
+           : !strcmp(path, "/run/internal") ? "E: Накопитель"
+           : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
            : kind == 3                ? "Музыка"
            : kind == 4                ? "Выбрать MP3"
+           : kind == 5                ? "Темы Nokia"
                                       : "Файлы",
            nf ? sel + 1 : 0);
     if (!nf)
@@ -306,13 +319,40 @@ static void drawfiles(void) {
     }
     soft("Обнов.", "Открыть", "Назад");
 }
+static void import_nth(int fd) {
+    char tmp[]="/run/phone/.nth.XXXXXX";
+    int out=mkstemp(tmp);
+    if (out<0) { info("Нет места для темы"); return; }
+    pid_t pid=fork();
+    if (!pid) {
+        if (dup2(fd,0)<0 || dup2(out,1)<0) _exit(1);
+        for (int n=3;n<256;n++) close(n);
+        execl("/usr/bin/picture","picture","--nth",(char *)0);
+        _exit(1);
+    }
+    int status;
+    struct stat st;
+    int ok=pid>0 && waitpid(pid,&status,0)==pid && !status && !fstat(out,&st) &&
+           st.st_size==4+2*W*H*3 && !fsync(out);
+    close(out);
+    if (!ok || rename(tmp,NTH_FILE)) {
+        unlink(tmp);
+        info("Тема не поддерживается");
+        return;
+    }
+    theme=4;
+    background=-1;
+    wallpaper();
+    save();
+    info("Тема применена");
+}
 static void openfile(void) {
     if (!nf || !real)
         return;
     char name[1100];
     snprintf(name, sizeof name, "%s/%s", path, files[sel]);
-    if (folder[sel] == 2) {
-        strcpy(path, "/run/card");
+    if (folder[sel] >= 2) {
+        strcpy(path, folder[sel] == 3 ? "/run/internal" : "/run/card");
         rootlen = strlen(path);
         scan();
         return;
@@ -335,7 +375,8 @@ static void openfile(void) {
         info("Файл недоступен\nили больше 16 МБ");
         return;
     }
-    if (kind == 4 && ends(name, ".mp3")) {
+    if (ends(name,".nth")) import_nth(fd);
+    else if (kind == 4 && ends(name, ".mp3")) {
         strcpy(selected_ring, name);
         go(PICK_RING);
     } else if (ends(name, ".mp3") || ends(name, ".wav"))

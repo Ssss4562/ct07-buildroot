@@ -8,7 +8,7 @@ root=/run/mtp-root
 ffs=$root/dev/ffs-mtp
 adbfs=/dev/usb-ffs/adb
 shared=/run/phone/USB
-folders="Documents Downloads Music Pictures Java"
+folders="Documents Downloads Music Pictures Java Videos Themes"
 test -f /etc/ct07-buildroot
 test -e "$s/enable"
 case "${1:-}" in mtp|adb|net|charge|stop) ;; *) exit 2;; esac
@@ -47,7 +47,7 @@ detach() {
         sleep 0.3
     fi
     sync
-    for target in "$adbfs" "$ffs" "$root/card"; do
+    for target in "$adbfs" "$ffs" "$root/card" "$root/internal"; do
         if mounted "$target"; then umount "$target"; fi
     done
     for dir in $folders; do
@@ -119,6 +119,11 @@ CONF
             mount -o bind "/run/phone/$dir" "$root/phone/$dir"
         done
         echo 'storage "/phone" "CT07" "rw"' >>"$root/mtp.conf"
+    fi
+    if [ -e /run/internal-ready ] && grep -q '^/dev/mmcblk0p22 /run/internal ext4 ' /proc/mounts; then
+        mkdir -p "$root/internal"
+        mount -o bind /run/internal "$root/internal"
+        echo 'storage "/internal" "CT07 E" "rw"' >>"$root/mtp.conf"
     fi
     if [ -e /run/card-ready ] && grep -q '^/dev/mmcblk1p1 /run/card vfat ' /proc/mounts; then
         mount -o bind /run/card "$root/card"
