@@ -1,0 +1,40 @@
+#!/bin/bash
+# Null hardware sink. Validate the installed decoder, resampler and mono routing
+# on the CT07 without playing the input or changing the user's selected step.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+a=(timeout 15 adb -s CT07BR01)
+"${a[@]}" shell 'test -f /etc/ct07-buildroot && grep -q "^0 " /run/call && ! pidof aplay talk chime && echo idle' | grep -q idle
+n=$("${a[@]}" shell "awk '/^A[[:space:]]/{print \$3;exit}' /run/phone/data" | tr -d "\r")
+[[ "$n" =~ ^[1-5]$ ]]
+d=$(mktemp -d "$PWD/work/audio-check.XXXXXX")
+cd "$d"
+cat >test.conf <<'CFG'
+pcm.ct07_out_rw {
+    type file
+    slave.pcm { type null }
+    file "/run/test-sound.raw"
+    format "raw"
+}
+CFG
+sed -n '/^pcm.ct07_speaker {/,/^pcm.ct07_input {/ { /^pcm.ct07_input {/!p; }' ../../audio/asound.conf >>test.conf
+echo 'pcm.!default "ct07_play"' >>test.conf
+echo 'ctl.hw { @args [CARD] @args.CARD { type string } type hw card $CARD }' >>test.conf
+if grep -q 'hw:0,8' test.conf; then exit 1; fi
+"${a[@]}" push test.conf /run/test-sound.conf
+for song in Spark Trill Drop; do
+    "${a[@]}" shell "set -eu; ALSA_CONFIG_PATH=/run/test-sound.conf /usr/bin/chime $n /usr/share/ct07/$song.mp3; echo OK" | grep -q OK
+    "${a[@]}" pull /run/test-sound.raw "$song.raw"
+    "${a[@]}" shell 'unlink /run/test-sound.raw'
+done
+"${a[@]}" shell 'unlink /run/test-sound.conf'
+python3 - "$n" <<'PY'
+import array, math, sys
+for name in ('Drop','Spark','Trill'):
+    s = array.array('h', open(name + '.raw','rb').read())
+    assert s[::2] == s[1::2]
+    peak = 20 * math.log10(max(map(abs,s))/32768)
+    target = [0,-31,-17,-7,-3,0][int(sys.argv[1])]
+    print(name, round(peak,1), 'dBFS')
+    assert target-2.5 < peak < target-0.3
+PY

@@ -94,6 +94,7 @@ static void volume_key(char k, int delta) {
     if (delta) {
         if (level + delta >= 1 && level + delta <= 5)
             level += delta;
+        if (real) media_volume(level);
         save();
         tone(2, 1);
     }

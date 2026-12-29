@@ -1,0 +1,36 @@
+#!/bin/sh
+# Use an unmodified, verified JRE 8 for Linux musl/aarch64. The SD card stays noexec.
+set -eu
+version=zulu8.98.0.201-ca-jre8.0.514-linux_musl_aarch64
+hash=67d1d3b9c9fc90d0c99b9d501fe609d32774814bc965afe049f097cb5e754486
+bundle=/usr/share/ct07/java
+dest=/opt/jvm
+exec 8>/run/lock/jvm-install
+flock -n 8 || exit 44
+test ! -x "$dest/jre/bin/java" || exit 0
+test -s "$bundle/me.jar" || exit 41
+src=
+for file in /run/ct07-java.tgz /run/card/ct07-java.tgz /run/card/"$version.tar.gz"; do
+    if [ -f "$file" ] && [ ! -L "$file" ]; then src=$file; break; fi
+done
+[ -n "$src" ] || exit 41
+test "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -ge 180000 || exit 43
+test "$(wc -c <"$src")" -eq 41823497 || exit 42
+mkdir -p "$dest"
+if grep -q " $dest " /proc/mounts; then umount "$dest"; fi
+mount -t tmpfs -o size=160m,mode=755,nosuid,nodev tmpfs "$dest"
+trap 'cd /; umount "$dest"' EXIT
+cd "$dest"
+umask 022
+cp "$src" jre.tgz
+echo "$hash  jre.tgz" | sha256sum -c - || exit 42
+gzip -dc jre.tgz | tar -xf -
+unlink jre.tgz
+test -x "$version/bin/java"
+mv "$version" jre
+mkdir -p jre/lib/fonts
+cp "$bundle/"*.ttf jre/lib/fonts/
+cp "$bundle/me.jar" .
+cd /
+mount -o remount,ro,exec,nosuid,nodev "$dest"
+trap - EXIT

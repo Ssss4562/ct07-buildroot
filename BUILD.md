@@ -1,10 +1,10 @@
 # Сборка образа CT07
 
-Сборочные скрипты рассчитаны на Linux x86-64. Сборка не обращается к телефону. Для проверки интерфейса без кросс-компилятора достаточно выполнить `./release/screens` с установленными GCC, libjpeg, Python, Pillow, rsvg-convert и шрифтами DejaVu Sans Condensed.
+Сборочные скрипты рассчитаны на Linux x86-64. Сборка не обращается к телефону. Для проверки интерфейса без кросс-компилятора достаточно выполнить `./release/screens` с установленными GCC, libjpeg, заголовками ALSA, Python, Pillow, rsvg-convert и шрифтами DejaVu Sans Condensed.
 
 ## Подготовка
 
-- Установите зависимости Buildroot, включая Bash, GNU Make, GCC/G++, binutils, patch, rsync, cpio, wget, curl, Git, CMake, perl, file, tar, gzip, xz, unzip и bc. Для сборки вспомогательных программ нужны также clang, lld, debugfs, readelf, aarch64-linux-gnu-gcc со статической glibc и Python с pyelftools.
+- Установите зависимости Buildroot, включая Bash, GNU Make, GCC/G++, binutils, patch, rsync, cpio, wget, curl, Git, CMake, perl, file, tar, gzip, xz, unzip и bc. Для сборки вспомогательных программ нужны также clang, lld, debugfs, readelf, aarch64-linux-gnu-gcc со статической glibc и Python с pyelftools. Для FreeJ2ME нужен JDK с поддержкой javac --release 8.
 - Проверьте путь к DejaVu. Переменная `FONTS` указывает на каталог с DejaVuSansCondensed.ttf и DejaVuSansCondensed-Bold.ttf. По умолчанию используется `/usr/share/fonts/TTF`. При другом пути к тексту лицензии задайте `DEJAVU_LICENSE`.
 - Положите свою копию заводского раздела system от CT07 в `~/ctyon/system.img`. Нужен обычный образ ext4, читаемый debugfs. Для Android sparse сначала используйте simg2img. Сборщик камеры извлекает 32-битные библиотеки в work/capture. В публичный ramdisk входит только проверочная сумма архива и клиент камеры.
 - Скрипт `release/deps` использует каталог `~/pmos-ct07`. Он проверяет ревизии трёх проектов и не переключает уже существующие репозитории. Для утилит WMT можно задать `WMT_CC` с путём к aarch64-linux-gnu-gcc. Для этой сборки использовался Linaro 4.9.4.
@@ -13,6 +13,8 @@
 ./release/deps
 ./build --public
 (cd dist/public && sha256sum -c SHA256SUMS)
+python3 release/kit.py
+(cd dist/public && sha256sum -c ct07-buildroot-kit.zip.sha256)
 ```
 
 Исходный образ ядра скачивается из [релиза CT07 ML3](https://github.com/Ssss4562/pmos-ct07/releases/tag/v4.0.0-ml.3). Используются ядро 3.18.140 #2 и DTB из ct07-boot64-v3-pcm.img. Упаковщик проверяет SHA-256 исходника, идентификатор Android boot v0, состав initramfs и ограничение раздела в 16 МиБ. [Сборка ядра из исходников](https://github.com/Ssss4562/pmos-ct07/blob/21f907e0a8a3243cef0c94f09c1faae07ec81438/BUILD.md).
@@ -28,9 +30,12 @@ export QEMU_KERNEL=/path/to/arm64/virt/Image
 ./adb/qemu-test --untrusted
 ./adb/qemu-test --once
 ./adb/qemu-test --remember
+./java/qemu-test
 ```
 
 Проверки QEMU используют последний собранный rootfs и ARM64-ядро с поддержкой virtio, virtio-console, devtmpfs и initramfs. На ПК требуются qemu-system-aarch64 и adb. Для тестов ADB запустите `adb start-server` и проверьте наличие `~/.android/adbkey.pub`. В виртуальной машине ввод с клавиатуры заменяется тестовым ответом на запрос. Скрипт сверяет отпечаток, проверяет отказ или доступ к shell и двустороннюю передачу файла. На настоящем CT07 после физического подтверждения доступа выполните `./adb/live-test`.
+
+Скрипт `java/qemu-test` проверяет запуск Keys.jar в публичном rootfs с временным JRE без userdata. Для проверки аудио на подключённом CT07 используйте `./audio/test`. Скрипт направляет выход декодера в файл через ALSA null и проверяет уровни, стереоканалы и отсутствие перегрузки. Уровни рассчитаны для штатных мелодий из sounds.
 
 ## Локальная конфигурация
 
@@ -42,5 +47,6 @@ export QEMU_KERNEL=/path/to/arm64/virt/Image
 
 - [Buildroot 2026.02.3](https://buildroot.org/downloads/buildroot-2026.02.3.tar.xz) и конфигурация в `ct07_defconfig`. Команда `./br legal-info` собирает информацию о пакетах Buildroot.
 - [MTK OSS](https://github.com/nomorecoolnicknames/mtk-oss) и [дерево поставщика CT07](https://github.com/nomorecoolnicknames/android_vendor_ctyon_ct07) нужны для модема, звука и запуска WMT.
+- [FreeJ2ME](https://github.com/hex007/freej2me/tree/eb4ac87e9a0b212ba701691eb67ee4892b2b1173) собирается с адаптером java/CT07.java. Архив [Zulu JRE 8u514 для musl AArch64](https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jre8.0.514-linux_musl_aarch64.tar.gz) проверяется по SHA-256 и поставляется без изменений под именем ct07-java.tgz. Уведомления и лицензии включены в ZIP.
 - ADB основан на android-tools из Buildroot. Изменения собраны в `adb/prepare.py` и `adb/auth.c`. Проверка подписи использует mbedTLS.
 - [uMTP-Responder](https://github.com/viveris/uMTP-Responder) 1.8.1, [BTstack](https://github.com/bluekitchen/btstack), stb_image и DejaVu распространяются на условиях своих лицензий. См. также `/usr/share/licenses` в образе. Сборка предназначена для некоммерческого тестирования.

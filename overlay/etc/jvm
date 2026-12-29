@@ -1,15 +1,17 @@
 #!/bin/sh
 set -eu
-test -e /run/persistent
-test -f /userdata/ct07-runtime/jre/bin/java
 mkdir -p /opt/jvm /run/midlet
-if ! grep -q ' /opt/jvm ' /proc/mounts; then
- mount -o bind /userdata/ct07-runtime /opt/jvm
- mount -o remount,bind,ro,exec,nosuid,nodev /opt/jvm
+if [ -e /run/persistent ] && [ -f /userdata/ct07-runtime/jre/bin/java ]; then
+    if ! grep -q ' /opt/jvm ' /proc/mounts; then
+        mount -o bind /userdata/ct07-runtime /opt/jvm
+        mount -o remount,bind,ro,exec,nosuid,nodev /opt/jvm
+    fi
 fi
 ln -sf /opt/jvm/jre/bin/java /usr/bin/java
 ln -sf libc.so /lib/libc.musl-aarch64.so.1
 mkdir -p /run/phone/JavaData
-mount -o bind /run/phone/JavaData /run/midlet
+if ! grep -q ' /run/midlet ' /proc/mounts; then
+    mount -o bind /run/phone/JavaData /run/midlet
+fi
 chown 11001:11001 /run/midlet
 chmod 700 /run/midlet

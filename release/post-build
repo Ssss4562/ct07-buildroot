@@ -3,3 +3,6 @@ set -eu
 cd "$(dirname "$0")"/..
 CT07_PUBLIC=1 ./post-build "$1"
 install -m755 work/public/ct07 "$1/usr/bin/ct07"
+install -d "$1/usr/share/ct07/java"
+install -m644 work/j/me.jar "${FONTS:-/usr/share/fonts/TTF}"/{DejaVuSans,DejaVuSans-Bold,DejaVuSansMono}.ttf "$1/usr/share/ct07/java/"
+install -Dm644 work/j/freej2me/LICENSE "$1/usr/share/licenses/freej2me/LICENSE"

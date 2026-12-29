@@ -1,0 +1,42 @@
+#!/bin/bash
+# Test the public ramdisk without userdata. Add only a test MIDlet and a JRE archive.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+d=$(mktemp -d "$PWD/work/test-midlet.XXXXXX")
+trap 'for f in "$d"/*; do if [ -f "$f" ]; then unlink "$f"; fi; done; rmdir "$d"' EXIT
+cp work/j/jre.tar.gz "$d/ct07-java.tgz"
+cp work/j/Keys.jar "$d/test.jar"
+cat >"$d/test-init" <<'SH'
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /run
+mkdir -p /run/phone /run/card /run/lock
+test ! -e /etc/ct07-uuid
+test ! -e /root/.ssh/authorized_keys
+/etc/jvm
+/etc/jvm-live || test "$?" = 41
+cp /ct07-java.tgz /run/card/ct07-java.tgz
+/etc/jvm-live
+cd /run/midlet
+JAVA=/opt/jvm/jre/bin/java
+"$JAVA" -Xms8m -Xmx48m -version
+( sleep 20; echo 1; sleep 2 ) | "$JAVA" -Xms8m -Xmx48m -Djava.awt.headless=true -Duser.home=/run/midlet -cp /opt/jvm/me.jar CT07 /test.jar >/run/test.rgb
+n=$(wc -c </run/test.rgb)
+test "$n" -ge 230400
+test $((n%230400)) = 0
+echo "Java ME ready, $((n/230400)) frames"
+poweroff -f
+SH
+chmod +x "$d/test-init"
+cp work/buildroot-*/output/images/rootfs.cpio "$d/initrd"
+(cd "$d" && printf '%s\n' test-init ct07-java.tgz test.jar | cpio --quiet -o -H newc) >>"$d/initrd"
+log=work/test-java.log
+timeout 200 qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+ -nic none -device virtio-rng-device -kernel "$kernel" -initrd "$d/initrd" \
+ -append 'console=ttyAMA0 rdinit=/test-init loglevel=4 panic=1' >"$log" 2>&1 || { tail -18 "$log"; exit 1; }
+grep 'Java ME ready' "$log" || { tail -16 "$log"; exit 1; }

@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <signal.h>
 #include "draw.h"
+#include "../audio/volume.h"
 #include "../modem/sms.h"
 static struct sms_request message;
 static int sms_fd = -1, physical_key;
@@ -49,6 +50,8 @@ enum Page {
     CALC,
     WATCH,
     LOCK,
+    POWER_MENU,
+    POWER_OFF,
     RESTART,
     ABOUT,
     NOTEBOOK,
@@ -112,7 +115,7 @@ static int64_t pulse;
 static int busy_audio_stop;
 static void extras_render(void);
 static void visit(const char *, int);
-static void reboot_phone(void);
+static void reboot_phone(int shutdown);
 
 static const char *light = "/sys/class/leds/lcd-backlight/brightness";
 static int page, sel, depth, stack[16][2], grid = 1, brightness = 70, real, unlock, day, month,
@@ -306,7 +309,7 @@ static void items(void) {
         ITEM("Календарь");
         ITEM("Диктофон");
         ITEM("Яркость");
-        ITEM("Перезагрузка");
+        ITEM("Питание");
         ITEM("Звуки");
         ITEM("Будильник");
         ITEM("Таймер");
@@ -420,9 +423,14 @@ static void items(void) {
         ITEM("Звуки");
         ITEM("Экран");
         ITEM("Память");
-        ITEM("Перезагрузка");
+        ITEM("Питание");
         ITEM("SIM-карты");
         ITEM("О телефоне");
+        break;
+    case POWER_MENU:
+        title = "Питание";
+        ITEM("Выключить");
+        ITEM("Перезагрузить");
         break;
     case USB_PANEL:
         title = usb_worker ? "Подключение…" : usb_popup ? "USB подключён" : "Режим USB";
@@ -771,10 +779,11 @@ static void render(void) {
         soft("", "ОК", "Назад");
         break;
     case INFO:
+    case POWER_OFF:
     case RESTART:
-        header(page == INFO ? "Информация" : "Перезагрузка", 0);
+        header(page == INFO ? "Информация" : page == POWER_OFF ? "Выключение" : "Перезагрузка", 0);
         selection(4, 83, 232, 146, 0);
-        wrap(page == INFO ? notice : "Перезагрузить телефон?", 114, 1, 214, 220, INK);
+        wrap(page == INFO ? notice : page == POWER_OFF ? "Выключить телефон?\nОтключите зарядку." : "Перезагрузить телефон?", 114, 1, 214, 220, INK);
         soft("", page == INFO ? "ОК" : "Да", page == INFO ? "Назад" : "Нет");
         break;
     case NUMBER:
@@ -885,6 +894,10 @@ static void render(void) {
         icon(5, 120, 120, 64);
         center(120, 183, 2, WHITE, job == 1 ? "Идёт запись…" : "Воспроизведение");
         center(120, 215, 1, WHITE, job == 3 ? "MP3 / WAV" : "До 30 секунд");
+        if (job != 1) {
+            snprintf(b, sizeof b, "←  Громкость %d / 5  →", level);
+            center(120, 253, 1, WHITE, b);
+        }
         soft("", "Стоп", "Назад");
         break;
     default:
@@ -1196,7 +1209,7 @@ static void selectitem(void) {
         if (sel == 3)
             sound(1);
         else
-            go((int[]){LOCK, CALC, CALENDAR, AUDIO, LIGHT, RESTART, SOUNDS, ALARM_SET,
+            go((int[]){LOCK, CALC, CALENDAR, AUDIO, LIGHT, POWER_MENU, SOUNDS, ALARM_SET,
                        TIMER_SET, SIM_MENU}[sel]);
         break;
     case INBOX:
@@ -1286,7 +1299,7 @@ static void selectitem(void) {
         if (sel == 7)
             storage_info();
         else
-            go((int[]){THEME, LIGHT, OPTIONS, LOCK, USB_PANEL, SOUNDS, DISPLAY, 0, RESTART, SIM_MENU, ABOUT}[sel]);
+            go((int[]){THEME, LIGHT, OPTIONS, LOCK, USB_PANEL, SOUNDS, DISPLAY, 0, POWER_MENU, SIM_MENU, ABOUT}[sel]);
         break;
     case SOUNDS:
         if (sel == 0) {
@@ -1380,6 +1393,9 @@ static void selectitem(void) {
             wifi_list();
             go(WIFI_PANEL);
         }
+        break;
+    case POWER_MENU:
+        go(sel ? RESTART : POWER_OFF);
         break;
     case USB_PANEL:
         usb_select();
@@ -1767,6 +1783,14 @@ static void press(char k) {
         return;
     }
     if (page == AUDIO) {
+        if (delta && job != 1) {
+            if (level + delta >= 1 && level + delta <= 5) {
+                level += delta;
+                if (real) media_volume(level);
+                save();
+            }
+            return;
+        }
         if (!ok && k != 'r' && k != 'e')
             return;
         busy_audio_stop = 1;
@@ -1861,9 +1885,9 @@ static void press(char k) {
             back();
         return;
     }
-    if (page == RESTART) {
-        if (k == 'o' && real)
-            reboot_phone();
+    if (page == RESTART || page == POWER_OFF) {
+        if (k == 'o' && real && physical_key)
+            reboot_phone(page == POWER_OFF);
         return;
     }
     if (page == CARD || page == NUMBER) {
@@ -2068,6 +2092,7 @@ int main(int argc, char **argv) {
     umask(077);
     mkdir("/run/phone", 0700);
     load();
+    media_volume(level);
     struct stat unread_stat = {0};
     unread = !stat("/run/phone/.sms/.unread", &unread_stat);
     wallpaper();
@@ -2079,7 +2104,7 @@ int main(int argc, char **argv) {
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
-    int64_t call_poll = 0, usb_poll = 0;
+    int64_t call_poll = 0, usb_poll = 0, power_since = 0;
     for (;;) {
         if (reload && !alerting && !tone_pid && !phone_state && !audio_pid && !jpid && !worker && !usb_worker &&
             page == HOME && !cam_pid && !shutter_pid) {
@@ -2117,11 +2142,17 @@ int main(int argc, char **argv) {
         if (input[0].revents & POLLIN) {
             struct input_event ev;
             while (read(keys, &ev, sizeof ev) == sizeof ev) {
-                if (ev.type == EV_SYN && ev.code == SYN_DROPPED)
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
                     held = 0;
+                    power_since = 0;
+                }
                 if (ev.type != EV_KEY)
                     continue;
                 char k = keycode(ev.code);
+                if (ev.code == KEY_POWER && !ev.value)
+                    power_since = 0;
+                if (ev.value == 1)
+                    power_since = ev.code == KEY_POWER && page == HOME && !phone_state && !alerting ? tick : 0;
                 if (!ev.value && k == held)
                     held = 0;
                 if (page == JAVA && k && !ev.value)
@@ -2131,6 +2162,8 @@ int main(int argc, char **argv) {
                 if (ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN) {
                     if (phone_state)
                         k = ev.code == KEY_VOLUMEUP ? 'U' : 'D';
+                    else if (page == AUDIO && job != 1)
+                        k = ev.code == KEY_VOLUMEUP ? 'R' : 'L';
                     else if ((page == HOME || page == VOLUME || page == MENU || page == SOUNDS ||
                               page == MEDIA || page == LIGHT) &&
                              !alerting) {
@@ -2242,6 +2275,13 @@ int main(int argc, char **argv) {
             if (prev || phone_state || old != pdp || page == DIAL_CONFIRM)
                 dirty = 1;
         }
+        if (power_since && tick - power_since >= 1500) {
+            power_since = 0;
+            if (page == HOME && !phone_state && !alerting) {
+                go(POWER_MENU);
+                dirty = 1;
+            }
+        }
         if (tick >= usb_poll) {
             dirty |= usb_event(readnum(usb_online, -1), held);
             dirty |= adb_poll();
@@ -2321,7 +2361,7 @@ int main(int argc, char **argv) {
                         if (depth) stack[depth-1][1] = cam_front;
                     } else {
                         back();
-                        info("Ошибка камеры");
+                        info(WIFEXITED(status) && WEXITSTATUS(status) == 42 ? "Нужен заводской раздел system CT07" : "Ошибка камеры");
                     }
                 }
                 dirty = 1;
@@ -2349,8 +2389,13 @@ int main(int argc, char **argv) {
                 jpid = 0;
                 endjava();
                 back();
-                if (status)
-                    info("Ошибка запуска Java");
+                if (status) {
+                    int code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+                    info(code == 41 ? "Скопируйте ct07-java.tgz в корень карты памяти" :
+                         code == 42 ? "Проверьте файл ct07-java.tgz" :
+                         code == 43 ? "Мало памяти для Java" :
+                         code == 44 ? "Java ещё загружается" : "Ошибка запуска Java");
+                }
                 dirty = 1;
             } else if (p == worker) {
                 worker = 0;

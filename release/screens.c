@@ -35,6 +35,7 @@ int main(void) {
     screen("camera", 3, CAMERA, 0);
     screen("media", 0, MEDIA, 0);
     screen("settings", 0, SETTINGS, 4);
+    screen("power", 3, POWER_MENU, 0);
     usb_popup = 1;
     screen("usb", 3, USB_PANEL, 2);
     strcpy(adb_hash, "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF");

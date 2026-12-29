@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 mkdir -p screens work/public
 NOKIA_FONT='' CT07_ART=work/public/art.h python3 src/assets.py
-gcc -Os -std=gnu11 -Iwork/public release/screens.c -ljpeg -o work/public/screens
+gcc -Os -std=gnu11 -Iwork/public release/screens.c -ljpeg -lasound -o work/public/screens
 ./work/public/screens
 python3 - <<'PY'
 from PIL import Image

@@ -3,6 +3,6 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p work
 if [[ ! -f work/art.h || src/assets.py -nt work/art.h ]]; then python3 src/assets.py; fi
-opts=(-Os -std=gnu11 -Wall -Wextra -Iwork src/phone.c -s -ljpeg)
+opts=(-Os -std=gnu11 -Wall -Wextra -Iwork src/phone.c -s -ljpeg -lasound)
 gcc "${opts[@]}" -o work/preview
 work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc "${opts[@]}" -o work/ct07

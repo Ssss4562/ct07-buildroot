@@ -17,7 +17,7 @@ static int live_md(void) {
     close(fd);
     return rc ? -1 : (int)state;
 }
-static void reboot_phone(void) {
+static void reboot_phone(int shutdown) {
     if (!real)
         return;
     if (usb_worker || system("/etc/usb-mode stop")) {
@@ -30,7 +30,8 @@ static void reboot_phone(void) {
     system("umount /run/midlet; umount /opt/jvm; umount /run/phone; umount /userdata || mount -o "
            "remount,ro /userdata");
     sync();
-    reboot(RB_AUTOBOOT);
+    if (reboot(shutdown ? RB_POWER_OFF : RB_AUTOBOOT))
+        info("Ошибка питания");
 }
 static int fd_app = -1;
 static pid_t worker = 0, jpid = 0;
@@ -61,10 +62,6 @@ static void java_key(int k, int up) {
     send(fd_app, &data, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
 }
 static void midlet(int fd) {
-    if (access("/opt/jvm/me.jar", R_OK)) {
-        info("Не установлен FreeJ2ME");
-        return;
-    }
     int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
     if (out < 0)
         return;
@@ -87,6 +84,10 @@ static void midlet(int fd) {
         dup2(pair[1], 0);
         dup2(pair[1], 1);
         close(pair[1]);
+        if (access("/opt/jvm/me.jar", R_OK)) {
+            int rc = system("/etc/jvm-live </dev/null >/run/jvm-live.log 2>&1");
+            if (rc) _exit(WIFEXITED(rc) ? WEXITSTATUS(rc) : 125);
+        }
         if (setgroups(0, NULL) || setgid(11001) || setuid(11001) || chdir("/run/midlet"))
             _exit(125);
         setenv("HOME", "/run/midlet", 1);

@@ -37,3 +37,4 @@ if [[ ! -s system.tgz || ready -nt system.tgz ]]; then
     mv system.tgz.new system.tgz
 fi
 sha256sum system.tgz |cut -d' ' -f1 >system.sha256
+(cd system && find . -type f | LC_ALL=C sort | xargs sha256sum) >camera-files.sha256

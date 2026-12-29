@@ -3,7 +3,6 @@
 set -eu
 case "$1" in 0|1|test0|test1) ;; *) exit 2;; esac
 test -f /etc/ct07-buildroot
-test -f /run/persistent
 grep -q ' /run tmpfs ' /proc/mounts
 grep -q '^0 ' /run/call
 exec 8>/run/lock/ct07-hal
@@ -17,10 +16,13 @@ trap 'cd / && rm -rf "$d"' EXIT
 cd "$d"
 if ! cmp -s "$root/system.sha256" "$cache/verified"; then
     archive=/userdata/ct07-camera/system.tgz
-    test ! -L "$archive"
-    echo "$(cat "$root/system.sha256")  $archive" |sha256sum -c - >/dev/null
     mkdir -m700 libs
-    gzip -dc "$archive" | tar -xf - -C libs
+    if [ -f /run/persistent ] && [ -f "$archive" ] && [ ! -L "$archive" ]; then
+        echo "$(cat "$root/system.sha256")  $archive" |sha256sum -c - >/dev/null
+        gzip -dc "$archive" | tar -xf - -C libs
+    else
+        "$root/from-system" || exit 42
+    fi
     cp "$root/system.sha256" libs/verified
     if [ -e "$cache" ]; then mv "$cache" old; fi
     mv libs "$cache"

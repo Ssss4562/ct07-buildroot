@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"/../..
-work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -Iwork camera/capture/test.c -ljpeg -s -o work/test-capture
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Wall -Iwork camera/capture/test.c -ljpeg -lasound -s -o work/test-capture
 ip route get 172.16.42.1|grep -q 'dev enp0s20f0u4 '
 ./phone 'set -eu
 test -f /etc/ct07-buildroot

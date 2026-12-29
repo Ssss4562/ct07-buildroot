@@ -78,8 +78,12 @@ static void shutter(void) {
     pid_t pid = fork();
     if (!pid) {
         alarm(5);
-        if (access("/run/persistent", F_OK)) _exit(1);
-        int dir = open("/run/phone/Pictures", O_DIRECTORY|O_NOFOLLOW|O_RDONLY);
+        const char *photos = "/run/phone/Pictures";
+        if (access("/run/persistent", F_OK) && !access("/run/card-ready", F_OK)) {
+            photos = "/run/card/Pictures";
+            if (mkdir(photos, 0700) && errno != EEXIST) _exit(1);
+        }
+        int dir = open(photos, O_DIRECTORY|O_NOFOLLOW|O_RDONLY);
         _exit(dir < 0 || !encode_still(dir, cam_front));
     }
     shutter_pid = pid > 0 ? pid : 0;
