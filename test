@@ -7,3 +7,5 @@ gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test.c -o 
 ./work/test-sms
 gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test-receive.c -o work/test-receive
 ./work/test-receive
+gcc -O1 -g -fsanitize=address,undefined player/aligned-test.c -o work/test-dl1
+./work/test-dl1

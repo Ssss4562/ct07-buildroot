@@ -1,6 +1,7 @@
 // Local files only. fd 3 is the selected file. fd 0 is a private control socket.
 #define _GNU_SOURCE
 #include "protocol.h"
+#include "aligned.h"
 #include "../audio/jack.h"
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
@@ -55,10 +56,24 @@ static void close_pcm(snd_pcm_t **pcm) {
         *pcm = NULL;
     }
 }
+static int write_pcm(void *ctx, const int16_t *samples, unsigned frames) {
+    snd_pcm_t *pcm = ctx;
+    while (frames && !stop) {
+        snd_pcm_sframes_t written = snd_pcm_writei(pcm, samples, frames);
+        if (written < 0 && snd_pcm_recover(pcm, written, 1) >= 0)
+            continue;
+        if (written <= 0 || written % 16)
+            return -1;
+        samples += 2 * written;
+        frames -= written;
+    }
+    return 0;
+}
 // Only the PCM sink needs access to the sound device. It never parses a media file.
 static int sink(int fd, int silence) {
     snd_pcm_t *pcm = NULL;
     int16_t block[8192 * 2];
+    struct dl1_output out = {0};
     int ok = 0, wired = jack_connected(), blocked = 0;
     if (setenv("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf:/ct07-system/ct07-player/wired.conf",
                1))
@@ -71,6 +86,7 @@ static int sink(int fd, int silence) {
         int now = jack_connected();
         if (now != wired && now >= 0) {
             close_pcm(&pcm);
+            out.used = 0;
             if (wired > 0) {
                 // Refuse to send queued audio to the speaker until explicit resume.
                 blocked = 1;
@@ -87,8 +103,10 @@ static int sink(int fd, int silence) {
         if (n == 1) {
             if (*(uint8_t *)block == 'c')
                 blocked = 0;
-            else
+            else {
                 close_pcm(&pcm);
+                out.used = 0;
+            }
             continue;
         }
         if (blocked || wired < 0)
@@ -102,23 +120,32 @@ static int sink(int fd, int silence) {
         }
         if (silence)
             memset(block, 0, n);
-        for (int i = 0; i < n / 4 && !stop;) {
-            int r = snd_pcm_writei(pcm, block + 2 * i, n / 4 - i);
-            if (r < 0 && snd_pcm_recover(pcm, r, 1) >= 0)
-                continue;
-            if (r <= 0) {
-                ok = 1;
-                goto done;
-            }
-            i += r;
+        if (n % 4 || dl1_push(&out, block, n / 4, write_pcm, pcm)) {
+            ok = 1;
+            break;
         }
     }
-done:
     if (pcm) {
-        if (!stop && !ok)
-            snd_pcm_drain(pcm);
-        else
-            snd_pcm_drop(pcm);
+        if (!stop && !ok && dl1_finish(&out, write_pcm, pcm))
+            ok = 1;
+        if (!stop && !ok) {
+            // At EOF the DL1 interrupt keeps consuming whole periods. Replace
+            // the ring with silence as the final samples play, then stop it
+            // before the next interrupt can read past the data we supplied.
+            snd_pcm_uframes_t buffer, period;
+            if (snd_pcm_get_params(pcm, &buffer, &period) < 0 || !buffer || buffer > 48000) {
+                snd_pcm_drain(pcm);
+            } else {
+                memset(out.samples, 0, sizeof out.samples);
+                for (snd_pcm_uframes_t i = 0; i < buffer && !stop; i += DL1_FRAMES) {
+                    if (write_pcm(pcm, out.samples, DL1_FRAMES)) {
+                        ok = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        snd_pcm_drop(pcm);
         snd_pcm_close(pcm);
     }
     return ok;
@@ -345,7 +372,8 @@ static int play(void) {
                 continue;
             if (preview && !video)
                 continue;
-            action = control(video ? pts : pts - 65);
+            // Keep the full hardware buffer fed through decoder and SD card jitter.
+            action = control(video ? pts : pts - (vc ? 95 : 145));
             if (action < 0)
                 return 0;
             if (action > 0) {
