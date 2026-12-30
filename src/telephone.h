@@ -1,6 +1,7 @@
 #include "../modem/control.h"
 static int phone_state, muted, problem, pdp;
-static int64_t call_started, ring_at, call_pending;
+static int64_t call_started, ring_at, call_pending, digit_until;
+static char last_digit;
 static char caller[20], outgoing[20];
 static int call_type, selected_sim, voice_sim = 1;
 static int operation_socket(char action, const char *num, int slot) {
@@ -21,7 +22,7 @@ static int operation_socket(char action, const char *num, int slot) {
     return -1;
 }
 static int operate(char action, const char *num) {
-    int s = operation_socket(action, num, action == 'd' ? selected_sim + 1 : 0);
+    int s = operation_socket(action, num, action == 'd' ? selected_sim + 1 : action == 'v' ? voice_sim : 0);
     if (s < 0)
         return 0;
     close(s);
@@ -59,7 +60,7 @@ static void draw_call(void) {
     const char *labels[] = {"Позвонить?", "Разговор",       "Удержание",   "Набор номера",
                             "Вызов",      "Входящий вызов", "Второй вызов"};
     header(labels[phone_state], 0);
-    icon(15, 120, 85, 52);
+    icon(15, 120, 85, 54);
     center(120, 130, 0, WHITE, slots[voice_sim - 1].label);
     const char *who = phone_state ? caller : outgoing;
     center(120, 156, width(2, who) > 220 ? 1 : 2, WHITE, *who ? who : "Номер скрыт");
@@ -70,6 +71,16 @@ static void draw_call(void) {
         long t = (tick - call_started) / 1000;
         snprintf(b, sizeof b, "%02ld:%02ld", t / 60, t % 60);
         center(120, 212, 3, WHITE, b);
+        if (tick < digit_until) {
+            if (last_digit)
+                snprintf(b, sizeof b, "DTMF   %c", last_digit);
+            else
+                strcpy(b, "Модем занят");
+            center(120, 271, 2, WHITE, b);
+        } else {
+            last_digit = 0;
+            center(120, 271, 0, WHITE, "0-9   *   #     Тоновый набор");
+        }
     }
     center(120, 239, 1, WHITE,
            problem                   ? "Ошибка звука"

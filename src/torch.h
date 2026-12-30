@@ -1,7 +1,6 @@
 #pragma once
 static const char *torch_device = "/sys/class/flash_led/flash_led_class/device";
 static int torch_on;
-static int64_t zero_due;
 
 static int torch_write(int on) {
     int fd = open(torch_device, O_WRONLY | O_CLOEXEC);

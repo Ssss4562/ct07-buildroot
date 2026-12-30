@@ -89,6 +89,10 @@ static void remove_record(void) {
     } else if (remove_type == 1) {
         if (chosen < 0 || chosen >= nc)
             return;
+        for (int i=0; i<9; i++) {
+            if (speed_contact[i]==chosen+1) speed_contact[i]=0;
+            else if (speed_contact[i]>chosen+1) speed_contact[i]--;
+        }
         --nc;
         memmove(names + chosen, names + chosen + 1, (nc - chosen) * sizeof *names);
         memmove(numbers + chosen, numbers + chosen + 1, (nc - chosen) * sizeof *numbers);

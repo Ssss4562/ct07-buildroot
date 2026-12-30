@@ -145,6 +145,15 @@ static void call_command(int first, int second, const struct operation *op) {
             state = IDLE;
             *peer = 0;
         }
+    } else if (op->action == 'v') {
+        // A queued digit must never spill into another call or onto the other SIM.
+        char digit = op->number[0];
+        if (state != ACTIVE || op->slot != call_slot || op->expiry - 4500 < since ||
+            !digit || op->number[1] || !strchr("0123456789*#", digit))
+            return;
+        snprintf(cmd, sizeof cmd, "AT+VTS=%c\r", digit);
+        at(fd, cmd, b, sizeof b, 1200);
+        explicit_bzero(b, sizeof b);
     } else if (op->action == 'a' && state == INCOMING) {
         v->ringing = 0;
         if (at(fd, "ATA\r", b, sizeof b, 3500) > 0)

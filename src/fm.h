@@ -275,5 +275,5 @@ static void fm_screen(void) {
     if (!radio_fm.recording && !fm_until)
         center(120, 269, 0, WHITE,
                !wired_headphones ? "Без провода приём слабее" : "* #  Станции     0  Поиск");
-    soft("Функции", fm_fd >= 0 ? "Выкл." : "Вкл.", "Назад");
+    soft("Функции", fm_fd >= 0 ? "Выкл." : "Вкл.", fm_fd >= 0 ? "Сверн." : "Назад");
 }

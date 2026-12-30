@@ -51,11 +51,21 @@ static void check_file(const char *file, int length, int video) {
     press('o');
     while (progress.paused || progress.elapsed < from + 320)
         update();
-    press('r');
+    if (!video) {
+        press('r');
+        assert(page == FILES && play_fd >= 0 && audio_pid > 0);
+        press('e');
+        assert(page == HOME && music_active());
+        render();
+        press('U');
+        assert(page == AUDIO && music_active());
+        press('l');
+        press('8');
+    } else press('r');
     int status;
     assert(waitpid(audio_pid, &status, 0) == audio_pid);
     stopped(status);
-    assert(page == FILES && play_fd < 0 && !audio_pid);
+    assert(page == (video ? FILES : HOME) && play_fd < 0 && !audio_pid);
     printf("Paused seek %d -> %d, rewind, resume and stop OK\n", from, to);
     home();
 }
@@ -106,7 +116,8 @@ static void check_folder(void) {
     await_track(0);
     finish_track('4');
     await_track(4);
-    finish_track('r');
+    press('l');
+    finish_track('8');
     assert(page == FILES && sel == 4 && !audio_pid);
     sel = 1;
     openfile();
@@ -118,6 +129,33 @@ static void check_folder(void) {
     finish_track('r');
     assert(page == FILES && sel == 1 && !audio_pid);
     puts("Folder switching, wrap, automatic next video and stop OK");
+    home();
+    go(FILES);
+    sel = 0;
+    kind = 10;
+    openfile();
+    await_track(0);
+    assert(winamp && queue.count == 2);
+    render();
+    press('e');
+    assert(page == HOME && music_active());
+    // Simulate browsing an entirely different directory while audio is minimized.
+    nf = 0;
+    path[0] = 0;
+    pid_t old = audio_pid;
+    headset_dispatch('#');
+    int status;
+    assert(waitpid(old, &status, 0) == old);
+    stopped(status);
+    assert(page == HOME && audio_pid > 0 && music_active() && queue.index == 1);
+    while (!player_ready || progress.elapsed < 160) update();
+    assert(!strcmp(track, "test"));
+    press('U');
+    assert(page == AUDIO && winamp);
+    press('l');
+    finish_track('8');
+    assert(page == HOME && !audio_pid && queue.dir < 0);
+    puts("Winamp, background queue, headset and home widget OK");
     home();
 }
 int main(void) {

@@ -2,7 +2,7 @@ static void fm_key(char k) {
     if (fm_menu) {
         int count = fm_rows();
         if (k == 'e') {
-            fm_stop();
+            fm_menu = fm_sel = 0;
             home();
             return;
         }
@@ -102,7 +102,6 @@ static void fm_key(char k) {
         }
     }
     if (k == 'e' || k == 'r') {
-        fm_stop();
         if (k == 'e')
             home();
         else

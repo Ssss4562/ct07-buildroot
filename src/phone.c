@@ -101,7 +101,10 @@ enum Page {
     ADB_FORGET,
     VIEWFINDER,
     GPS_PANEL,
-    FM_PANEL
+    FM_PANEL,
+    WINAMP,
+    SPEED_KEYS,
+    SPEED_PICK
 };
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
@@ -131,6 +134,10 @@ static int64_t tick, deadline, last_input, started, elapsed;
 static char clocktext[16], datetext[64], notice[256], entry[400], number[36], tmpname[80];
 static char notes[24][400], drafts[24][400], names[64][80], numbers[64][36];
 static int nn, nd, nc;
+// One-based contact indexes, kept in sync on deletion. Zero means unused.
+static int speed_contact[9], speed_index;
+static char speed_labels[9][96], speed_title[48], pending_digit;
+static int64_t digit_due;
 static struct tm today;
 static int64_t now(void) {
     struct timespec t;
@@ -287,6 +294,7 @@ static const char *contact_name(const char *num) {
             return names[i];
     return *num ? num : "Скрытый номер";
 }
+static void media_widget(void);
 static void standby(void) {
     header(NULL, 0);
     torch_indicator();
@@ -296,6 +304,7 @@ static void standby(void) {
         sprite(timer_end ? status_timer : status_alarm, SE ? 148 : 200, 10, 17);
     if (unread)
         text(SE ? 159 : 212, 16, 0, WHITE, "SMS");
+    if (page == HOME) media_widget();
     if (SE && page == HOME) {
         standby_slots();
         right(232, 249, 4, WHITE, clocktext);
@@ -381,6 +390,22 @@ static void items(void) {
         ITEM("SIM1  Запрос USSD");
         ITEM("SIM1  Мобильная сеть");
         ITEM("SIM1  Меню оператора");
+        break;
+    case SPEED_KEYS:
+        title = "Быстрый набор";
+        for (int i = 0; i < 9; i++) {
+            int n = speed_contact[i];
+            snprintf(speed_labels[i], sizeof speed_labels[i], "%d   %s", i+1,
+                     n > 0 && n <= nc ? names[n-1] : "Свободно");
+            ITEM(speed_labels[i]);
+        }
+        break;
+    case SPEED_PICK:
+        snprintf(speed_title, sizeof speed_title, "Клавиша %d", speed_index+1);
+        title = speed_title;
+        for (int i = 0; i < nc; i++) ITEM(names[i]);
+        if (speed_contact[speed_index]) ITEM("Снять назначение");
+        if (nc < 64) ITEM("Создать контакт");
         break;
     case BOOK:
         ITEM("Добавить контакт");
@@ -510,6 +535,7 @@ static void items(void) {
         ITEM("Галерея");
         ITEM("Видео");
         ITEM("FM-радио");
+        ITEM("Winamp");
         break;
     case ORG:
         ITEM("Календарь");
@@ -662,7 +688,7 @@ static void menu(void) {
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17}[i]
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
-                      : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12}[i]
+                      : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 14, 20}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12, 17}[i]
@@ -744,6 +770,7 @@ static void calendar(void) {
 #include "player.h"
 static pid_t audio_pid;
 #include "fm.h"
+#include "winamp.h"
 static void render(void) {
     if(panel_render())return;
     memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
@@ -755,6 +782,10 @@ static void render(void) {
     }
     if ((page == ADB_TRUST || page == ADB_FORGET) && !phone_state) {
         adb_screen();
+        return;
+    }
+    if (!phone_state && (page == WINAMP || (page == AUDIO && winamp && music_active()))) {
+        amp_screen();
         return;
     }
     if (page == FM_PANEL && !phone_state) {
@@ -1034,6 +1065,10 @@ static void back(void) {
     if (depth) {
         page = stack[--depth][0];
         sel = stack[depth][1];
+        if (page == WINAMP && music_active()) {
+            page = AUDIO;
+            winamp = 1;
+        }
     } else
         page = HOME;
 }
@@ -1058,6 +1093,8 @@ static void save(void) {
     fprintf(f, "S\t%d\t%d\t%d\n", theme, brightness, grid);
     fprintf(f,"K\t%d\n",menu_sound);
     alert_save(f);
+    for (int i=0; i<9; i++)
+        if (speed_contact[i]) fprintf(f, "Q\t%d\t%d\n", i+1, speed_contact[i]);
     for (int i = 0; i < nlog; i++)
         fprintf(f, "H\t%d\t%lld\t%s\n", logbook[i].type, logbook[i].stamp, logbook[i].num);
     for (int i = 0; i < nc; i++)
@@ -1078,6 +1115,12 @@ static void load(void) {
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
         if (!strncmp(b,"K\t",2)){menu_sound=b[2]=='1';continue;}
+        if (!strncmp(b, "Q\t", 2)) {
+            int digit, index;
+            if (sscanf(b+2, "%d%d", &digit, &index)==2 && digit>=1 && digit<=9 && index>0 && index<=64)
+                speed_contact[digit-1]=index;
+            continue;
+        }
         if (!strncmp(b, "S\t", 2)) {
             int t, l, g;
             if (sscanf(b + 2, "%d%d%d", &t, &l, &g) == 3 && t >= 0 && t <= 4 && l >= 10 &&
@@ -1110,6 +1153,7 @@ static void load(void) {
         }
     }
     fclose(f);
+    for (int i=0; i<9; i++) if (speed_contact[i]>nc) speed_contact[i]=0;
 }
 static void edit(int type) {
     replace_entry = -1;
@@ -1154,13 +1198,22 @@ static void finish(void) {
         }
     }
     if (editing >= 2) {
+        int binding = depth && stack[depth-1][0] == SPEED_PICK;
+        if (binding && !sms_number(entry)) {
+            info("Нужно от 7 до 15 цифр");
+            return;
+        }
         int pos = replace_entry < 0 ? nc++ : replace_entry;
         strcpy(names[pos], tmpname);
         strcpy(numbers[pos], editing == 2 ? number : entry);
         back();
         if (page == NUMBER)
             home();
-        info("Контакт сохранён");
+        if (binding) {
+            speed_contact[speed_index] = pos+1;
+            back();
+        }
+        info(binding ? "Клавиша назначена" : "Контакт сохранён");
     } else {
         int *n = editing ? &nn : &nd;
         if (*n >= 24 && replace_entry < 0) {
@@ -1228,8 +1281,8 @@ static void sound(int kind) {
         info("Только на CT07");
         return;
     }
-    if (audio_pid) {
-        info("Диктофон занят");
+    if (kind == 1 && (audio_pid || fm_pid)) {
+        info("Остановите плеер или FM");
         return;
     }
     int dir=prepare_recordings();
@@ -1264,6 +1317,10 @@ static void sound(int kind) {
     job=kind;
     go(AUDIO);
 }
+static void queue_clear(void);
+static void queue_capture(void);
+static int next_song(int, int);
+static int play_index(int);
 static int adjacent_media(int from, int direction, int wrap);
 static void openfile(void);
 static void stopped(int status) {
@@ -1278,9 +1335,17 @@ static void stopped(int status) {
         play_fd = -1;
     }
     audio_pid=0;
+    if (was_player && !progress.video) {
+        if (!status && !busy_audio_stop && player_ready)
+            requested = next_song(1, 1);
+        if (requested >= 0 && !phone_state && !call_pending && !alerting && play_index(requested))
+            return;
+        queue_clear();
+        winamp = 0;
+    }
     if (page==AUDIO) {
         back();
-        if (was_player && page == FILES && !phone_state && !call_pending && !alerting) {
+        if (was_player && progress.video && page == FILES && !phone_state && !call_pending && !alerting) {
             if (!status && !busy_audio_stop && player_ready)
                 requested = adjacent_media(sel, 1, 0);
             if (requested >= 0) {
@@ -1300,7 +1365,21 @@ static void stopped(int status) {
     }
     job=0;
 }
-static void play_file(int fd, const char *name, int mp3, int video, int wav) {
+// A newly selected song replaces the previous one without changing browser state.
+static void stop_song(void) {
+    if (!music_active() || audio_pid <= 0) return;
+    busy_audio_stop = 1;
+    requested_track = -1;
+    kill(audio_pid, SIGINT);
+    while (waitpid(audio_pid, NULL, 0) < 0 && errno == EINTR) {}
+    stopped(0);
+}
+static void play_file(int fd, const char *name, int mp3, int video, int wav, int use_amp) {
+    if (fm_pid) {
+        info("Сначала выключите FM");
+        return;
+    }
+    stop_song();
     tone_stop();
     if (audio_pid) {
         info("Аудио занято");
@@ -1329,12 +1408,16 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav) {
         info("Ошибка запуска");
         return;
     }
+    winamp = use_amp && !video && play_fd >= 0;
+    if (!video && play_fd >= 0)
+        queue_capture();
     audio_pid = p;
     job = 3;
     busy_audio_stop = 0;
     go(AUDIO);
 }
 #include "extras.h"
+#include "playlist.h"
 #include "sms-ui.h"
 static void extras_render(void) {
     if (page == FILES)
@@ -1350,6 +1433,11 @@ static void extras_render(void) {
 }
 #include "actions.h"
 #include "usb.h"
+static void pick_speed(int index) {
+    speed_index = index;
+    go(SPEED_PICK);
+    if (speed_contact[index]) sel=speed_contact[index]-1;
+}
 static void selectitem(void) {
     switch (page) {
     case MENU:
@@ -1418,6 +1506,24 @@ static void selectitem(void) {
             go(DRAFTS);
         else
             edit(0);
+        break;
+    case SPEED_KEYS:
+        pick_speed(sel);
+        break;
+    case SPEED_PICK:
+        if (nc < 64 && sel == nc + !!speed_contact[speed_index]) {
+            *number = 0;
+            edit(2);
+            break;
+        }
+        if (sel<nc && !sms_number(numbers[sel])) {
+            info("Нужно от 7 до 15 цифр");
+            break;
+        }
+        speed_contact[speed_index] = sel<nc ? sel+1 : 0;
+        save();
+        back();
+        info(speed_contact[speed_index] ? "Клавиша назначена" : "Назначение снято");
         break;
     case BOOK:
         if (!sel) {
@@ -1530,10 +1636,16 @@ static void selectitem(void) {
             go(CAMERA);
         break;
     case MEDIA:
-        if (sel == 6) {
+        if (sel == 7 || (sel == 2 && music_active())) {
+            if (music_active()) {
+                winamp = sel == 7;
+                go(AUDIO);
+            } else go(WINAMP);
+        } else if (sel == 6) {
+            stop_song();
             go(FM_PANEL);
             fm_failed = fm_menu = 0;
-            if(wired_headphones)fm_start(!fm_n);
+            if(wired_headphones && fm_fd < 0)fm_start(!fm_n);
         } else if (sel < 2)
             sound(sel + 1);
         else if (sel == 2 || sel == 5)
@@ -1736,7 +1848,7 @@ static int automatic_lock;
 static int lock_if_idle(void) {
     if ((page==BLUETOOTH && (bt_job||bt_confirm||bt_pair||bt_visible)) || !lock_seconds || phone_state || alerting || page == LOCK ||
         tick - last_input < lock_seconds * 1000 || cam_pid || jpid || worker || usb_worker ||
-        audio_pid || call_pending || gps_pid || gps_retry_at || page == VIEWFINDER || page == JAVA || page == AUDIO || page == FM_PANEL ||
+        (audio_pid && !music_active()) || call_pending || gps_pid || gps_retry_at || page == VIEWFINDER || page == JAVA || page == AUDIO || page == FM_PANEL ||
         page == SMS_WAIT || page == USSD_WAIT || page == ADB_TRUST || page == BT_PAIR ||
         page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
         return 0;
@@ -1783,6 +1895,14 @@ static void press(char k) {
     delta=(k=='D'||k=='R')-(k=='U'||k=='L');
     if (page == ADB_TRUST || page == ADB_FORGET) {
         adb_key(k, delta);
+        return;
+    }
+    if (page == WINAMP) {
+        if (k == 'e') home();
+        else if (k == 'r') back();
+        else if (ok || k == '1') browse(10);
+        else if (k == '2') repeat_mode = (repeat_mode + 1) % 3;
+        else if (k == '3') shuffle_on ^= 1;
         return;
     }
     if (page == FM_PANEL) {
@@ -2040,32 +2160,29 @@ static void press(char k) {
     if (page == AUDIO) {
         if (play_fd >= 0) {
             show_controls = tick + 3000;
-            if (k == '*' || k == '#' || k == '4' || k == '6') {
-                if (!depth || stack[depth-1][0] != FILES || busy_audio_stop) return;
-                int dir = (k == '*' || k == '4') ? -1 : 1;
-                requested_track = adjacent_media(stack[depth-1][1], dir, 1);
-                if (requested_track >= 0 && audio_pid > 0) {
-                    busy_audio_stop = 1;
-                    kill(audio_pid, SIGINT);
-                }
+            if (!progress.video && (k == 'r' || k == 'e')) {
+                if (k == 'e') home(); else back();
                 return;
             }
-            if (k == 'L' || k == 'R' || ok) {
-                char command = ok ? 'p' : k;
-                send(play_fd, &command, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+            if (!progress.video && k == '1') {
+                int type = winamp ? 10 : 3;
+                back();
+                if (page != FILES) browse(type);
                 return;
             }
-            if (k == 'l') k = 'r';
-            delta = (k == 'U') - (k == 'D');
+            if (!progress.video && k == '2') { winamp = 1; repeat_mode = (repeat_mode + 1) % 3; return; }
+            if (!progress.video && k == '3') { winamp = 1; shuffle_on ^= 1; return; }
+            if (k != 's' && k != 'r' && k != 'e' && k != 'l') {
+                player_control(k);
+                return;
+            }
+            if (k != 'e') k = 'r';
+            delta = 0;
         }
         if (delta && job != 1) {
             if (level + delta >= 1 && level + delta <= 5) {
                 level += delta;
                 if (real) media_volume(level);
-                if (play_fd >= 0) {
-                    char gain = '0' + level;
-                    send(play_fd, &gain, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
-                }
                 save();
             }
             return;
@@ -2095,6 +2212,8 @@ static void press(char k) {
             go(LOG);
         else if (k == 'L')
             go(MSG);
+        else if (k == 'U' && (music_active() || fm_fd >= 0))
+            go(fm_fd >= 0 ? FM_PANEL : AUDIO);
         else if (k == 'U')
             go(CALENDAR);
         else if (k == 'R')
@@ -2250,28 +2369,40 @@ static void press(char k) {
     if (ok)
         selectitem();
 }
-// Only defer the first physical zero on the unlocked desktop. A second key
-// commits a short zero before processing that key, so quick dialling still works.
-static int desktop_zero(char key, int value) {
+// Defer just the first digit. Commit it before another key-down even if
+// the user rolls from one key to the next before releasing the first one.
+static int desktop_digit(char key, int value) {
     if (page != HOME || sleeping || phone_state || alerting || booting) {
-        zero_due = 0;
+        digit_due = 0;
         return 0;
     }
-    if (zero_due && (tick >= zero_due || (key == '0' && !value) ||
-                     (key && key != '0' && value == 1))) {
-        int held = tick >= zero_due;
-        zero_due = 0;
-        if (held) {
+    if (digit_due && (tick >= digit_due || (key == pending_digit && !value) ||
+                      (key && key != pending_digit && value == 1))) {
+        char first = pending_digit;
+        int held = tick >= digit_due;
+        digit_due = 0;
+        if (!held) {
+            press(first);
+            menu_click(first);
+        } else if (first == '0') {
             physical_key = 1;
             torch_toggle();
             physical_key = 0;
-        } else
-            press('0');
-        if (key == '0' || !key)
-            return 1;
+        } else {
+            int index = first - '1';
+            int n = speed_contact[index];
+            if (!n || n>nc || !sms_number(numbers[n-1]))
+                pick_speed(index);
+            else {
+                strcpy(outgoing, numbers[n-1]);
+                go(DIAL_CONFIRM);
+            }
+        }
+        return held || key == first || !key;
     }
-    if (key == '0' && value == 1) {
-        zero_due = tick + 800;
+    if (key >= '0' && key <= '9' && value == 1) {
+        pending_digit = key;
+        digit_due = tick + 800;
         last_input = tick;
         return 1;
     }
@@ -2368,14 +2499,10 @@ static void headset_dispatch(char key) {
         physical_key = 1;
         call_keys(key);
         physical_key = 0;
-    } else if (page == FM_PANEL && !alerting) {
+    } else if ((fm_fd >= 0 || page == FM_PANEL) && !alerting) {
         fm_key(key);
-    } else if (page == AUDIO && play_fd >= 0 && !busy_audio_stop && !alerting) {
-        // Headset controls work without lighting the panel in a pocket.
-        int dark = sleeping;
-        sleeping = 0;
-        press(key);
-        sleeping = dark;
+    } else if (play_fd >= 0 && !alerting) {
+        player_control(key);
     }
 }
 
@@ -2473,13 +2600,13 @@ int main(int argc, char **argv) {
     wired_headphones = jack_type();
     if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
-                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
+                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
     int64_t call_poll = 0, usb_poll = 0, power_since = 0;
     for (;;) {
-        if (reload && !wifi_pid && !alerting && !tone_pid && !phone_state && !audio_pid && !jpid && !worker && !usb_worker &&
+        if (reload && !wifi_pid && !alerting && !tone_pid && !phone_state && !audio_pid && !fm_pid && !jpid && !worker && !usb_worker &&
             page == HOME && !cam_pid && !shutter_pid && !gps_pid) {
             save();
             execl("/usr/bin/ct07", "ct07", (char *)0);
@@ -2491,12 +2618,13 @@ int main(int argc, char **argv) {
             flush(mem, &f, &v);
             dirty = 0;
         }
-        input[2].fd = fm_fd >= 0 ? fm_fd : play_fd >= 0 ? play_fd : fd_app;
+        input[2].fd = fm_fd >= 0 ? fm_fd : play_fd;
+        input[6].fd = fd_app;
         input[4].fd = (js_used == 5 && !js_left) ? -1 : js_pipe;
         input[5].fd = js_control;
-        int r = poll(input, 6,
+        int r = poll(input, 7,
                      js_pid > 0 && js_control < 0 ? 10 :
-                     headset_tap || zero_due ? 30 :
+                     headset_tap || digit_due ? 30 :
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
@@ -2508,10 +2636,10 @@ int main(int argc, char **argv) {
         if (input[0].revents & (POLLHUP | POLLERR))
             return 6;
         if (fm_fd >= 0 && input[2].revents & POLLIN)
-            dirty |= fm_receive();
+            dirty |= fm_receive() && (page == FM_PANEL || page == HOME);
         if (play_fd >= 0 && input[2].revents & POLLIN)
-            dirty |= receive_player();
-        if (fd_app >= 0 && input[2].revents & POLLIN) {
+            dirty |= receive_player() && (page == AUDIO || page == HOME);
+        if (fd_app >= 0 && input[6].revents & POLLIN) {
             int n = recv(fd_app, pending + got, sizeof pending - got, MSG_DONTWAIT);
             if (n > 0)
                 got += n;
@@ -2528,7 +2656,7 @@ int main(int argc, char **argv) {
             input[3].fd = -1;
         }
         if (input[3].fd < 0 || wired_headphones != JACK_HEADSET ||
-            (!phone_state && (alerting || (page != FM_PANEL && (page != AUDIO || play_fd < 0 || busy_audio_stop)))))
+            (!phone_state && (alerting || (fm_fd < 0 && page != FM_PANEL && (play_fd < 0 || busy_audio_stop)))))
             headset_reset();
         if (headset_tap && tick > headset_tap) {
             char k = headset_timeout(tick, phone_state);
@@ -2542,7 +2670,7 @@ int main(int argc, char **argv) {
                 if (ev.type == EV_SYN && ev.code == SYN_DROPPED) headset_reset();
                 if (ev.type != EV_KEY || jack_type() != JACK_HEADSET)
                     continue;
-                if (!phone_state && (alerting || (page != FM_PANEL && (page != AUDIO || play_fd < 0 || busy_audio_stop))))
+                if (!phone_state && (alerting || (fm_fd < 0 && page != FM_PANEL && (play_fd < 0 || busy_audio_stop))))
                     continue;
                 char k = headset_key(ev.code, ev.value, tick, phone_state);
                 if (k) headset_dispatch(k);
@@ -2560,12 +2688,12 @@ int main(int argc, char **argv) {
                         mouse_reset();
                         dirty = 1;
                     }
-                    power_since = zero_due = 0;
+                    power_since = digit_due = 0;
                 }
                 if (ev.type != EV_KEY)
                     continue;
                 char k = keycode(ev.code);
-                if (desktop_zero(k, ev.value)) {
+                if (desktop_digit(k, ev.value)) {
                     held = 0;
                     dirty = 1;
                     continue;
@@ -2590,6 +2718,12 @@ int main(int argc, char **argv) {
                 if (ev.value != 1)
                     continue;
                 if (ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN) {
+                    if (!phone_state && !alerting && (music_active() || fm_fd >= 0) &&
+                        page != AUDIO && page != FM_PANEL) {
+                        headset_dispatch(ev.code == KEY_VOLUMEUP ? 'U' : 'D');
+                        dirty = 1;
+                        continue;
+                    }
                     if (phone_state)
                         k = ev.code == KEY_VOLUMEUP ? 'U' : 'D';
                     else if (page == FM_PANEL)
@@ -2641,7 +2775,7 @@ int main(int argc, char **argv) {
         }
         if (android_app && page == JAVA && !phone_state && !alerting)
             dirty |= mouse_update();
-        if (zero_due && desktop_zero(0, 0)) dirty = 1;
+        if (digit_due && desktop_digit(0, 0)) dirty = 1;
         if (held && tick >= repeat) {
             press(held);
             repeat = tick + (play_fd >= 0 ? 270 : android_app ? 95 : 130);

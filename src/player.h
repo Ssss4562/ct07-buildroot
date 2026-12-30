@@ -4,6 +4,11 @@
 
 #define CT07_PLAYER "/ct07-system/ct07-player/ct07-play"
 static int requested_track = -1;
+static int winamp, repeat_mode, shuffle_on;
+static struct {
+    int dir, count, index, recordings, row[128];
+    char name[128][256];
+} queue = {.dir = -1};
 static int play_fd = -1, player_ready, frame_w, frame_h;
 static struct play_status progress;
 static uint16_t player_pixels[240 * 320];
@@ -90,7 +95,7 @@ static void player_screen(void) {
     if (progress.video && !SE && !nth_v3())
         for (int j = 0; j < 30; j++)
             box(0, 290 + j, W, 1, mix(0x9fe5fd, 0xf4faff, j * 8), 255);
-    soft("Стоп", progress.paused ? "Пуск" : "Пауза", "Назад");
+    soft("Стоп", progress.paused ? "Пуск" : "Пауза", progress.video ? "Назад" : "Сверн.");
 }
 static int spawn_player(int fd, int gain, int *control) {
     int pair[2];

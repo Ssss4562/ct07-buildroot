@@ -102,6 +102,29 @@ int main(void) {
         char buf[64] = {0};
         assert(read(target, buf, 63) > 0 && !strcmp(buf, "ATD12345678901;\r"));
         assert(recv(other, buf, sizeof buf, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+        struct operation digit = {.action = 'v', .slot = i, .number = "1", .expiry = since + 4500};
+        call_command(first[0], second[0], &digit);
+        state = ACTIVE;
+        digit.slot = 3 - i;
+        call_command(first[0], second[0], &digit);
+        digit.slot = i;
+        digit.expiry--;
+        call_command(first[0], second[0], &digit);
+        digit.expiry++;
+        strcpy(digit.number, "0\r");
+        call_command(first[0], second[0], &digit);
+        assert(recv(target, buf, sizeof buf, MSG_DONTWAIT)<0 && errno==EAGAIN);
+        digit.number[1] = 0;
+        for (const char *key = "1234567890*#"; *key; key++) {
+            char expected[32];
+            digit.number[0] = *key;
+            snprintf(expected, sizeof expected, "AT+VTS=%c\r", *key);
+            assert(write(target, "\r\nOK\r\n", 6) == 6);
+            call_command(first[0], second[0], &digit);
+            memset(buf, 0, sizeof buf);
+            assert(read(target, buf, 63)>0 && !strcmp(buf, expected));
+            assert(recv(other, buf, sizeof buf, MSG_DONTWAIT)<0 && errno==EAGAIN);
+        }
         struct operation hang = {.action = 'h'};
         assert(write(target, "\r\nOK\r\n", 6) == 6);
         call_command(first[0], second[0], &hang);

@@ -6,6 +6,12 @@ static void call_keys(char k) {
         tone_stop();
         vibrate(0);
     }
+    if (phone_state == ACTIVE && k && strchr("0123456789*#", k)) {
+        char digit[2] = {k, 0};
+        last_digit = operate('v', digit) ? k : 0;
+        digit_until = tick + 1100;
+        return;
+    }
     if (k == 'e' || k == 'r')
         operate('h', NULL);
     else if (k == 'g' && phone_state == INCOMING)
@@ -30,6 +36,10 @@ static void check_call(void) {
     fclose(f);
     if (n < 6 || st < 0 || st > WAITING || slot < 1 || slot > 2)
         return;
+    if (st != phone_state || slot != voice_sim || ts != call_started) {
+        digit_until = 0;
+        last_digit = 0;
+    }
     voice_sim = slot;
     if (st != phone_state && (st || phone_state == INCOMING)) {
         tone_stop();

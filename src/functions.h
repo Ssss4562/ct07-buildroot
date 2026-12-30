@@ -47,6 +47,11 @@ static void app_actions(void) {
         }
         action("Обновить", 'l');
         break;
+    case WINAMP:
+        action("Открыть музыку", '1');
+        action("Режим повтора", '2');
+        action("Перемешать", '3');
+        return;
     case AUDIO:
         if (play_fd >= 0) {
             action(progress.paused ? "Продолжить" : "Пауза", 'o');
@@ -57,7 +62,13 @@ static void app_actions(void) {
             action("Громче", 'U');
             action("Тише", 'D');
         }
-        action("Остановить", 'r');
+        action("Остановить", play_fd >= 0 ? 's' : 'r');
+        if (music_active()) {
+            action("Свернуть", 'e');
+            action("Открыть музыку", '1');
+            action("Режим повтора", '2');
+            action("Перемешать", '3');
+        }
         return;
     case VIEWFINDER:
         if (movie.f) {
@@ -149,6 +160,7 @@ static void app_actions(void) {
                : page == MSG ? "Написать SMS"
                              : "Создать заметку",
                '1');
+        if (page == BOOK) action("Быстрый набор", 'q');
         break;
     case MEDIA:
     case APPS:
@@ -177,6 +189,7 @@ static void app_actions(void) {
             action("FM-радио", '7');
         if (page == MEDIA)
             action("Музыка", '3');
+        if (page == MEDIA) action("Winamp", '8');
         if (page == MEDIA)
             action("Диктофон", '1');
         if (page == SETTINGS)
@@ -310,6 +323,10 @@ static int panel_key(char *key) {
     if (panel_sel >= action_count)
         return 1;
     k = action_key[panel_sel];
+    if (k == 'q' && page == BOOK) {
+        go(SPEED_KEYS);
+        return 1;
+    }
     if (k == 'T') {
         sel = 0;
         return 1;

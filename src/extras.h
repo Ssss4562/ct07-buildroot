@@ -265,7 +265,7 @@ static const char *files_root(void) {
         return "/run/phone/Pictures";
     if (kind == 2)
         return "/run/phone/Java";
-    if (kind == 3)
+    if (kind == 3 || kind == 10)
         return "/run/phone/Music";
     return "/run/phone";
 }
@@ -322,7 +322,7 @@ static void scan(void) {
         if (kind==6 && (!S_ISREG(st.st_mode) || !ends(s,".wav"))) continue;
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
-             (kind == 3 && !music_file(s)) || (kind == 8 && !video_file(s)) ||
+             ((kind == 3 || kind == 10) && !music_file(s)) || (kind == 8 && !video_file(s)) ||
              (kind == 5 && !ends(s, ".nth")) ||
              (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
@@ -358,6 +358,7 @@ static void drawfiles(void) {
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
+           : kind == 10               ? "Winamp"
            : kind == 3                ? "Музыка"
            : kind == 4                ? "Выбрать MP3"
            : kind == 5                ? "Темы Nokia"
@@ -452,7 +453,7 @@ static void open_selected(int online) {
         strcpy(selected_ring, name);
         go(PICK_RING);
     } else if (media)
-        play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"));
+        play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"), kind == 10);
     else if (photo(name)) {
         pid_t p = fork();
         if (!p) {

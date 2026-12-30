@@ -49,7 +49,7 @@ static void usb_select(void) {
 }
 
 static int usb_can_prompt(void) {
-    if (booting || phone_state || alerting || worker || jpid || audio_pid || cam_pid || call_pending)
+    if (booting || phone_state || alerting || worker || jpid || (audio_pid && !music_active()) || cam_pid || call_pending)
         return 0;
     switch (page) {
     case LOCK: case FM_PANEL: case GPS_PANEL: case ADB_TRUST: case ADB_FORGET: case VIEWFINDER: case JAVA: case AUDIO: case DEVICE_ID: case RESTART: case POWER_OFF: case POWER_MENU:

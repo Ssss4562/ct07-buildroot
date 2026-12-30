@@ -176,7 +176,7 @@ int main(void) {
     fprintf(stderr, "call indications ready\n");
     signal(SIGPIPE, SIG_IGN);
     int server = listener(SMS_PATH), ctrl = listener(CONTROL_PATH);
-    if (server < 0 || ctrl < 0)
+    if (server < 0 || ctrl < 0 || listen(ctrl, 16))
         return 3;
     int64_t update = 0;
     int dual_attempts = 0, sms_ready = 0, last_online = 0;
