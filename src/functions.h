@@ -31,16 +31,18 @@ static void app_actions(void) {
         action("Отмена", '!');
         return;
     case FILES:
-        if (nf && !bt_marked)
+        if (nf && !marked_count)
             action("Открыть", 'o');
-        if (!bt_marked && nf && !folder[sel] && ends(files[sel], ".jar"))
+        if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
             action("Запуск с интернетом", 'N');
-        if (bt_marked || (nf && !folder[sel]))
-            action(bt_marked ? "Отмеченные по Bluetooth" : "По Bluetooth", 'B');
+        if (marked_count || (nf && !folder[sel])) {
+            action("Отправить по Bluetooth", 'B');
+            action(marked_count ? "Удалить отмеченные" : "Удалить", 'X');
+        }
         if (nf && !folder[sel])
-            action(bt_mark[sel] ? "Снять метку  *" : "Отметить  *", '*');
+            action(file_mark[sel] ? "Снять метку  *" : "Отметить  *", '*');
         if (nf) action("Отметить все файлы", 'M');
-        if (bt_marked) action("Снять все метки", 'C');
+        if (marked_count) action("Снять все метки", 'C');
         if (nf && !folder[sel] && ends(files[sel], ".mp3")) {
             action("На звонок", 'J');
             action("На SMS", 'K');
@@ -336,6 +338,10 @@ static int panel_key(char *key) {
         back();
         return 1;
     }
+    if (page == FILES && k == 'X') {
+        begin_file_delete();
+        return 1;
+    }
     if (page == FILES && k == 'N') {
         if (nf && !folder[sel] && ends(files[sel], ".jar")) open_selected(1);
         return 1;
@@ -359,11 +365,11 @@ static int panel_key(char *key) {
         return 1;
     }
     if (page==FILES && (k=='M' || k=='C')) {
-        bt_clear_marks();
+        clear_file_marks();
         if (k=='M') for (int i=0;i<nf;i++) {
             if (folder[i]) continue;
-            bt_mark[i]=1;
-            bt_marked++;
+            file_mark[i]=1;
+            marked_count++;
         }
         return 1;
     }

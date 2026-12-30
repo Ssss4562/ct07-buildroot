@@ -80,7 +80,7 @@ static void record_action(void) {
 }
 static void remove_record(void) {
     if (remove_type == 4) {
-        if (unlink(mail_path)) {
+        if (mail_delete(&inbox[opened_mail])) {
             back();
             info("Ошибка удаления");
             return;

@@ -216,10 +216,10 @@ int main(void) {
                 data_status(-9);
             }
         }
+        int sms_slot = next_sms_slot();
         if (sms_slot > 0) {
             char cmd[64], hex[650];
             snprintf(cmd, sizeof cmd, "AT+CMGR=%d,1\r", sms_slot);
-            sms_slot = -1;
             if (!at(urc, cmd, b, sizeof b, 2200)) {
                 char *p = strstr(b, "+CMGR:");
                 if (p && (p = strchr(p, '\n')) && sscanf(p, " %640[0-9A-Fa-f]", hex) == 1)

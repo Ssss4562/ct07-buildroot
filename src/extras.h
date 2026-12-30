@@ -219,6 +219,16 @@ static void reader(void) {
 }
 static char path[768], files[128][256];
 static int folder[128], nf, rootlen, kind;
+static unsigned char file_mark[128];
+static int marked_count;
+static struct stat folder_stat, file_stat[128];
+static int file_selected(int i) {
+    return !folder[i] && (marked_count ? file_mark[i] : i == sel);
+}
+static int visible_name(const char *s) {
+    return *s && *s != '.' && strcasecmp(s, "data") && strcasecmp(s, "JavaData") &&
+           !strpbrk(s, "/\r\n") && strlen(s) <= 254;
+}
 static int ends(const char *name, const char *ext) {
     size_t n = strlen(name), m = strlen(ext);
     return n >= m && !strcasecmp(name + n - m, ext);
@@ -269,20 +279,20 @@ static const char *files_root(void) {
         return "/run/phone/Music";
     return "/run/phone";
 }
-static void bt_clear_marks(void) {
-    memset(bt_mark,0,sizeof bt_mark);
-    bt_marked=0;
+static void clear_file_marks(void) {
+    memset(file_mark,0,sizeof file_mark);
+    marked_count=0;
 }
-static void bt_mark_file(void) {
+static void toggle_file_mark(void) {
     if (sel>=0 && sel<nf && !folder[sel]) {
-        bt_mark[sel]^=1;
-        bt_marked+=bt_mark[sel] ? 1 : -1;
+        file_mark[sel]^=1;
+        marked_count+=file_mark[sel] ? 1 : -1;
     }
 }
 static int bt_collect(void) {
     bt_files=0;
     for(int i=0;i<nf;i++) {
-        if(folder[i] || (bt_marked ? !bt_mark[i] : i!=sel))continue;
+        if (!file_selected(i)) continue;
         if(strpbrk(files[i],"\r\n") || strpbrk(path,"\r\n") ||
            snprintf(bt_out[bt_files],sizeof bt_out[0],"%s/%s",path,files[i]) >= (int)sizeof bt_out[0]) {
             bt_files=0;
@@ -293,7 +303,7 @@ static int bt_collect(void) {
     return bt_files;
 }
 static void scan(void) {
-    bt_clear_marks();
+    clear_file_marks();
     bt_files=0;
     nf = 0;
     sel = 0;
@@ -312,9 +322,13 @@ static void scan(void) {
     if (!dir)
         return;
     struct dirent *e;
+    if (fstat(dirfd(dir), &folder_stat)) {
+        closedir(dir);
+        return;
+    }
     while (nf < 128 && (e = readdir(dir))) {
         const char *s = e->d_name;
-        if (*s == '.' || !strcmp(s, "data") || !strcmp(s, "JavaData") || strlen(s) > 254)
+        if (!visible_name(s))
             continue;
         struct stat st;
         if (fstatat(dirfd(dir), s, &st, AT_SYMLINK_NOFOLLOW))
@@ -332,10 +346,12 @@ static void scan(void) {
                                            strcasecmp(s,files[i-1])<0)) {
             memcpy(files[i], files[i - 1], 256);
             folder[i] = folder[i - 1];
+            file_stat[i] = file_stat[i - 1];
             i--;
         }
         strcpy(files[i], s);
         folder[i] = S_ISDIR(st.st_mode);
+        file_stat[i] = st;
     }
     closedir(dir);
 }
@@ -352,8 +368,8 @@ static void browse(int type) {
 }
 static void drawfiles(void) {
     char selected[64];
-    snprintf(selected,sizeof selected,"Выбрано: %d",bt_marked);
-    header(bt_marked ? selected : !strcmp(path, "/run/card") ? "F: Карта памяти"
+    snprintf(selected,sizeof selected,"Выбрано: %d",marked_count);
+    header(marked_count ? selected : !strcmp(path, "/run/card") ? "F: Карта памяти"
            : !strcmp(path, "/run/internal") ? "E: Накопитель"
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
@@ -383,10 +399,10 @@ static void drawfiles(void) {
              : ends(files[i], ".jar") ? 7
                                       : 13,
              20, y + 18, 28);
-        if (bt_mark[i]) sprite(status_mark,26,y+24,17);
+        if (file_mark[i]) sprite(status_mark,26,y+24,17);
         text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
     }
-    soft("Обнов.", bt_marked && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
+    soft("Обнов.", marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
 }
 static void import_nth(int fd) {
     char tmp[]="/run/phone/.nth.XXXXXX";

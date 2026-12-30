@@ -59,7 +59,21 @@ static int parse_offer(struct voice_event *v, const char *s) {
     v->offer_seq = seq;
     return 1;
 }
-static int sms_slot = -1;
+// A single read can contain several +CMTI notifications.
+static unsigned short sms_slots[512];
+static unsigned slot_head, slot_count;
+static void enqueue_sms(int idx) {
+    for (unsigned i = 0; i < slot_count; i++)
+        if (sms_slots[(slot_head + i) % 512] == idx) return;
+    sms_slots[(slot_head + slot_count++) % 512] = idx;
+}
+static int next_sms_slot(void) {
+    if (!slot_count) return -1;
+    int idx = sms_slots[slot_head];
+    slot_head = (slot_head + 1) % 512;
+    slot_count--;
+    return idx;
+}
 
 static char proactive[2049];
 static void event_line(struct event_stream *st, char *s) {
@@ -80,7 +94,7 @@ static void event_line(struct event_stream *st, char *s) {
     if (!strncmp(s, "+CMTI:", 6)) {
         int idx;
         if (sscanf(s, "+CMTI: \"SM\", %d", &idx) == 1 && idx > 0 && idx < 512)
-            sms_slot = idx;
+            enqueue_sms(idx);
         return;
     }
     if (st->expect_pdu && strlen(s) >= 20 && strspn(s, "0123456789abcdefABCDEF") == strlen(s)) {

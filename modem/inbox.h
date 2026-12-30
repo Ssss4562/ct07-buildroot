@@ -95,7 +95,7 @@ static int unhex(const char *s, uint8_t *p, int max) {
 }
 struct incoming {
     char who[96], when[28], body[512];
-    unsigned part, total, ref;
+    unsigned part, total, ref, ref_bits, dcs;
 };
 static unsigned decimal8(unsigned v) { return (v & 15) * 10 + (v >> 4); }
 static int decode_sms(const char *hex, struct incoming *msg) {
@@ -123,6 +123,7 @@ static int decode_sms(const char *hex, struct incoming *msg) {
     }
     i += bytes + 1;
     int dcs = data[i++];
+    msg->dcs = dcs;
     snprintf(msg->when, sizeof msg->when, "%02u.%02u.%02u %02u:%02u", decimal8(data[i + 2]),
              decimal8(data[i + 1]), decimal8(data[i]), decimal8(data[i + 3]),
              decimal8(data[i + 4]));
@@ -146,6 +147,7 @@ static int decode_sms(const char *hex, struct incoming *msg) {
             if (j + l > h)
                 return -1;
             if ((id == 0 && l == 3) || (id == 8 && l == 4)) {
+                msg->ref_bits = l == 3 ? 8 : 16;
                 msg->ref = l == 3 ? p[j] : (p[j] << 8) | p[j + 1];
                 msg->total = p[j + l - 2];
                 msg->part = p[j + l - 1];
@@ -184,15 +186,20 @@ static int store_received(const char *hex) {
         return -1;
     fprintf(f, "%s\n%s", msg.who, msg.when);
     if (msg.total > 1)
-        fprintf(f, "  (%u/%u)", msg.part, msg.total);
+        fprintf(f, "  (%u/%u) #%08X", msg.part, msg.total,
+                (msg.ref_bits << 24) | (msg.dcs << 16) | msg.ref);
     fprintf(f, "\n%s\n", msg.body);
     int err = fflush(f) || ferror(f) || fsync(fileno(f));
     if (fclose(f) || err)
         return -1;
     if (rename(INBOX_PATH "/.new", dest))
         return -1;
-    f = fopen(INBOX_PATH "/.unread", "w");
-    if (f)
+    // Keep the first unread delivery across reboots. Appending a filename
+    // also changes mtime for each late segment without storing SMS text.
+    f = fopen(INBOX_PATH "/.unread", "a");
+    if (f) {
+        fprintf(f, "%s\n", strrchr(dest, '/') + 1);
         fclose(f);
+    }
     return 0;
 }

@@ -52,7 +52,7 @@ static void bt_input(char k, int delta) {
                     return;
                 }
                 bt_files = 0;
-                bt_clear_marks();
+                clear_file_marks();
             } else
                 bt_send((k == 'l' ? 'A' : 128) + i);
         }

@@ -1,44 +1,8 @@
 #include <dirent.h>
 #include "../modem/ussd.h"
-static int mailcount, reader_sms, ussd_read;
-static char mailname[60][40], mailtitle[60][116];
+#include "inbox.h"
+static int reader_sms, ussd_read;
 static int64_t ussd_limit;
-static void mail_list(void) {
-    mailcount = 0;
-    DIR *dir = opendir("/run/phone/.sms");
-    if (!dir)
-        return;
-    struct dirent *e;
-    while ((e = readdir(dir))) {
-        const char *s = e->d_name;
-        if (strlen(s) != 26 || s[12] != '-' || strcmp(s + 22, ".txt") ||
-            strspn(s, "0123456789-") != 22)
-            continue;
-        int i = 0;
-        while (i < mailcount && strcmp(s, mailname[i]) < 0)
-            i++;
-        if (i >= 60)
-            continue;
-        if (mailcount < 60)
-            mailcount++;
-        for (int j = mailcount - 1; j > i; j--)
-            strcpy(mailname[j], mailname[j - 1]);
-        memcpy(mailname[i], s, 27);
-    }
-    closedir(dir);
-    for (int i = 0; i < mailcount; i++) {
-        char path[128], from[96] = "", stamp[48] = "";
-        snprintf(path, sizeof path, "/run/phone/.sms/%.26s", mailname[i]);
-        FILE *f = fopen(path, "r");
-        if (f) {
-            fgets(from, sizeof from, f);
-            fgets(stamp, sizeof stamp, f);
-            fclose(f);
-        }
-        from[strcspn(from, "\r\n")] = 0;
-        snprintf(mailtitle[i], sizeof mailtitle[i], "%.5s  %s", stamp, *from ? from : "SMS");
-    }
-}
 static char stk_items[32][160], stk_ids[32][5], stk_title[256];
 static int stk_count, stk_kind;
 static ino_t stk_inode;

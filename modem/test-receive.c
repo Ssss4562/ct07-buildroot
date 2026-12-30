@@ -10,7 +10,52 @@
 #include "calls.h"
 #include "identity.h"
 #include "stk.h"
+#include "../src/inbox.h"
+static void multipart_test(void) {
+    char dir[] = "/tmp/ct07-inbox-XXXXXX";
+    int orig = open(".", O_DIRECTORY | O_RDONLY);
+    assert(orig >= 0 && mkdtemp(dir) && !chdir(dir) && !mkdir("work", 0700));
+    assert(!store_received("00400B912143658709F1000862219251050300080500037103020431"));
+    assert(!store_received("00400B912143658709F10008622192510503000906080400710301042F"));
+    assert(!store_received("00400B912143658709F1000862219251050300080500037103010410"));
+    mail_list();
+    assert(mailcount == 2 && inbox[0].received == 2 && inbox[1].received == 1);
+    char *s = mail_body(&inbox[0]);
+    assert(s && strstr(s, "Аб") == s && strstr(s, "Нет части 3 из 3"));
+    free(s);
+    assert(!store_received("00400B912143658709F1000862219251060300080500037103030432"));
+    mail_list();
+    assert(mailcount == 2 && inbox[0].received == 3 && inbox[1].received == 1);
+    s = mail_body(&inbox[0]);
+    assert(s && !strcmp(s, "Абв"));
+    free(s);
+    assert(!mail_delete(&inbox[0]) && !mail_delete(&inbox[1]));
+    const int parts[] = {2, 1, 3};
+    const char *fragment[] = {"сло", "во ", "целиком"};
+    for (int i = 0; i < 3; i++) {
+        char name[128];
+        snprintf(name, sizeof name, INBOX_PATH "/00179859000%d-000000000.txt", i);
+        FILE *f = fopen(name, "w");
+        assert(f);
+        fprintf(f, "Test\n30.12.26 01:02  (%d/3)\n%s\n", parts[i], fragment[parts[i]-1]);
+        fclose(f);
+    }
+    mail_list();
+    assert(mailcount == 1 && inbox[0].received == 3);
+    s = mail_body(&inbox[0]);
+    assert(s && !strcmp(s, "слово целиком"));
+    free(s);
+    assert(!mail_delete(&inbox[0]));
+    assert(!unlink(INBOX_PATH "/.unread") && !rmdir(INBOX_PATH) && !rmdir("work"));
+    assert(!fchdir(orig) && !rmdir(dir));
+    close(orig);
+    const char *batch = "+CMTI: \"SM\",8\r\n+CMTI: \"SM\",9\r\n+CMTI: \"SM\",8\r\n";
+    events(10, batch, strlen(batch));
+    assert(next_sms_slot() == 8 && next_sms_slot() == 9 && next_sms_slot() == -1);
+    puts("SMS references, missing/late parts, legacy order, deletion and SIM queue OK");
+}
 int main(void) {
+    multipart_test();
     struct toolkit t;
     assert(stk_parse("D0108103012500820281828501548F020141", &t) == 0);
     assert(t.type == 0x25 && t.n == 1 && t.id[0] == 1 && !strcmp(t.item[0], "A"));

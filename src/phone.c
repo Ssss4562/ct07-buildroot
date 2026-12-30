@@ -104,7 +104,8 @@ enum Page {
     FM_PANEL,
     WINAMP,
     SPEED_KEYS,
-    SPEED_PICK
+    SPEED_PICK,
+    FILE_DELETE
 };
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
@@ -276,7 +277,7 @@ struct log_entry {
 };
 static struct log_entry logbook[48];
 static int nlog, log_type, log_index[48];
-static char log_labels[48][88], prefill[17], mail_from[80], mail_path[128];
+static char log_labels[48][88], prefill[17], mail_from[96];
 static int replace_entry = -1, remove_type;
 static int import_sms;
 static char selected_ring[1100];
@@ -295,6 +296,8 @@ static const char *contact_name(const char *num) {
     return *num ? num : "Скрытый номер";
 }
 static void media_widget(void);
+static int sms_visible(void);
+static void sms_notice_draw(void);
 static void standby(void) {
     header(NULL, 0);
     torch_indicator();
@@ -302,14 +305,25 @@ static void standby(void) {
         text(SE ? (bt_ready ? 109 : 104) : wired_headphones ? 157 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
     if (alarm_enabled || alarm_again || timer_end)
         sprite(timer_end ? status_timer : status_alarm, SE ? 148 : 200, 10, 17);
-    if (unread)
-        text(SE ? 159 : 212, 16, 0, WHITE, "SMS");
-    if (page == HOME) media_widget();
+    if (unread) {
+        int x = SE ? 170 : 222;
+        box(x-8, 5, 16, 11, 0xffe59c, 255);
+        for (int i = -7; i <= 7; i++) {
+            int y = 11 - abs(i)*3/4;
+            dot(x+i, y, 0x61431d, 240);
+            dot(x+i, y+1, 0x61431d, 95);
+        }
+    }
+    int banner = sms_visible();
+    if (page == HOME && !banner) media_widget();
     if (SE && page == HOME) {
         standby_slots();
         right(232, 249, 4, WHITE, clocktext);
         right(232, 274, 1, WHITE, datetext);
-        soft("Актив", "Меню", "Имена");
+        if (banner) {
+            sms_notice_draw();
+            soft("Вход.", "Читать", "Скрыть");
+        } else soft("Актив", "Меню", "Имена");
         return;
     }
     right(238, 45, 4, INK, clocktext);
@@ -317,12 +331,15 @@ static void standby(void) {
     text(4, 43, 2, WHITE, "CT07");
     standby_slots();
     right(236, 65, 0, WHITE, datetext);
+    if (banner) sms_notice_draw();
     if (page == LOCK) {
         selection(8, 203, 224, 69, 0);
         center(120, 230, 2, INK, "Клавиатура");
         center(120, 254, 1, INK, unlock ? "Нажмите *" : "заблокирована");
         soft("Откл. бл.", "", "");
-    } else
+    } else if (banner)
+        soft("Вход.", "Читать", "Скрыть");
+    else
         soft("Актив", "Меню", "Имена");
 }
 static int count;
@@ -771,6 +788,7 @@ static void calendar(void) {
 static pid_t audio_pid;
 #include "fm.h"
 #include "winamp.h"
+#include "sms-notice.h"
 static void render(void) {
     if(panel_render())return;
     memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
@@ -840,6 +858,7 @@ static void render(void) {
         standby();
         break;
     case FILES:
+    case FILE_DELETE:
     case READER:
     case IMAGE:
     case JAVA:
@@ -1417,11 +1436,14 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
     go(AUDIO);
 }
 #include "extras.h"
+#include "file-actions.h"
 #include "playlist.h"
 #include "sms-ui.h"
 static void extras_render(void) {
     if (page == FILES)
         drawfiles();
+    else if (page == FILE_DELETE)
+        file_delete_screen();
     else if (page == READER)
         reader();
     else if (page == IMAGE || have_frame) {
@@ -1438,10 +1460,74 @@ static void pick_speed(int index) {
     go(SPEED_PICK);
     if (speed_contact[index]) sel=speed_contact[index]-1;
 }
+static void show_mail(int index) {
+    char *body = mail_body(&inbox[index]);
+    if (!body) {
+        back();
+        info("SMS не найдено");
+        return;
+    }
+    opened_mail = index;
+    strcpy(mail_from, inbox[index].from);
+    reader_sms = 1;
+    hist = nr = nu = 0;
+    lines(mail_from, -1);
+    lines(inbox[index].stamp, -1);
+    char *rest = body, *line;
+    while ((line = strsep(&rest, "\n")))
+        lines(line, -1);
+    free(body);
+    if (sel >= nr) sel = nr ? nr - 1 : 0;
+}
+// A late segment may move this message to the top. Anchor the cursor to
+// a file that was already displayed, never to the previous list position.
+static void refresh_mail(void) {
+    int reading = page == READER && reader_sms;
+    if (page != INBOX && !reading) return;
+    int index = reading ? opened_mail : sel;
+    char anchor[27] = "";
+    unsigned part = 0;
+    if (index < mailcount) {
+        struct mail_group *g = &inbox[index];
+        while (part < g->total && !*g->file[part]) part++;
+        if (part < g->total) strcpy(anchor, g->file[part]);
+    }
+    mail_list();
+    for (int i = 0; *anchor && i < mailcount; i++) {
+        if (part >= inbox[i].total || strcmp(inbox[i].file[part], anchor)) continue;
+        if (!reading) sel = i;
+        else {
+            if (depth) stack[depth - 1][1] = i;
+            show_mail(i);
+        }
+        return;
+    }
+    if (reading) back();
+    sel = 0;
+}
+static void open_inbox(int from_notice) {
+    mail_list();
+    go(INBOX);
+    if (from_notice) {
+        for (int i = 0; i < mailcount; i++) {
+            if (!mail_contains(&inbox[i], sms_notice.anchor)) continue;
+            sel = i;
+            go(READER);
+            show_mail(i);
+            break;
+        }
+    }
+    if (real) unlink(INBOX_PATH "/.unread");
+    unread = 0;
+    memset(&sms_notice, 0, sizeof sms_notice);
+}
 static void selectitem(void) {
     switch (page) {
     case MENU:
-        go(SE ? se_items[sel] : MSG + sel);
+        if (SE && se_items[sel] == FILES)
+            browse(0);
+        else
+            go(SE ? se_items[sel] : MSG + sel);
         break;
     case QUICK:
         if (sel == 10)
@@ -1454,20 +1540,9 @@ static void selectitem(void) {
         break;
     case INBOX:
         if (sel < mailcount) {
-            snprintf(mail_path, sizeof mail_path, "/run/phone/.sms/%.26s", mailname[sel]);
-            FILE *mail = fopen(mail_path, "r");
-            if (!mail) {
-                info("SMS не найдено");
-                break;
-            }
-            *mail_from = 0;
-            if (fgets(mail_from, sizeof mail_from, mail))
-                mail_from[strcspn(mail_from, "\r\n")] = 0;
-            rewind(mail);
-            hist = 0;
+            int index = sel;
             go(READER);
-            reader_sms = 1;
-            readpage(mail, 0);
+            show_mail(index);
         }
         break;
     case STK_MENU:
@@ -1495,14 +1570,9 @@ static void selectitem(void) {
             info("SIM не передала\nменю оператора");
         break;
     case MSG:
-        if (sel == 2) {
-            mail_list();
-            go(INBOX);
-            if (real) {
-                unlink("/run/phone/.sms/.unread");
-                unread = 0;
-            }
-        } else if (sel)
+        if (sel == 2)
+            open_inbox(0);
+        else if (sel)
             go(DRAFTS);
         else
             edit(0);
@@ -1949,6 +2019,13 @@ static void press(char k) {
         }
         return;
     }
+    if (page == FILE_DELETE) {
+        if (k == 'r') back();
+        else if (k == 'e') home();
+        else if (delta) sel = (sel + delete_count + delta) % delete_count;
+        else if (k == 'o' && physical_key && real) finish_file_delete();
+        return;
+    }
     if (page == REMOVE || page == PICK_RING) {
         if (k == 'r')
             back();
@@ -2118,8 +2195,8 @@ static void press(char k) {
         return;
     }
     if (page == FILES) {
-        if (k == '*' || (bt_marked && ok && nf && !folder[sel])) {
-            bt_mark_file();
+        if (k == '*' || (marked_count && ok && nf && !folder[sel])) {
+            toggle_file_mark();
             return;
         }
         if (k == 'e')
@@ -2202,6 +2279,11 @@ static void press(char k) {
         return;
     }
     if (page == HOME) {
+        if (sms_visible() && (k == 'o' || k == 'l' || k == 'r')) {
+            if (k == 'r') sms_notice.hidden = 1;
+            else open_inbox(k == 'o');
+            return;
+        }
         if (k == 'o')
             go(MENU);
         else if (k == 'l')
@@ -2590,7 +2672,8 @@ int main(int argc, char **argv) {
     }
     media_volume(level);
     struct stat unread_stat = {0};
-    unread = !stat("/run/phone/.sms/.unread", &unread_stat);
+    unread = !stat(INBOX_PATH "/.unread", &unread_stat);
+    if (unread) sms_update_notice();
     wallpaper();
     save();
     led(brightness);
@@ -2826,10 +2909,20 @@ int main(int argc, char **argv) {
                 }
             }
             struct stat marker = {0};
-            int has_sms = !stat("/run/phone/.sms/.unread", &marker);
+            int has_sms = !stat(INBOX_PATH "/.unread", &marker);
             if (has_sms && (!unread || marker.st_mtim.tv_sec != unread_stat.st_mtim.tv_sec ||
                             marker.st_mtim.tv_nsec != unread_stat.st_mtim.tv_nsec)) {
-                if (!phone_state && !alerting) {
+                refresh_mail();
+                int fresh = sms_update_notice();
+                if (page == READER && reader_sms &&
+                    mail_contains(&inbox[opened_mail], sms_notice.anchor))
+                    sms_notice.hidden = 1;
+                if (fresh && !phone_state && !alerting && !sms_notice.hidden) {
+                    if (page == LOCK || (page == HOME && !sleeping)) {
+                        sleeping = dim = 0;
+                        last_input = tick;
+                        led(brightness);
+                    }
                     vibrate(200);
                     if (!audio_pid && !fm_pid && !js_pid)
                         tone(sms_tone == 3 ? 4 : sms_tone, 0);

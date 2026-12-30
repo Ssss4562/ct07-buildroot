@@ -1,6 +1,5 @@
 static int bt_job, bt_saved[20];
-static unsigned char bt_mark[128];
-static int bt_marked, bt_files;
+static int bt_files;
 static char bt_out[128][1080];
 static unsigned bt_size;
 static char bt_transfer[256], bt_peer[32];

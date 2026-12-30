@@ -1,3 +1,4 @@
+#define INBOX_PATH "mock-sms"
 #define main ct07_entrypoint
 #include "phone.c"
 #undef main
@@ -73,6 +74,122 @@ static void keymouse_test(void) {
     mouse_reset();
     tick = 0;
     puts("Android OK timing, double tap, pointer, acceleration, drag and swipe OK");
+}
+static void file_actions_test(void) {
+    char base[] = "/tmp/ct07-files-XXXXXX";
+    assert(mkdtemp(base));
+    snprintf(path, sizeof path, "%s/card", base);
+    assert(!mkdir(path, 0700));
+    int dir = open(path, O_RDONLY | O_DIRECTORY);
+    assert(dir >= 0);
+    const char *names[] = {"c.txt", "b.txt", "a.txt", ".hidden"};
+    for (int i = 0; i < 4; i++) {
+        int fd = openat(dir, names[i], O_CREAT | O_EXCL | O_WRONLY, 0600);
+        assert(fd >= 0);
+        close(fd);
+    }
+    assert(!mkdirat(dir, "dir", 0700));
+    assert(!symlinkat("b.txt", dir, "link"));
+    kind = 0;
+    go(FILES);
+    scan();
+    assert(nf == 4 && !strcmp(files[0], "a.txt") && folder[3]);
+    keys("l3");
+    assert(page == FILE_DELETE && delete_count == 1);
+    keys("or");
+    assert(page == FILES && !faccessat(dir, "a.txt", F_OK, 0));
+    keys("*DD*l2D");
+    assert(page == FILE_DELETE && delete_count == 2 && sel == 1);
+    assert(delete_indices[0] == 0 && delete_indices[1] == 2);
+    assert(delete_files("/run") == -1);
+    assert(!renameat(dir, "c.txt", dir, "tmp"));
+    assert(!symlinkat("b.txt", dir, "c.txt"));
+    assert(delete_files(base) == -1 && !faccessat(dir, "a.txt", F_OK, 0));
+    assert(!unlinkat(dir, "c.txt", 0));
+    assert(!renameat(dir, "tmp", dir, "c.txt"));
+    back();
+    scan();
+    keys("*DD*l2");
+    assert(page == FILE_DELETE && delete_files(base) == 2);
+    back();
+    scan();
+    assert(nf == 2 && !strcmp(files[0], "b.txt"));
+    keys("l3");
+    assert(page == FILE_DELETE && delete_files(base) == 1);
+    back();
+    scan();
+    assert(nf == 1 && folder[0]);
+    app_actions();
+    for (int i = 0; i < action_count; i++)
+        assert(action_key[i] != 'B' && action_key[i] != 'X');
+    assert(!unlinkat(dir, "link", 0) && !unlinkat(dir, ".hidden", 0));
+    assert(!unlinkat(dir, "dir", AT_REMOVEDIR));
+    close(dir);
+    assert(!rmdir(path) && !rmdir(base));
+    nf = 0;
+    memset(folder, 0, sizeof folder);
+    home();
+    puts("File menu, confirmation, cancel, replacement, multi-delete and exclusions OK");
+}
+static void notice_part(int id, const char *stamp, const char *body) {
+    char name[48], location[96];
+    snprintf(name, sizeof name, "00179859000%d-000000000.txt", id);
+    snprintf(location, sizeof location, INBOX_PATH "/%s", name);
+    FILE *f = fopen(location, "w");
+    assert(f);
+    fprintf(f, "Test\n30.12.26 11:42%s\n%s\n", stamp, body);
+    fclose(f);
+    f = fopen(INBOX_PATH "/.unread", "a");
+    assert(f);
+    fprintf(f, "%s\n", name);
+    fclose(f);
+    unread = 1;
+}
+static void notice_test(void) {
+    int orig = open(".", O_RDONLY | O_DIRECTORY);
+    char dir[] = "/tmp/ct07-notices-XXXXXX";
+    assert(orig >= 0 && mkdtemp(dir) && !chdir(dir) && !mkdir(INBOX_PATH, 0700));
+    home();
+    notice_part(1, "  (2/3) #10080003", "вет, как ");
+    assert(sms_update_notice() && sms_visible() && sms_notice.count == 1);
+    notice_part(2, "  (1/3) #10080003", "При");
+    assert(!sms_update_notice() && sms_notice.count == 1);
+    assert(strstr(sms_notice.preview,"Привет, как ") == sms_notice.preview);
+    keys("o");
+    assert(page == READER && reader_sms && !unread && strstr(rows[3], "Нет части"));
+    assert(!unlink(INBOX_PATH "/.unread"));
+    notice_part(3, "  (3/3) #10080003", "дела?");
+    refresh_mail();
+    assert(page == READER && nr == 3 && !strcmp(rows[2], "Привет, как дела?"));
+    assert(!unlink(INBOX_PATH "/.unread"));
+    notice_part(4, "", "Ещё одно сообщение");
+    refresh_mail();
+    assert(opened_mail == 1 && !strcmp(rows[2], "Привет, как дела?"));
+    assert(sms_update_notice() && sms_visible() && sms_notice.count == 1);
+    keys("re");
+    assert(page == HOME);
+    go(LOCK);
+    render();
+    unsigned old[H][W];
+    memcpy(old, fb, sizeof old);
+    strcpy(sms_notice.preview, "Секрет");
+    strcpy(sms_notice.sender, "Другой отправитель");
+    render();
+    assert(!memcmp(old, fb, sizeof old));
+    home();
+    keys("r");
+    assert(page == HOME && unread && !sms_visible());
+    notice_part(5, "", "Следующее сообщение");
+    assert(sms_update_notice() && sms_visible() && sms_notice.count == 2);
+    keys("l");
+    assert(page == INBOX && !unread && mailcount == 3);
+    for (int i = 0; i < mailcount; i++) assert(!mail_delete(&inbox[i]));
+    assert(!unlink(INBOX_PATH "/.unread") && !rmdir(INBOX_PATH));
+    assert(!fchdir(orig) && !rmdir(dir));
+    close(orig);
+    mailcount = reader_sms = 0;
+    home();
+    puts("SMS desktop, multipart preview, lock privacy, live refresh and dismiss OK");
 }
 int main(void) {
     keymouse_test();
@@ -225,17 +342,19 @@ int main(void) {
     strcpy(files[3],"Three.ogg");
     folder[1]=1;
     keys("*D*Do");
-    assert(bt_marked==2 && !bt_mark[1] && bt_collect()==2);
+    assert(marked_count==2 && !file_mark[1] && bt_collect()==2);
     assert(!strcmp(bt_out[1],"/run/internal/Downloads/Two.jpg"));
     keys("l");
     assert(panel_owner==FILES && action_key[0]=='B');
-    keys("3");
-    assert(bt_marked==3 && bt_collect()==3);
-    keys("l4");
-    assert(!bt_marked && bt_collect()==1);
+    keys("4");
+    assert(marked_count==3 && bt_collect()==3);
+    keys("l5");
+    assert(!marked_count && bt_collect()==1);
     bt_files=nf=folder[1]=0;
     home();
     puts("Bluetooth selection, folder exclusion, select all and clear OK");
+    file_actions_test();
+    notice_test();
     stats();
     wallpaper();
     FILE *fixture = tmpfile();
