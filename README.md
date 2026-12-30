@@ -2,7 +2,7 @@
 
 Кнопочный телефон на Linux с двумя SIM, камерой и интерфейсом для экрана 240×320. Оболочка рисует прямо в framebuffer и принимает нажатия с физической клавиатуры. В основе Buildroot 2026.02.3, musl и ядро MediaTek 3.18.140 для AArch64.
 
-**[Скачать комплект Test 4 с плеером, MRE и Java](https://github.com/Ssss4562/ct07-buildroot/releases/download/v0.1.0-test.4/ct07-buildroot-kit.zip)** · [SHA-256 архива](https://github.com/Ssss4562/ct07-buildroot/releases/download/v0.1.0-test.4/ct07-buildroot-kit.zip.sha256) · [Релиз и отдельный образ](https://github.com/Ssss4562/ct07-buildroot/releases/tag/v0.1.0-test.4) · [Сборка](BUILD.md)
+**[Скачать комплект Test 4.1 с плеером, MRE и Java](https://github.com/Ssss4562/ct07-buildroot/releases/download/v0.1.0-test.4.1/ct07-buildroot-kit.zip)** · [SHA-256 архива](https://github.com/Ssss4562/ct07-buildroot/releases/download/v0.1.0-test.4.1/ct07-buildroot-kit.zip.sha256) · [Релиз и отдельный образ](https://github.com/Ssss4562/ct07-buildroot/releases/tag/v0.1.0-test.4.1) · [Сборка](BUILD.md)
 
 В комплекте есть образ системы, плеер, банк MIDI, MRE, Java 8, Pixel.vxp, Keys.jar и инструкция START.txt. FreeJ2ME встроен в образ. Камера использует библиотеки с самого CT07.
 
@@ -38,6 +38,10 @@ fastboot boot ct07-buildroot-test.img
 | Wi-Fi, Bluetooth и мобильные данные | Зависят от прошивок, настроек и сети. Wi-Fi без локального профиля не подключается автоматически. Мобильный интернет и профили Bluetooth требуют дальнейшей проверки. |
 
 Тестовый образ оставляет userdata без изменений. Установленная на основном CT07 сборка использует собственные идентификаторы разделов. Они не входят в публичный образ.
+
+### Исправления Test 4.1
+
+Значок часов в строке состояния показывает включённый будильник, песочные часы показывают работающий таймер. Во время зарядки в центре батареи видна молния. Изменения действуют в обеих темах.
 
 ### Новое в Test 4
 

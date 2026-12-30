@@ -26,10 +26,14 @@ int main(void) {
     wifi = 1;
     strcpy(clocktext, "12:45");
     strcpy(datetext, "Ср 30.12.2026");
+    charging = alarm_enabled = 1;
     screen("home", 0, HOME, 0);
+    charging = alarm_enabled = 0;
     screen("nokia", 0, MENU, 0);
     screen("sony", 3, MENU, 3);
+    charging = alarm_enabled = 1;
     screen("standby", 3, HOME, 0);
+    charging = alarm_enabled = 0;
     screen("dual-sim", 0, SIM_MENU, 1);
     screen("sounds", 3, SOUNDS, 0);
     screen("camera", 3, CAMERA, 0);

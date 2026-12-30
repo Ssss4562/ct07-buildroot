@@ -1,4 +1,4 @@
-CT07 Buildroot Linux • Test 4
+CT07 Buildroot Linux • Test 4.1
 
 1. Распакуйте этот ZIP на ПК. Внутренний файл ct07-java.tgz оставьте как есть.
 2. В корень microSD FAT32 скопируйте папку CT07 целиком, Pixel.vxp,

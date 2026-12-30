@@ -191,6 +191,38 @@ static void wifi_icon(int cx, unsigned color) {
             if (coverage) box(cx+x, 16+y, 1, 1, color, coverage*255/16);
         }
 }
+// Keep the bolt centred inside the battery, independent of the UI font.
+static void charge_icon(int x, int y) {
+    static const char *bolt[] = {
+        "    ....", "   .##..", "  .##.  ", " .##... ", ".######.", "...###. ",
+        "  .##.  ", " .##.   ", " ...    "
+    };
+    for (int j = 0; j < 9; ++j)
+        for (int i = 0; i < 8; ++i) {
+            char pixel = bolt[j][i];
+            if (pixel != ' ')
+                dot(x+i, y+j, pixel == '#' ? 0xfff38a : 0x10253a, 255);
+        }
+}
+
+static void clock_icon(int x, int timer) {
+    static const char *alarm[] = {
+        "  ###     ###  ", " ####     #### ", "###  #####  ###", "## ##     ## ##",
+        "# ##       ## #", "  #    #    #  ", " ##    #    ## ", " ##    #    ## ",
+        " ##    ###  ## ", "  #         #  ", "  ##       ##  ", "   ##     ##   ",
+        "    #######    ", "   ##     ##   ", "  ##       ##  "
+    };
+    static const char *sand[] = {
+        "  ###########  ", "  ###########  ", "   #       #   ", "   # ##### #   ",
+        "   #  ###  #   ", "    #  #  #    ", "     #   #     ", "      # #      ",
+        "     #   #     ", "    #  #  #    ", "   #  ###  #   ", "   # ##### #   ",
+        "   #       #   ", "  ###########  ", "  ###########  "
+    };
+    for (int j=0; j<15; ++j)
+        for (int i=0; i<15; ++i)
+            if ((timer ? sand : alarm)[j][i] == '#')
+                dot(x+i, 3+j, WHITE, 255);
+}
 static void header(const char *title, int index) {
     if (nth_v3()) {
         if (page==HOME || page==LOCK) {
@@ -221,7 +253,7 @@ static void header(const char *title, int index) {
             box(234 - charge / 4, 7, charge / 4, 3, WHITE, 135);
         }
         if (charging)
-            text(207, 16, 0, WHITE, "+");
+            charge_icon(218, 6);
         headset_icon(page == HOME || page == LOCK ? 189 : 118);
         if (title)
             center(120, 43, 3, 0xbbe6ff, title);
@@ -237,7 +269,7 @@ static void header(const char *title, int index) {
         box(70, 8, w, 2, WHITE, 125);
     }
     if (charging)
-        text(96, 17, 0, WHITE, "+");
+        charge_icon(76, 7);
     if (wifi)
         wifi_icon(120, WHITE);
     headset_icon(141);
@@ -287,10 +319,10 @@ static void standby(void) {
     torch_indicator();
     if (profile && page != LOCK)
         text(SE ? 104 : wired_headphones ? 157 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
-    if (alarm_enabled || timer_end)
-        text(SE ? 143 : 184, 17, 0, WHITE, "@");
+    if (alarm_enabled || alarm_again || timer_end)
+        clock_icon(SE ? 141 : 193, timer_end != 0);
     if (unread)
-        text(SE ? 161 : 202, 17, 0, WHITE, "SMS");
+        text(SE ? 159 : 212, 16, 0, WHITE, "SMS");
     if (SE && page == HOME) {
         standby_slots();
         right(232, 249, 4, WHITE, clocktext);
