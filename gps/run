@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+umask 077
+bin=/usr/lib/ct07-gps
+test -e /etc/ct07-buildroot
+test "$(uname -r)" = 3.18.140
+test "$(id -u)" = 0
+test -c /dev/stpgps && test -c /dev/gps || exit 2
+pidof launcher >/dev/null || exit 2
+mkdir -p /run/ct07-gnss
+cd /run/ct07-gnss
+exec 8>session.lock
+flock -n 8 || exit 3
+if pidof mnld >/dev/null; then exit 3;fi
+mkdir -p nvd stock data/misc/gps data/gps_mnl data/agps_supl data/nvram/APCFG/APRDEB data/nvram/md/NVRAM/CALIBRAT
+if [ -f /run/system-ready ];then
+    cp /ct07-system/ct07-gnss/libmnl.so libmnl.so || exit 4
+else
+    grep -qx PARTNAME=system /sys/class/block/mmcblk0p20/uevent
+    mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/mmcblk0p20 stock
+    trap 'umount stock' EXIT
+    test ! -L stock/lib/libmnl.so
+    cp stock/lib/libmnl.so libmnl.so
+    umount stock
+    trap - EXIT
+fi
+echo '71b3b84fd17045b1aa3122ce38e38873100e676133ee51d57890bb8d97b126bc  libmnl.so' | sha256sum -c - >/dev/null || exit 4
+grep -qx PARTNAME=nvdata /sys/class/block/mmcblk0p18/uevent
+mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/mmcblk0p18 nvd
+trap 'umount nvd' EXIT
+for x in APCFG/APRDEB/GPS md/NVRAM/CALIBRAT/EL6N_000; do
+    test -f "nvd/$x" && test ! -L "nvd/$x" || exit 5
+    cp "nvd/$x" "data/nvram/$x"
+done
+umount nvd
+trap - EXIT
+exec "$bin/mnld" -c "$bin/gnss.conf" -q

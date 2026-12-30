@@ -1,0 +1,22 @@
+#!/bin/bash
+# Test the position solution, including rejection cases, without a radio or real location.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=${MTKOSS:-$HOME/pmos-ct07/mtk-oss}
+g="$root/components/gnss"
+mkdir -p work/gps
+{
+    cat <<'C'
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "gnss_fix.h"
+#include "sky.h"
+#define CHECK(c,...) do { if (!(c)) { fprintf(stderr, __VA_ARGS__); exit(1); } } while(0)
+C
+    sed -n '/^static void test_meas_sky_fix(void)/,$p' "$g/tests/test_meas.c"
+    echo 'int main(void){test_meas_sky_fix(); puts("Nine simulated fixes and negative cases OK");}'
+} >work/gps/sky-test.c
+"${CC:-gcc}" -std=gnu11 -O2 -I"$g/src" -I"$g/tests" "$g/src"/{chip_stream,ephemeris,gnss_fix,pvt}.c \
+    "$g/tests/sky.c" work/gps/sky-test.c -lm -o work/gps/sky-test
+if [ -z "${CC:-}" ]; then work/gps/sky-test;fi

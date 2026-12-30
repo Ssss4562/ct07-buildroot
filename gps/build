@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=${MTKOSS:-$HOME/pmos-ct07/mtk-oss}
+g="$root/components/gnss/src"
+test "$(git -C "$root" rev-parse HEAD)" = f0dde32ff2a6e1ccd9592ff52b2ce7bffed7ec39
+mkdir -p work/gps
+python3 gps/port.py "$g/mnld"
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -pthread -std=gnu11 -D_GNU_SOURCE -include sys/select.h -Os -s \
+    -Igps -I"$root/common/config" -I"$root/platform/mt6735-k3.18" -I"$g" -I"$g/mnld" \
+    "$root/common/config/mtkoss_config.c" "$g"/{chip_stream,ephemeris,gnss_fix,pvt,sha256}.c \
+    work/gps/mnld_{main,chip}.c "$g"/mnld/mnld_{frames,hal,nmea}.c -lm -o work/gps/mnld
+sed -e 's@/data/@/run/ct07-gnss/data/@g' -e 's@/system/lib/libmnl.so@/run/ct07-gnss/libmnl.so@g' \
+    -e '/^log.file/d' -e 's/^log.verbose = .*/log.verbose = 0/' \
+    "$root/devices/ctyon-ct07/gnss/gnss.conf" >work/gps/gnss.conf

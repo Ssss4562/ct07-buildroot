@@ -5,6 +5,10 @@ cd "$(dirname "$0")"
 p=$HOME/pmos-ct07
 wifi=$p/check-release/pmos-ct07/wifi
 if [ ! -x "$wifi/launcher" ]; then wifi=$p/live/wifi; fi
+install -d "$r/usr/lib/ct07-gps"
+install -m755 work/gps/mnld gps/run "$r/usr/lib/ct07-gps/"
+install -m644 work/gps/gnss.conf "$r/usr/lib/ct07-gps/"
+install -Dm644 "${MTKOSS:-$p/mtk-oss}/LICENSE" "$r/usr/share/licenses/ct07-gps/LICENSE"
 install -m 755 work/ct07 "$r/usr/bin/ct07"
 install -m755 work/adb/adbd "$r/usr/bin/adbd"
 if [ -f "$r/etc/ct07-adb.pem" ]; then unlink "$r/etc/ct07-adb.pem"; fi

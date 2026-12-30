@@ -96,7 +96,8 @@ enum Page {
     USB_PANEL,
     ADB_TRUST,
     ADB_FORGET,
-    VIEWFINDER
+    VIEWFINDER,
+    GPS_PANEL
 };
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
@@ -478,6 +479,7 @@ static void items(void) {
         clock_labels();
         ITEM(alarm_label);
         ITEM(timer_label);
+        ITEM("GPS");
         break;
     case APPS:
         ITEM("Калькулятор");
@@ -529,6 +531,7 @@ static void items(void) {
         ITEM("SIM-меню");
         ITEM("Сотовый модем");
         ITEM("USB-подключение");
+        ITEM("GPS");
         break;
     case OPTIONS:
         title = "Вид гл. меню";
@@ -609,7 +612,7 @@ static void menu(void) {
             }
             int x = 6;
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
-                      : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16}[i]
+                      : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8}[i]
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
@@ -687,6 +690,7 @@ static void calendar(void) {
 #include "telephone.h"
 #include "identity.h"
 #include "camera.h"
+#include "gps.h"
 #include "bluetooth.h"
 #include "adb-pair.h"
 static void render(void) {
@@ -699,6 +703,10 @@ static void render(void) {
     }
     if ((page == ADB_TRUST || page == ADB_FORGET) && !phone_state) {
         adb_screen();
+        return;
+    }
+    if (page == GPS_PANEL && !phone_state) {
+        gps_screen();
         return;
     }
     if (page == VIEWFINDER && !phone_state) {
@@ -930,6 +938,7 @@ static void render(void) {
 }
 static void go(int target) {
     if (target == THEME) nth_list();
+    if (target == GPS_PANEL) gps_message = NULL;
     if (depth >= 16) {
         memmove(stack + 1, stack + 2, 14 * sizeof stack[0]);
         depth = 15;
@@ -1417,7 +1426,7 @@ static void selectitem(void) {
             go(sel == 3 ? SOUNDS : GALLERY);
         break;
     case ORG:
-        go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET}[sel]);
+        go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET, GPS_PANEL}[sel]);
         break;
     case APPS:
         if (sel == 4 || sel == 5)
@@ -1481,6 +1490,8 @@ static void selectitem(void) {
             go(SIM_MENU);
         else if (sel == 7)
             go(USB_PANEL);
+        else if (sel == 8)
+            go(GPS_PANEL);
         else {
             cellular();
             char detail[240];
@@ -1590,7 +1601,7 @@ static int automatic_lock;
 static int lock_if_idle(void) {
     if (!lock_seconds || phone_state || alerting || page == LOCK ||
         tick - last_input < lock_seconds * 1000 || cam_pid || jpid || worker || usb_worker ||
-        audio_pid || call_pending || page == VIEWFINDER || page == JAVA || page == AUDIO ||
+        audio_pid || call_pending || gps_pid || gps_retry_at || page == VIEWFINDER || page == JAVA || page == AUDIO ||
         page == SMS_WAIT || page == USSD_WAIT || page == ADB_TRUST || page == BT_PAIR ||
         page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
         return 0;
@@ -1633,6 +1644,19 @@ static void press(char k) {
     }
     if (page == ADB_TRUST || page == ADB_FORGET) {
         adb_key(k, delta);
+        return;
+    }
+    if (page == GPS_PANEL) {
+        if (k == 'r' || k == 'e') {
+            gps_stop();
+            if (k == 'e') home();
+            else back();
+        } else if (k == 'o' && physical_key && real && !gps_stopping) {
+            if (gps_pid || gps_retry_at) {
+                gps_stop();
+                gps_message = NULL;
+            } else gps_start(0);
+        }
         return;
     }
     if (page == VIEWFINDER) {
@@ -2192,7 +2216,7 @@ int main(int argc, char **argv) {
     int64_t call_poll = 0, usb_poll = 0, power_since = 0;
     for (;;) {
         if (reload && !alerting && !tone_pid && !phone_state && !audio_pid && !jpid && !worker && !usb_worker &&
-            page == HOME && !cam_pid && !shutter_pid) {
+            page == HOME && !cam_pid && !shutter_pid && !gps_pid) {
             save();
             execl("/usr/bin/ct07", "ct07", (char *)0);
             reload = 0;
@@ -2275,7 +2299,7 @@ int main(int argc, char **argv) {
             char b[80];
             int n = read(inject, b, sizeof b);
             for (int i = 0; i < n; i++) {
-                if (b[i] == '!' && page != DEVICE_ID && page != VIEWFINDER) {
+                if (b[i] == '!' && page != DEVICE_ID && page != VIEWFINDER && page != GPS_PANEL) {
                     render();
                     FILE *s = fopen("/run/snap.tmp", "wb");
                     if (s) {
@@ -2334,6 +2358,7 @@ int main(int argc, char **argv) {
             unread = has_sms;
             if (clock_tick() || (timer_end && (page == TIMER_SET || page == ORG)))
                 dirty = 1;
+            if (gps_poll()) dirty = 1;
             if (lock_if_idle())
                 dirty = 1;
             if (page != READER) {
@@ -2435,7 +2460,7 @@ int main(int argc, char **argv) {
         if (page == MENU && tick - pulse < 380)
             dirty = 1;
         if (!phone_state && page != SMS_WAIT && page != AUDIO && page != JAVA && page != VIEWFINDER &&
-            !(page == WATCH && started) && tick - last_input > screen_time * 1000) {
+            !gps_pid && !gps_retry_at && !(page == WATCH && started) && tick - last_input > screen_time * 1000) {
             if (!sleeping) {
                 sleeping = dim = 1;
                 led(12);
@@ -2450,7 +2475,10 @@ int main(int argc, char **argv) {
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
-            if (p == cam_pid) {
+            if (p == gps_pid) {
+                gps_done(status);
+                dirty = 1;
+            } else if (p == cam_pid) {
                 cam_pid = 0;
                 camera_end();
                 if (page == VIEWFINDER) {
