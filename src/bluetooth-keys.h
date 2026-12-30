@@ -15,24 +15,20 @@ static void bt_input(char k, int delta) {
         return;
     }
     if (page == BT_PAIR) {
-        if (k == 'o' && physical_key) {
+        if ((k == 'o' || k == 'l') && physical_key) {
             back();
-            if (sel >= 3 && sel - 3 < bt_count)
-                bt_send('A' + sel - 3);
+            if (sel >= 4 && sel - 4 < bt_count)
+                bt_send((k == 'o' ? 'A' : 128) + sel - 4);
         }
         return;
     }
-    int count = bt_ready ? bt_count + 3 : 1;
+    int count = bt_audio ? 2 : bt_ready ? bt_count + 4 : 1;
     sel = (sel + delta + count) % count;
     if (k != 'o' || !physical_key || !real)
         return;
     if (!sel) {
         if (bt_online) {
             bt_send('q');
-            return;
-        }
-        if (access("/run/persistent", F_OK)) {
-            info("Нужна память телефона");
             return;
         }
         pid_t p = fork();
@@ -43,18 +39,22 @@ static void bt_input(char k, int delta) {
                 dup2(out, 2);
                 close(out);
             }
-            execl("/usr/bin/ctbt", "ctbt", (char *)0);
+            execl("/usr/bin/ctbt-start", "ctbt-start", (char *)0);
             _exit(127);
         }
         if (p < 0)
             info("Ошибка Bluetooth");
         else
             strcpy(bt_msg, "Запуск…");
+    } else if (bt_audio) {
+        bt_send('x');
     } else if (!bt_pair && !bt_scanning) {
         if (sel == 1)
             bt_send('s');
         else if (sel == 2)
             bt_send('v');
+        else if (sel == 3)
+            bt_send('z');
         else
             go(BT_PAIR);
     }

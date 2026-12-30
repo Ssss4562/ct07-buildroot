@@ -146,6 +146,20 @@ int main(void) {
     struct play_status bad = {.width=9999,.height=9999};
     assert(send(media_pair[1], &bad, sizeof bad, 0)==sizeof bad);
     assert(!receive_player() && !frame_w && !frame_h);
+    player_ready = 1;
+    progress.video = 1;
+    tick = last_input + screen_time * 1000;
+    assert(!music_sleep());
+    progress.video = 0;
+    assert(music_sleep() && sleeping == 2);
+    headset_dispatch('o');
+    assert(sleeping == 2);
+    for (int i = 0; i < 3; i++)
+        assert(recv(media_pair[1], &command, 1, MSG_DONTWAIT) == 1);
+    assert(command == 'p');
+    press('e');
+    assert(!sleeping && page == AUDIO);
+    player_ready = 0;
     assert(!headset_key(KEY_PLAYPAUSE, 1, 1000, IDLE));
     assert(!headset_key(KEY_PLAYPAUSE, 0, 1150, IDLE));
     assert(headset_timeout(1501, IDLE) == 'o');

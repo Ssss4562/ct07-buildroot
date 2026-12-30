@@ -98,13 +98,16 @@ static char labels[20][96], status[96];
 static int count, pairing, confirm, ready, searching, visible;
 static btstack_timer_source_t timer;
 static btstack_tlv_posix_t tlv;
+static void publish(const char *msg);
+#include "stream.h"
 static void publish(const char *msg) {
     if (msg)
         snprintf(status, sizeof status, "%s", msg);
     FILE *f = fopen("/run/bt.new", "w");
     if (!f)
         return;
-    fprintf(f, "%d %d %d %d %d\n%s\n", ready, searching, pairing, confirm, visible, status);
+    fprintf(f, "%d %d %d %d %d %d\n%s\n", ready, searching, pairing, confirm, visible, stream.live,
+            status);
     for (int i = 0; i < count; i++)
         fprintf(f, "%s\n", labels[i]);
     fclose(f);
@@ -200,10 +203,11 @@ static void handle(uint8_t t, uint16_t ch, uint8_t *p, uint16_t n) {
 static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t type) {
     (void)src;
     (void)type;
-    char k;
+    unsigned char k;
     if (read(ipc, &k, 1) != 1)
         return;
     if (k == 'q') {
+        stop_audio();
         unlink("/run/bt");
         alarm(4);
         hci_power_control(HCI_POWER_OFF);
@@ -220,6 +224,12 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         publish(k == 'y' ? "Подтверждение…" : "Отмена");
         return;
     }
+    if (k == 'x' && stream.cid) {
+        audio_failed("Наушники отключены");
+        return;
+    }
+    if (stream.cid)
+        return;
     if (pairing || searching)
         return;
     if (k == 'v') {
@@ -237,6 +247,26 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         publish(NULL);
         return;
     }
+    if (k == 'z') {
+        FILE *f = fopen("/run/phone/.bt-headset", "rb");
+        int ok = f && fread(target, 1, 6, f) == 6;
+        if (f)
+            fclose(f);
+        if (ok)
+            audio_connect();
+        else
+            publish("Сначала выполни поиск");
+        return;
+    }
+    if (k >= 'A' && k < 'A' + count) {
+        memcpy(target, found[k - 'A'], 6);
+        if (visible) {
+            btstack_run_loop_remove_timer(&timer);
+            hide(&timer);
+        }
+        audio_connect();
+        return;
+    }
     if (k == 's') {
         count = 0;
         searching = 1;
@@ -245,13 +275,13 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
             searching = 0;
             publish("Ошибка поиска");
         }
-    } else if (k >= 'A' && k < 'A' + count) {
+    } else if (k >= 128 && k < 128 + count) {
         if (visible) {
             btstack_run_loop_remove_timer(&timer);
             hide(&timer);
         }
         gap_set_bondable_mode(1);
-        memcpy(target, found[k - 'A'], 6);
+        memcpy(target, found[k - 128], 6);
         pairing = 1;
         publish("Сопряжение…");
         if (gap_dedicated_bonding(target, 0)) {
@@ -261,11 +291,27 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         }
     }
 }
-int main(void) {
-    if (access("/etc/ct07-buildroot", F_OK) || access("/run/persistent", F_OK))
+int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--check-sbc")) {
+        int rate = atoi(argv[2]);
+        if (!configure_sbc(rate, 51, SBC_CHANNEL_MODE_JOINT_STEREO))
+            return 1;
+        int16_t samples[960];
+        uint8_t out[256];
+        while (fread(samples, sizeof samples, 1, stdin)) {
+            queue_pcm(samples, 480);
+            while (stream.used >= (rate == 48000 ? 128u : 140u)) {
+                encode_frame(out);
+                fwrite(out, stream.sbc->sbc_buffer_length(&stream.encoder), 1, stdout);
+            }
+        }
+        return 0;
+    }
+    if (access("/etc/ct07-buildroot", F_OK))
         return 1;
     umask(077);
     alarm(16);
+    unlink("/run/bt-pcm");
     unlink("/run/bt-key");
     if (mkfifo("/run/bt-key", 0600) || (ipc = open("/run/bt-key", O_RDWR | O_NONBLOCK)) < 0)
         return 2;
@@ -274,11 +320,13 @@ int main(void) {
     btstack_run_loop_init(btstack_run_loop_posix_get_instance());
     hci_init(&transport, NULL);
     l2cap_init();
+    if (audio_init())
+        return 8;
     static btstack_packet_callback_registration_t cb;
     cb.callback = handle;
     hci_add_event_handler(&cb);
     gap_set_local_name("Ctyon CT07");
-    gap_set_class_of_device(0x0204);
+    gap_set_class_of_device(0x080204);
     gap_ssp_set_io_capability(SSP_IO_CAPABILITY_DISPLAY_YES_NO);
     gap_ssp_set_auto_accept(0);
     gap_set_bondable_mode(0);

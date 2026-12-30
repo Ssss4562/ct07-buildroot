@@ -1,0 +1,48 @@
+#!/bin/bash
+# Add a disposable init script and a mock card to a copy of the exact public initramfs.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+dir=$(mktemp -d "$root/work/live-test.XXXXXX")
+trap 'if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi; rm -rf -- "$dir"' EXIT
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+mkdir -p "$dir/card/CT07"
+cp work/player/{ct07-play,TimGM6mb.sf2} work/mre/ct07-mre "$dir/card/CT07/"
+cp work/buildroot-*/output/images/rootfs.cpio.gz "$dir/initrd"
+cd "$dir"
+cat >media-check <<'CHECK'
+#!/bin/sh
+set -eu
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /run
+mv /card /run/card
+touch /run/card-ready
+/etc/ct07-live-media
+cd /ct07-system
+test -x ct07-player/ct07-play
+test -s ct07-player/TimGM6mb.sf2
+test -x ct07-mre/ct07-mre
+test -d ct07-mre/saves
+test -f ct07-player/wired.conf
+cd /
+mv /ct07-system /first
+printf X |dd of=/run/card/CT07/ct07-play conv=notrunc bs=1 count=1
+/etc/ct07-live-media
+test ! -e /ct07-system/ct07-player/ct07-play
+test -x /ct07-system/ct07-mre/ct07-mre
+echo "Live media and tamper check OK"
+poweroff -f
+CHECK
+chmod +x media-check
+find card media-check |cpio --quiet -o -H newc |gzip -1 >> initrd
+qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 1 -nographic -no-reboot -nic none \
+ -kernel "$kernel" -initrd initrd -append 'console=ttyAMA0 rdinit=/media-check loglevel=4' >"$root/work/test-live-media.log" 2>&1 &
+pid=$!
+for i in {1..300};do
+ if grep -q 'Live media and tamper check OK' "$root/work/test-live-media.log";then echo 'Live media OK';exit;fi
+ if grep -q 'Kernel panic' "$root/work/test-live-media.log";then break;fi
+ sleep 1
+done
+tail -24 "$root/work/test-live-media.log"
+exit 1

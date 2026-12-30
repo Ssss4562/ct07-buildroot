@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if ! pidof launcher >/dev/null; then
+    mkdir -p /run/ct07-wifi
+    cp -R /opt/wmt/. /run/ct07-wifi/
+    sh /etc/wmt-start
+fi
+exec /usr/bin/ctbt

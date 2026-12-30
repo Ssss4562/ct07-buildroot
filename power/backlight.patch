@@ -1,0 +1,54 @@
+--- a/drivers/misc/mediatek/leds/leds_drv.c
++++ b/drivers/misc/mediatek/leds/leds_drv.c
+@@ -212,6 +212,8 @@
+ 	return -1;
+ }
+ 
++extern void ct07_console_backlight(bool on);
++
+ static void mt65xx_led_set(struct led_classdev *led_cdev,
+ 			   enum led_brightness level)
+ {
+@@ -234,6 +236,7 @@
+ 	}
+ #endif
+ 	if (strcmp(led_data->cust.name, "lcd-backlight") == 0) {
++		ct07_console_backlight(level != LED_OFF);
+ #ifdef CONTROL_BL_TEMPERATURE
+ 		mutex_lock(&bl_level_limit_mutex);
+ 		current_level = level;
+--- a/drivers/misc/mediatek/video/common/mtkfb.c
++++ b/drivers/misc/mediatek/video/common/mtkfb.c
+@@ -2604,6 +2604,16 @@
+  * rows, excluding stride padding, into a DMA-safe MSB-first SPI buffer.
+  */
+ static struct task_struct *ct07_console_task;
++static DECLARE_WAIT_QUEUE_HEAD(ct07_lcd_wait);
++static bool ct07_lcd_lit = true;
++
++/* Keep early boot visible. Stop uncached framebuffer reads only while dark. */
++void ct07_console_backlight(bool on)
++{
++	ACCESS_ONCE(ct07_lcd_lit) = on;
++	if (on)
++		wake_up_interruptible(&ct07_lcd_wait);
++}
+ 
+ static int ct07_console_loop(void *arg)
+ {
+@@ -2621,6 +2631,15 @@
+ 		unsigned int x, y, stride, yoff, red, blue;
+ 		bool dirty = false;
+ 		msleep(100);
++		if (!ACCESS_ONCE(ct07_lcd_lit)) {
++			sent = 0;
++			wait_event_interruptible(ct07_lcd_wait,
++				ACCESS_ONCE(ct07_lcd_lit) || kthread_should_stop());
++			if (kthread_should_stop())
++				break;
++			if (!ACCESS_ONCE(ct07_lcd_lit))
++				continue;
++		}
+ 		if (!ct07_lcm_ready()) {
+ 			pr_warn_once("[CT07v2] console waiting for LCM probe\n");
+ 			continue;

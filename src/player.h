@@ -71,7 +71,7 @@ static void player_screen(void) {
         strcpy(total, "--:--");
     text(12, 237, 1, WHITE, left);
     right(228, 237, 1, WHITE, total);
-    snprintf(volume, sizeof volume, wired_headphones ? "Наушн. %d/5" : "Звук %d/5", level);
+    snprintf(volume, sizeof volume, !access("/run/bt-pcm", F_OK) ? "BT %d/5" : wired_headphones ? "Наушн. %d/5" : "Звук %d/5", level);
     center(120, 237, 0, 0xd6edff, volume);
     int fill = progress.length ? (int)(216LL * progress.elapsed / progress.length) : 0;
     if (fill > 216)
@@ -105,7 +105,8 @@ static int player_start(int fd, const char *name, int video) {
             _exit(4);
         for (int i = 4; i < 4096; i++)
             close(i);
-        execl(CT07_PLAYER, "ct07-play", (char *)0);
+        char volume[] = {'0' + level, 0};
+        execl(CT07_PLAYER, "ct07-play", volume, (char *)0);
         _exit(4);
     }
     close(pair[1]);

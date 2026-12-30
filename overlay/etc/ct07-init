@@ -37,7 +37,7 @@ case " $(cat /proc/cmdline) " in *" ct07.test=virt "*)
 esac
 /etc/storage >/run/storage.log 2>&1 || echo "RAM fallback" >>/run/storage.log
 if [ -f /run/system-ready ]; then /etc/volume userdata >/run/internal.log 2>&1 || :; fi
-( /etc/card; touch /run/card-done ) </dev/null >/run/card.log 2>&1 &
+( /etc/card; if [ -x /etc/ct07-live-media ]; then /etc/ct07-live-media; fi; touch /run/card-done ) </dev/null >/run/card.log 2>&1 &
 /etc/jvm >/run/jvm.log 2>&1 || :
 /etc/usb >/run/usb.log 2>&1 &
 /etc/modem </dev/null >/run/modem.log 2>&1 &

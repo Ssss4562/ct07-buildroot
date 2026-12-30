@@ -9,7 +9,10 @@ install -d "$r/usr/lib/ct07-gps"
 install -m755 work/gps/mnld gps/run "$r/usr/lib/ct07-gps/"
 install -m644 work/gps/gnss.conf "$r/usr/lib/ct07-gps/"
 install -Dm644 "${MTKOSS:-$p/mtk-oss}/LICENSE" "$r/usr/share/licenses/ct07-gps/LICENSE"
-install -m 755 work/ct07 "$r/usr/bin/ct07"
+install -m755 scripts/ct07-time "$r/usr/bin/ct07-time"
+install -m755 bluetooth/start "$r/usr/bin/ctbt-start"
+install -Dm644 work/bt/LICENSE "$r/usr/share/licenses/ctbt/LICENSE"
+if [[ ${CT07_PUBLIC:-0} != 1 ]]; then install -m755 work/ct07 "$r/usr/bin/ct07"; fi
 install -m755 work/adb/adbd "$r/usr/bin/adbd"
 if [ -f "$r/etc/ct07-adb.pem" ]; then unlink "$r/etc/ct07-adb.pem"; fi
 install -Dm644 work/adb/copyright "$r/usr/share/licenses/adbd/copyright"
@@ -32,7 +35,7 @@ for file in "$r/etc/ct07-volumes" "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_ke
 done
 install -m755 "$wifi/"{launcher,wmt_loader} "$r/opt/wmt"
 if [[ ${CT07_PUBLIC:-0} != 1 ]]; then
-    for file in "$r/usr/share/ct07/java/"* "$r/usr/share/licenses/freej2me/LICENSE" "$r/etc/wmt-local" "$r/etc/wmt.sha256"; do
+    for file in "$r/etc/ct07-live.sha256" "$r/etc/ct07-live-media" "$r/etc/ct07-wired.conf" "$r/usr/share/ct07/java/"* "$r/usr/share/licenses/freej2me/LICENSE" "$r/etc/wmt-local" "$r/etc/wmt.sha256"; do
         if [ -f "$file" ]; then unlink "$file"; fi
     done
 fi

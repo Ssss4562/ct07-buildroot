@@ -1974,6 +1974,10 @@ static void press(char k) {
             if (level + delta >= 1 && level + delta <= 5) {
                 level += delta;
                 if (real) media_volume(level);
+                if (play_fd >= 0) {
+                    char gain = '0' + level;
+                    send(play_fd, &gain, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+                }
                 save();
             }
             return;
@@ -2236,8 +2240,23 @@ static void headset_dispatch(char key) {
         physical_key = 1;
         call_keys(key);
         physical_key = 0;
-    } else if (page == AUDIO && play_fd >= 0 && !busy_audio_stop && !alerting)
+    } else if (page == AUDIO && play_fd >= 0 && !busy_audio_stop && !alerting) {
+        // Headset controls work without lighting the panel in a pocket.
+        int dark = sleeping;
+        sleeping = 0;
         press(key);
+        sleeping = dark;
+    }
+}
+
+static int music_sleep(void) {
+    if (sleeping || phone_state || alerting || page != AUDIO || play_fd < 0 ||
+        !player_ready || progress.video || tick - last_input < screen_time * 1000)
+        return 0;
+    sleeping = 2;
+    dim = 1;
+    led(0);
+    return 1;
 }
 
 int main(int argc, char **argv) {
@@ -2295,6 +2314,10 @@ int main(int argc, char **argv) {
     if (tty >= 0)
         ioctl(tty, KDSETMODE, KD_GRAPHICS);
     if (offline) return charge_loop(mem, &f, &v, keys);
+    if (!fork()) {
+        execl("/usr/bin/ct07-time", "ct07-time", (char *)0);
+        _exit(127);
+    }
     fprintf(stderr, "fb0 %ux%u stride %u RGB %u/%u/%u\n", v.xres, v.yres, f.line_length,
             v.red.offset, v.green.offset, v.blue.offset);
     umask(077);
@@ -2329,7 +2352,7 @@ int main(int argc, char **argv) {
             execl("/usr/bin/ct07", "ct07", (char *)0);
             reload = 0;
         }
-        if (dirty) {
+        if (dirty && sleeping != 2) {
             render();
             visuals();
             flush(mem, &f, &v);
@@ -2632,6 +2655,7 @@ int main(int argc, char **argv) {
         }
         if (page == MENU && tick - pulse < 380)
             dirty = 1;
+        music_sleep();
         if (!phone_state && page != SMS_WAIT && page != AUDIO && page != JAVA && page != VIEWFINDER &&
             !gps_pid && !gps_retry_at && !(page == WATCH && started) && tick - last_input > screen_time * 1000) {
             if (!sleeping) {

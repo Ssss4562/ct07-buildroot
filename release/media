@@ -1,0 +1,33 @@
+#!/bin/sh
+# Optional components in the public initramfs. Never write to an installed OS.
+set -eu
+test -e /etc/ct07-live.sha256
+test -e /run/card-ready
+test ! -e /run/system-ready
+test ! -e /run/persistent
+test ! -e /etc/ct07-volumes
+test ! -e /etc/ct07-uuid
+test ! -e /ct07-system
+umask 077
+mkdir /ct07-system
+cd /ct07-system
+mkdir ct07-player ct07-mre ct07-mre/saves
+chown 11004:11004 ct07-mre/saves
+cp /etc/ct07-wired.conf ct07-player/wired.conf
+while read -r hash size name; do
+    src=/run/card/CT07/$name
+    case "$name" in
+      ct07-play|TimGM6mb.sf2) dest=ct07-player/$name;;
+      ct07-mre) dest=ct07-mre/$name;;
+      *) exit 1;;
+    esac
+    test -f "$src" && test ! -L "$src" || continue
+    test "$(wc -c <"$src")" -eq "$size" || continue
+    head -c "$size" "$src" >"$dest.new"
+    if echo "$hash  $dest.new" | sha256sum -c -; then
+        if [ "$name" != TimGM6mb.sf2 ]; then chmod 755 "$dest.new"; fi
+        mv "$dest.new" "$dest"
+    else
+        unlink "$dest.new"
+    fi
+done </etc/ct07-live.sha256

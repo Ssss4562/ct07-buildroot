@@ -1,0 +1,26 @@
+#!/bin/sh
+# One client across UI reloads. No NTP server, no requests until there is a route.
+set -eu
+case "${1:-}" in
+    stratum|step|periodic)
+        if [ "${stratum:-16}" -lt 16 ]; then
+            date +%s >/run/ntp-synced
+            if [ -e /run/persistent ] && [ -c /dev/rtc0 ] && [ ! -e /run/rtc-saved ]; then
+                hwclock -w -u -f /dev/rtc0 && touch /run/rtc-saved
+            fi
+        fi
+        exit 0;;
+    unsync) rm -f /run/ntp-synced; exit 0;;
+    '') ;;
+    *) exit 1;;
+esac
+exec 8>/run/lock/ntp
+flock -n 8 || exit 0
+while :; do
+    if ip route | grep -Eq '^default .*dev (wlan0|ccmni0)( |$)' && [ -s /run/resolv.conf ]; then
+        ntpd -n -S /usr/bin/ct07-time -p time.cloudflare.com -p time.google.com || :
+        sleep 120
+    else
+        sleep 20
+    fi
+done

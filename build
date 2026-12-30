@@ -19,7 +19,13 @@ fi
 ./adb/build
 ./modem/build
 ./mtp/build
-if [[ ${1:-} == --public || ! -e private/userdata.uuid ]]; then exec ./release/build; fi
+if [[ ${1:-} == --public || ! -e private/userdata.uuid ]]; then
+    [[ ${1:-} != --public ]] || shift
+    ./player/build
+    ./mre/build
+    if [[ ${1:-} == --power ]]; then ./power/build; fi
+    exec ./release/build "$@"
+fi
 ./scripts/ui
 ./scripts/br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/scripts/post-build"
 python3 scripts/pack.py

@@ -9,6 +9,8 @@
 - Положите свою копию заводского раздела system от CT07 в `~/ctyon/system.img`. Нужен обычный образ ext4, читаемый debugfs. Для Android sparse сначала используйте simg2img. Сборщик камеры извлекает 32-битные библиотеки в work/capture. В публичный ramdisk входит только проверочная сумма архива и клиент камеры.
 - Скрипт `release/deps` использует каталог `~/pmos-ct07`. Он проверяет ревизии трёх проектов и не переключает уже существующие репозитории. Для утилит WMT можно задать `WMT_CC` с путём к aarch64-linux-gnu-gcc. Для этой сборки использовался Linaro 4.9.4.
 
+- Для плеера нужен банк инструментов из пакета `timgm6mb-soundfont`. Задайте `CT07_SF2` или положите файл в `work/player/TimGM6mb.sf2`. Для MRE нужен Rust stable с целью `aarch64-unknown-linux-musl`. Тексты лицензий для ZIP берутся из `/usr/share/licenses/spdx` или `/usr/share/common-licenses`.
+
 ```sh
 ./release/deps
 ./build --public
@@ -19,6 +21,8 @@ python3 release/kit.py
 
 Исходный образ ядра скачивается из [релиза CT07 ML3](https://github.com/Ssss4562/pmos-ct07/releases/tag/v4.0.0-ml.3). Используются ядро 3.18.140 #2 и DTB из ct07-boot64-v3-pcm.img. Упаковщик проверяет SHA-256 исходника, идентификатор Android boot v0, состав initramfs и ограничение раздела в 16 МиБ. [Сборка ядра из исходников](https://github.com/Ssss4562/pmos-ct07/blob/21f907e0a8a3243cef0c94f09c1faae07ec81438/BUILD.md).
 
+Для варианта Test 3 с экономией энергии замените `./build --public` на `./build --public --power`. Этот вариант требует локального дерева с объектными файлами сборки v3 PCM #2 в `~/pmos-ct07/mainline/ml3/v3` и компилятора в `~/pmos-ct07/gcc-linaro-4.9.4-2017.01-x86_64_aarch64-linux-gnu/bin`. Скрипт `power/build` сверяет исходный Image, работает в копии `work/kpower`, применяет `power/backlight.patch` и пересобирает ядро. DTB сохраняется. Поток `ct07_console` ждёт включения подсветки и затем заново выводит кадр. Гашение подсветки в плеере работает с обоими ядрами.
+
 ## Проверки
 
 ```sh
@@ -27,13 +31,15 @@ python3 release/kit.py
 ./release/screens
 export QEMU_KERNEL=/path/to/arm64/virt/Image
 ./scripts/qemu-test
+./scripts/test-charge
+./release/check-media
 ./adb/qemu-test --untrusted
 ./adb/qemu-test --once
 ./adb/qemu-test --remember
 ./java/qemu-test
 ```
 
-Проверки QEMU используют последний собранный rootfs и ARM64-ядро с поддержкой virtio, virtio-console, devtmpfs и initramfs. На ПК требуются qemu-system-aarch64 и adb. Для тестов ADB запустите `adb start-server` и проверьте наличие `~/.android/adbkey.pub`. В виртуальной машине ввод с клавиатуры заменяется тестовым ответом на запрос. Скрипт сверяет отпечаток, проверяет отказ или доступ к shell и двустороннюю передачу файла. На настоящем CT07 после физического подтверждения доступа выполните `./adb/live-test`.
+Тест `release/check-media` проверяет загрузку с имитацией карты памяти и отказ от запуска изменённого плеера. Энергосбережение в драйвере дисплея требует отдельной проверки на CT07. Проверки QEMU используют последний собранный rootfs и ARM64-ядро с поддержкой virtio, virtio-console, devtmpfs и initramfs. На ПК требуются qemu-system-aarch64 и adb. Для тестов ADB запустите `adb start-server` и проверьте наличие `~/.android/adbkey.pub`. В виртуальной машине ввод с клавиатуры заменяется тестовым ответом на запрос. Скрипт сверяет отпечаток, проверяет отказ или доступ к shell и двустороннюю передачу файла. На настоящем CT07 после физического подтверждения доступа выполните `./adb/live-test`.
 
 Скрипт `java/qemu-test` проверяет запуск Keys.jar в публичном rootfs с временным JRE без userdata. Для проверки аудио на подключённом CT07 используйте `./audio/test`. Скрипт направляет выход декодера в файл через ALSA null и проверяет уровни, стереоканалы и отсутствие перегрузки. Уровни рассчитаны для штатных мелодий из sounds.
 

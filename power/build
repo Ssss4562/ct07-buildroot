@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+export PATH="$HOME/pmos-ct07/gcc-linaro-4.9.4-2017.01-x86_64_aarch64-linux-gnu/bin:$PATH"
+if [[ ! -d work/kpower ]]; then
+    cp -a --reflink=auto "$HOME/pmos-ct07/mainline/ml3/v3" work/kpower
+    echo 'bd36dee336c9004bfffa1318e39b14f8505b390ab1c13845c3e63327e38298c3  work/kpower/arch/arm64/boot/Image'|sha256sum -c -
+    patch -d work/kpower -p1 <power/backlight.patch
+fi
+cd work/kpower
+patch -R -p1 --dry-run --batch <"$root/power/backlight.patch"
+# Only the LED callback and framebuffer thread differ from v3 PCM #2. Keep the
+# other built-in objects from that exact build, including the modem drivers.
+python3 - <<'PYBUILD'
+from pathlib import Path
+import shlex,subprocess
+# Kbuild's direct .o rule omits the MTK parent directory's include flags.
+for unit in ['drivers/misc/mediatek/leds/leds_drv','drivers/misc/mediatek/video/common/mtkfb']:
+    file = Path(unit)
+    args = shlex.split((file.parent / ('.' + file.name + '.o.cmd')).read_text().splitlines()[0].split(':=',1)[1])
+    assert args[0]=='aarch64-linux-gnu-gcc' and args[-3:]==['-o',unit+'.o',unit+'.c']
+    subprocess.run(args,check=True)
+for directory in ['drivers/misc/mediatek/leds', 'drivers/misc/mediatek/video/common',
+                  'drivers/misc/mediatek/video', 'drivers/misc/mediatek', 'drivers/misc','drivers']:
+    cmd=(Path(directory)/'.built-in.o.cmd').read_text().splitlines()[0].split(':=',1)[1]
+    args=shlex.split(cmd)
+    assert args[:5]==['aarch64-linux-gnu-ld','-EL','-r','-o',directory+'/built-in.o']
+    subprocess.run(args,check=True)
+PYBUILD
+make -j2 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- vmlinux-dirs=init Image
+grep -qw ct07_console_backlight System.map
