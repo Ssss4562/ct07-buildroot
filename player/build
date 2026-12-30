@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+out=work/player
+ff=$out/ffmpeg-6.1.5
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+if [[ ! -f $out/ready || player/ffmpeg -nt $out/ready ]]; then
+    ./player/ffmpeg
+    touch "$out/ready"
+fi
+"$cc" -Os -Wall -Wextra -Werror -s -I"$ff" player/play.c -o "$out/ct07-play" \
+    "$ff"/{libavformat/libavformat,libavcodec/libavcodec,libswscale/libswscale,libswresample/libswresample,libavutil/libavutil}.a -lasound -lm -pthread

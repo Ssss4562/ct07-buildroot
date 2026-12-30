@@ -457,6 +457,7 @@ static void items(void) {
         ITEM("Фоновые рисунки");
         ITEM("Записи диктофона");
         ITEM("Камера");
+        ITEM("Видео");
         break;
     case PHOTO:
         title = "Фоновые рисунки";
@@ -470,6 +471,7 @@ static void items(void) {
         ITEM("Музыка");
         ITEM("Звуки");
         ITEM("Галерея");
+        ITEM("Видео");
         break;
     case ORG:
         ITEM("Календарь");
@@ -620,8 +622,8 @@ static void menu(void) {
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8}[i]
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
-                      : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
-                      : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
+                      : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5}[i]
+                      : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 14, 20}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12}[i]
                       : page == CAMERA   ? 9
@@ -699,6 +701,7 @@ static void calendar(void) {
 #include "gps.h"
 #include "bluetooth.h"
 #include "adb-pair.h"
+#include "player.h"
 static void render(void) {
     memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
            theme==4 && page!=HOME && page!=LOCK ? nth_menu : paper, sizeof fb);
@@ -927,6 +930,10 @@ static void render(void) {
         soft("Сброс", "=", "Назад");
         break;
     case AUDIO:
+        if (play_fd >= 0) {
+            player_screen();
+            break;
+        }
         header(job == 3 ? "Музыка" : "Диктофон", 0);
         icon(5, 120, 120, 64);
         center(120, 183, 2, WHITE, job == 1 ? "Идёт запись…" : "Воспроизведение");
@@ -1205,30 +1212,48 @@ static void sound(int kind) {
 static void stopped(int status) {
     int ok=!status || busy_audio_stop;
     if (job==1) ok=recording_finish(ok);
+    int was_player = play_fd >= 0;
+    if (was_player) {
+        close(play_fd);
+        play_fd = -1;
+    }
     audio_pid=0;
     if (page==AUDIO) {
         back();
-        if (!ok) info("Ошибка аудио");
+        if (!ok && was_player)
+            info(WIFEXITED(status) && WEXITSTATUS(status) == 3 ? "Ошибка вывода звука" :
+                 WIFEXITED(status) && WEXITSTATUS(status) == 4 ? "Ошибка плеера" :
+                 "Формат не поддержан");
+        else if (!ok) info("Ошибка аудио");
         else if (job==1) info(access("/run/internal-ready",F_OK) ?
                               "Запись сохранена" : "Сохранено в E:/Recordings");
     }
     job=0;
 }
-static void play_file(int fd, int mp3) {
+static void play_file(int fd, const char *name, int mp3, int video, int wav) {
     tone_stop();
     if (audio_pid) {
         info("Аудио занято");
         return;
     }
-    pid_t p = fork();
-    if (!p) {
-        char gain[2] = {'0' + level, 0};
-        dup2(fd, 0);
-        if (mp3)
-            execl("/usr/bin/chime", "chime", gain, "-", (char *)0);
-        else
-            execlp("aplay", "aplay", "-q", (char *)0);
-        _exit(127);
+    pid_t p;
+    if (!access(CT07_PLAYER, X_OK))
+        p = player_start(fd, name, video);
+    else if (mp3 || wav) {
+        // Rescue boot and installations without the optional decoder.
+        p = fork();
+        if (!p) {
+            char gain[2] = {'0' + level, 0};
+            dup2(fd, 0);
+            if (mp3)
+                execl("/usr/bin/chime", "chime", gain, "-", (char *)0);
+            else
+                execlp("aplay", "aplay", "-q", (char *)0);
+            _exit(127);
+        }
+    } else {
+        info("Установите плеер");
+        return;
     }
     if (p < 0) {
         info("Ошибка запуска");
@@ -1422,14 +1447,16 @@ static void selectitem(void) {
             go(PHOTO);
         else if (sel == 3)
             sound(2);
+        else if (sel == 5)
+            browse(8);
         else
             go(CAMERA);
         break;
     case MEDIA:
         if (sel < 2)
             sound(sel + 1);
-        else if (sel == 2)
-            browse(3);
+        else if (sel == 2 || sel == 5)
+            browse(sel == 2 ? 3 : 8);
         else
             go(sel == 3 ? SOUNDS : GALLERY);
         break;
@@ -1905,6 +1932,16 @@ static void press(char k) {
         return;
     }
     if (page == AUDIO) {
+        if (play_fd >= 0) {
+            show_controls = tick + 3000;
+            if (k == 'L' || k == 'R' || ok) {
+                char command = ok ? 'p' : k;
+                send(play_fd, &command, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+                return;
+            }
+            if (k == 'l') k = 'r';
+            delta = (k == 'U') - (k == 'D');
+        }
         if (delta && job != 1) {
             if (level + delta >= 1 && level + delta <= 5) {
                 level += delta;
@@ -2255,7 +2292,7 @@ int main(int argc, char **argv) {
             flush(mem, &f, &v);
             dirty = 0;
         }
-        input[2].fd = fd_app;
+        input[2].fd = play_fd >= 0 ? play_fd : fd_app;
         int r = poll(input, 3,
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
@@ -2267,6 +2304,8 @@ int main(int argc, char **argv) {
             return 5;
         if (input[0].revents & (POLLHUP | POLLERR))
             return 6;
+        if (play_fd >= 0 && input[2].revents & POLLIN)
+            dirty |= receive_player();
         if (fd_app >= 0 && input[2].revents & POLLIN) {
             int n = recv(fd_app, pending + got, sizeof pending - got, MSG_DONTWAIT);
             if (n > 0)
@@ -2316,7 +2355,8 @@ int main(int argc, char **argv) {
                     if (phone_state)
                         k = ev.code == KEY_VOLUMEUP ? 'U' : 'D';
                     else if (page == AUDIO && job != 1)
-                        k = ev.code == KEY_VOLUMEUP ? 'R' : 'L';
+                        k = play_fd >= 0 ? (ev.code == KEY_VOLUMEUP ? 'U' : 'D') :
+                                            (ev.code == KEY_VOLUMEUP ? 'R' : 'L');
                     else if ((page == HOME || page == VOLUME || page == MENU || page == SOUNDS ||
                               page == MEDIA || page == LIGHT) &&
                              !alerting) {
@@ -2357,7 +2397,7 @@ int main(int argc, char **argv) {
             dirty |= mouse_update();
         if (held && tick >= repeat) {
             press(held);
-            repeat = tick + (android_app ? 95 : 130);
+            repeat = tick + (play_fd >= 0 ? 270 : android_app ? 95 : 130);
             dirty = 1;
         }
         if (wifi_scanned && tick >= wifi_scanned) {
@@ -2408,6 +2448,11 @@ int main(int argc, char **argv) {
                 if (!phone_state && !alerting)
                     info(was_mre ? "Тайм-аут MRE" : "Тайм-аут Android");
                 dirty = 1;
+            }
+            if (play_fd >= 0 && !busy_audio_stop &&
+                (alerting || (!player_ready && tick > show_controls + 12000))) {
+                busy_audio_stop = alerting != 0;
+                kill(audio_pid, SIGINT);
             }
             if (gps_poll()) dirty = 1;
             if (lock_if_idle())

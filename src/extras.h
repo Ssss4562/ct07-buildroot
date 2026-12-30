@@ -259,10 +259,22 @@ static int ends(const char *name, const char *ext) {
     size_t n = strlen(name), m = strlen(ext);
     return n >= m && !strcasecmp(name + n - m, ext);
 }
+static int video_file(const char *s) {
+    return ends(s, ".avi") || ends(s, ".mp4") || ends(s, ".3gp") || ends(s, ".m4v") ||
+           ends(s, ".mov") || ends(s, ".mkv") || ends(s, ".webm") || ends(s, ".mpg") ||
+           ends(s, ".mpeg") || ends(s, ".ts");
+}
+static int music_file(const char *s) {
+    return ends(s, ".mp3") || ends(s, ".wav") || ends(s, ".flac") || ends(s, ".ogg") ||
+           ends(s, ".opus") || ends(s, ".m4a") || ends(s, ".aac") || ends(s, ".amr");
+}
 static int photo(const char *s) {
     return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
 }
 static const char *files_root(void) {
+    if (kind == 8)
+        return !access("/run/internal-ready", F_OK) ? "/run/internal/Videos" :
+               !access("/run/card-ready", F_OK) ? "/run/card/Videos" : "/run/phone/Videos";
     if (kind == 7 && !access("/run/internal-ready", F_OK))
         return "/run/internal/MRE";
     if (kind==6) {
@@ -305,7 +317,7 @@ static void scan(void) {
         if (kind==6 && (!S_ISREG(st.st_mode) || !ends(s,".wav"))) continue;
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
-             (kind == 3 && !ends(s, ".mp3") && !ends(s, ".wav")) ||
+             (kind == 3 && !music_file(s)) || (kind == 8 && !video_file(s)) ||
              (kind == 5 && !ends(s, ".nth")) ||
              (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
@@ -344,6 +356,7 @@ static void drawfiles(void) {
            : kind == 5                ? "Темы Nokia"
            : kind == 6                ? "Записи диктофона"
            : kind == 7                ? "MRE"
+           : kind == 8                ? "Видео"
                                       : "Файлы",
            nf ? sel + 1 : 0);
     if (!nf)
@@ -355,6 +368,8 @@ static void drawfiles(void) {
             selection(1, y, 237, 38, 0);
         icon(folder[i]                ? 11
              : photo(files[i])        ? 4
+             : video_file(files[i])    ? 5
+             : music_file(files[i])    ? 4
              : ends(files[i], ".vxp") ? 14
              : ends(files[i], ".jar") ? 7
                                       : 13,
@@ -412,9 +427,10 @@ static void openfile(void) {
         scan();
         return;
     }
-    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int media = kind != 4 && (video_file(name) || music_file(name));
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > (16 << 20)) {
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || (!media && st.st_size > (16 << 20))) {
         if (fd >= 0)
             close(fd);
         info("Файл недоступен\nили больше 16 МБ");
@@ -424,8 +440,8 @@ static void openfile(void) {
     else if (kind == 4 && ends(name, ".mp3")) {
         strcpy(selected_ring, name);
         go(PICK_RING);
-    } else if (ends(name, ".mp3") || ends(name, ".wav"))
-        play_file(fd, ends(name, ".mp3"));
+    } else if (media)
+        play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"));
     else if (photo(name)) {
         pid_t p = fork();
         if (!p) {

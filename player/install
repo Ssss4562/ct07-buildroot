@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+file=work/player/ct07-play
+hash=$(sha256sum "$file" |cut -d' ' -f1)
+"${adb[@]}" push "$file" /run/ct07-play.new
+"${adb[@]}" shell "set -e
+test -f /run/system-ready
+test -f /etc/ct07-buildroot
+echo '$hash  /run/ct07-play.new' |sha256sum -c -
+test ! -L /ct07-system/ct07-player
+mkdir -p /ct07-system/ct07-player
+cd /ct07-system/ct07-player
+cp /run/ct07-play.new ct07-play.new
+chmod 755 ct07-play.new
+cmp /run/ct07-play.new ct07-play.new
+mv ct07-play.new ct07-play
+sync
+unlink /run/ct07-play.new
+echo installed" |tr -d '\r'|grep -qx installed
+if [[ ${1:-} == --ui ]]; then
+    hash=$(sha256sum work/ct07 |cut -d' ' -f1)
+    "${adb[@]}" push work/ct07 /run/ct07-player-ui
+    "${adb[@]}" shell "set -e
+    grep -q '^0 ' /run/call
+    test -f /run/persistent
+    echo '$hash  /run/ct07-player-ui'|sha256sum -c -
+    cp /run/ct07-player-ui /usr/bin/ct07.new
+    chmod 755 /usr/bin/ct07.new
+    cmp /run/ct07-player-ui /usr/bin/ct07.new
+    /usr/bin/ct07.new --preview o >/dev/null
+    mv /usr/bin/ct07.new /usr/bin/ct07
+    sync
+    cmp /run/ct07-player-ui /ct07-system/os/current/usr/bin/ct07
+    unlink /run/ct07-player-ui
+    kill -USR1 \$(pidof ct07)
+    echo updated" | tr -d '\r'|grep -qx updated
+fi
