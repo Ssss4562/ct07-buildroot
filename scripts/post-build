@@ -17,6 +17,10 @@ install -m755 scripts/ct07-time "$r/usr/bin/ct07-time"
 install -m755 bluetooth/start "$r/usr/bin/ctbt-start"
 install -Dm644 work/bt/LICENSE "$r/usr/share/licenses/ctbt/LICENSE"
 if [[ ${CT07_PUBLIC:-0} != 1 ]]; then install -m755 work/ct07 "$r/usr/bin/ct07"; fi
+install -m755 work/ctapp/ct07-app "$r/usr/bin/"
+install -Dm644 work/ctapp/lua-5.4.8/doc/readme.html "$r/usr/share/licenses/lua/readme.html"
+install -d "$r/usr/share/ct07/apps"
+install -m644 ctapp/examples/*.ctapp "$r/usr/share/ct07/apps/"
 install -m755 work/adb/adbd "$r/usr/bin/adbd"
 if [ -f "$r/etc/ct07-adb.pem" ]; then unlink "$r/etc/ct07-adb.pem"; fi
 install -Dm644 work/adb/copyright "$r/usr/share/licenses/adbd/copyright"

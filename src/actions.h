@@ -66,7 +66,7 @@ static void record_action(void) {
     } else if (action == 3) {
         remove_type = 4;
         go(REMOVE);
-    } else if (!sms_number(mail_from))
+    } else if (!(action==0 ? sms_number(mail_from) : voice_number(mail_from)))
         info("Нет номера телефона");
     else if (action == 0)
         compose_to(mail_from);

@@ -24,7 +24,7 @@ static void wifi_run(const char *op, int id) {
         info("Ошибка запуска");
     }
 }
-static int wifi_command(const char *cmd, char *out, size_t size) {
+static int wifi_request(const char *cmd, char *out, size_t size, int wait_ms) {
     struct sockaddr_un here = {.sun_family = AF_UNIX}, peer = {.sun_family = AF_UNIX};
     int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (fd < 0)
@@ -35,7 +35,7 @@ static int wifi_command(const char *cmd, char *out, size_t size) {
     struct pollfd poller = {fd, POLLIN, 0};
     ssize_t n = -1;
     if (!bind(fd, (void *)&here, sizeof here) && !connect(fd, (void *)&peer, sizeof peer) &&
-        send(fd, cmd, strlen(cmd), 0) >= 0 && poll(&poller, 1, 440) > 0)
+        send(fd, cmd, strlen(cmd), 0) >= 0 && poll(&poller, 1, wait_ms) > 0)
         n = recv(fd, out, size - 1, 0);
     close(fd);
     unlink(here.sun_path);
@@ -43,6 +43,9 @@ static int wifi_command(const char *cmd, char *out, size_t size) {
         return 0;
     out[n] = 0;
     return strncmp(out, "FAIL", 4) != 0;
+}
+static int wifi_command(const char *cmd, char *out, size_t size) {
+    return wifi_request(cmd,out,size,440);
 }
 static void wifi_list(void) {
     profile_count = 0;

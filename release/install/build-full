@@ -1,0 +1,10 @@
+#!/bin/bash
+# Use the tested CT07 renderer and current helper binaries, with a clean release root.
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+mkdir -p work/public
+(cd work/notpipe && sha256sum notpipe.apk bridge.jar media launch >manifest.sha256)
+cp work/ct07 work/public/ct07
+./scripts/br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/release/post-build"
+python3 scripts/pack.py --public --power
+python3 release/install/images.py --with-firmware --online

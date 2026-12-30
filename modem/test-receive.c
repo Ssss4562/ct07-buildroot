@@ -179,6 +179,19 @@ int main(void) {
         calls(i == 1 ? first[0] : second[0]);
         assert(!state && read(target, buf, 63) > 0);
     }
+    // Local socket pairs only. Never exercise this on a radio.
+    for (int slot=1;slot<=2;slot++) {
+        struct operation short_dial={.action='d',.slot=slot,.number="112"};
+        int target=slot==1?first[1]:second[1];
+        char cmd[32]={0};
+        assert(write(target,"\r\nOK\r\n",6)==6);
+        call_command(first[0],second[0],&short_dial);
+        assert(state==DIALING && call_slot==slot && read(target,cmd,sizeof cmd)>0);
+        assert(!strcmp(cmd,"ATD112;\r"));
+        state=IDLE;
+        *peer=0;
+    }
+    puts("Short voice numbers on both mock SIMs OK");
     const char *ring2 = "+EAIC: 2,\"\",129,0,45\r\n+CRING: VOICE\r\n";
     events(secondary_noti, ring2, strlen(ring2));
     assert(voice_events[1].offer_id && voice_events[1].ringing && !voice_events[0].offer_id);

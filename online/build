@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/ports
+work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -Os -Wall -s online/chrome.c -o work/ports/chrome
+if [[ ${1:-} == --runtime ]]; then
+    python3 online/debian.py
+    ./online/pack
+fi
+cd online
+export CGO_ENABLED=0 GOOS=linux GOARCH=arm64
+build() { go build -trimpath -ldflags='-s -w' -o "../work/ports/$1" "$2.go"; }
+build webctl controller
+build ct07-vnc vnc
+build vpn vpn

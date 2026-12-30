@@ -33,6 +33,12 @@ if [ ! -e "$root" ];then
  mv "$root.new" "$root"
 fi
 mkdir -p "$root/Pictures" "$root/Downloads" "$root/Documents" "$root/Java" "$root/Music" "$root/Videos" "$root/Themes"
+if [ ! -e "$root/Apps" ] && [ ! -L "$root/Apps" ]; then
+ mkdir -m700 "$root/Apps"
+ for f in /usr/share/ct07/apps/*.ctapp;do
+  if [ -f "$f" ];then cp "$f" "$root/Apps/";fi
+ done
+fi
 mount -o bind "$root" /run/phone
 touch /run/persistent
 sync

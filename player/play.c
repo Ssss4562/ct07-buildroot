@@ -204,6 +204,7 @@ static AVCodecContext *vc, *ac;
 static struct SwsContext *scale;
 static SwrContext *res;
 static struct play_frame output;
+#include "cover.h"
 #define state output.status
 static int64_t origin, last_report, next_frame, first_time;
 static int target, preview;
@@ -370,8 +371,9 @@ static int play(void) {
     state.video = !!vc;
     state.length = av_clip64(fmt->duration > 0 ? fmt->duration / 1000 : 0, 0, INT32_MAX);
     first_time = fmt->start_time == AV_NOPTS_VALUE ? 0 : fmt->start_time;
+    int side = !vc && album_art() ? COVER_SIDE : 0;
     origin = ms();
-    report(0, 0);
+    report(side, side);
     int played = 0, draining = 0;
     for (;;) {
         int action = control(-1);
@@ -433,6 +435,7 @@ static int play(void) {
 int main(int argc, char **argv) {
     int check = argc > 1 && !strcmp(argv[1], "--check");
     int silence = argc > 1 && !strcmp(argv[1], "--silence");
+    if (argc > 2 && !strcmp(argv[2], "--art")) art_fd = 4;
     av_log_set_level(AV_LOG_ERROR);
     signal(SIGPIPE, SIG_IGN);
     struct sigaction sa = {.sa_handler = interrupt};

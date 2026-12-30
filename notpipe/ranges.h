@@ -2,11 +2,11 @@
 // Accept only verified offsets, and never write pages past the first short one.
 #include <pthread.h>
 #include <stdatomic.h>
-enum { CHUNK = 14336, JOBS = 3 };
+
 struct download {
     struct transfer *t;
     const char *url;
-    atomic_int next, stop, end, downloaded;
+    atomic_int next, stop, end;
 };
 struct block {
     struct download *d;
@@ -29,8 +29,11 @@ static size_t block_header(char *p, size_t size, size_t n, void *opaque) {
         char line[128];
         memcpy(line, p, bytes);
         line[bytes] = 0;
-        long pos;
-        b->matched = sscanf(line + 21, "%ld-", &pos) == 1 && pos == b->offset;
+        long pos, last, size_hint;
+        int fields = sscanf(line + 21, "%ld-%ld/%ld", &pos, &last, &size_hint);
+        b->matched = fields >= 2 && pos == b->offset && last >= pos && last-pos < CHUNK;
+        if (b->matched && fields == 3 && size_hint > last && size_hint <= VIDEO_LIMIT)
+            b->d->t->stream->size = (int)size_hint;
     }
     return bytes;
 }
@@ -106,13 +109,16 @@ static void *read_blocks(void *opaque) {
             while (end > limit && !atomic_compare_exchange_weak(&d->end, &end, limit)) {
             }
         }
+        if ((size_t)start + block.length > d->t->max) {
+            d->stop = -2;
+            break;
+        }
         if (pwrite(d->t->file, block.data, block.length, start) != block.length) {
             d->stop = -1;
             break;
         }
-        int total = atomic_fetch_add(&d->downloaded, block.length) + block.length;
-        if (total / 65536 != (total - block.length) / 65536 && number(-100 - total / 1024))
-            d->stop = -3;
+        if (block.length)
+            d->t->stream->block[start / CHUNK] = block.length;
     }
     curl_easy_cleanup(c);
     return NULL;

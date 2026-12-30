@@ -167,6 +167,11 @@ static void viewfinder(void) {
         center(120, 146, 2, WHITE, cam_switching ? "Смена камеры…" : "Запуск камеры…");
     }
     box(11, 0, 218, 24, 0, 155);
+    if(qr_mode()){
+        center(120,18,1,WHITE,"QR подписки");
+        soft("",cam_seq?"Считать":"","Назад");
+        return;
+    }
     text(18, 18, 1, WHITE, cam_front ? "Фронтальная" : "Основная");
     if (movie.f) {
         char status[32];

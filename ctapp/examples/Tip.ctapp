@@ -1,0 +1,21 @@
+CTAPP/1 Разделить счёт
+local bill, people, tip = 0, 2, 0
+function frame(k)
+  if k:match("^%d$") and bill < 100000 then bill = bill*10+tonumber(k) end
+  if k=="*" then bill = bill//10 end
+  if k=="l" then bill,people,tip = 0,2,0 end
+  if k=="L" then people = math.max(1,people-1) end
+  if k=="R" then people = math.min(99,people+1) end
+  if k=="o" or k=="#" then tip = (tip+5)%31 end
+  screen(0x112236, "Сброс", "Чаевые")
+  label(12,27,0,0xadc5e6,"СУММА СЧЁТА")
+  label(12,61,3,0xffffff,bill.." руб.")
+  rect(12,77,216,1,0x476480)
+  label(12,104,1,0xffffff,"←  "..people.." чел.  →")
+  label(155,104,1,0xf9c770,"+"..tip.."%")
+  rect(10,118,220,80,0x9af0d0)
+  label(120,141,0,0x153633,"С КАЖДОГО",true)
+  local cents = math.ceil(bill*(100+tip)/people)
+  label(120,178,3,0x153633,string.format("%d.%02d руб.",cents//100,cents%100),true)
+  label(120,226,0,0xbcd2e8,"0-9  Сумма     *  Стереть",true)
+end

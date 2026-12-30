@@ -29,7 +29,7 @@ static int operate(char action, const char *num) {
     return 1;
 }
 static void draw_sim_choice(void) {
-    header("Выбор SIM", 0);
+    header(emergency_number(outgoing) ? "Экстренный вызов" : "Выбор SIM", 0);
     center(120, 81, width(2, outgoing) > 225 ? 1 : 2, WHITE, outgoing);
     const char *name = contact_name(outgoing);
     if (name != outgoing)
@@ -48,7 +48,7 @@ static void draw_sim_choice(void) {
         }
     }
     center(120, 264, 1, WHITE, call_pending ? "Набор номера…" :
-           slots[selected_sim].online ? "Зелёная кнопка" : "Нет сети");
+           (slots[selected_sim].online || emergency_number(outgoing)) ? "Зелёная кнопка" : "Нет сети");
     soft("", "", "Назад");
 }
 static void draw_call(void) {

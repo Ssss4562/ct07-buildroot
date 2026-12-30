@@ -113,8 +113,10 @@ static AVCodecContext *open_codec(AVStream *st) {
         avcodec_free_context(&c);
     return c;
 }
-static int play(int fd) {
-    AVFormatContext *fmt = NULL;
+#include "stream.h"
+static int play(struct transfer *t) {
+    AVFormatContext *fmt = avformat_alloc_context();
+    AVIOContext *io = NULL;
     AVCodecContext *video = NULL, *audio = NULL;
     AVFrame *frame = av_frame_alloc();
     AVPacket *pkt = av_packet_alloc();
@@ -122,9 +124,22 @@ static int play(int fd) {
     struct SwrContext *res = NULL;
     AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
     int status = -4, frames = 0;
-    char path[64];
-    snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
-    if (!pkt || !frame || avformat_open_input(&fmt, path, NULL, NULL) < 0 ||
+    if (!fmt || !pkt || !frame)
+        goto done;
+    uint8_t *buffer = av_malloc(32768);
+    if (!buffer)
+        goto done;
+    io = avio_alloc_context(buffer, 32768, 0, t, stream_read, NULL, stream_seek);
+    if (!io) {
+        av_free(buffer);
+        goto done;
+    }
+    fmt->pb = io;
+    // Stop the MOV header scan at mdat instead of probing the end of a growing file.
+    fmt->flags |= AVFMT_FLAG_CUSTOM_IO | AVFMT_FLAG_IGNIDX;
+    fmt->probesize = 192 * 1024;
+    fmt->max_analyze_duration = 500000;
+    if (avformat_open_input(&fmt, NULL, NULL, NULL) < 0 ||
         avformat_find_stream_info(fmt, NULL) < 0)
         goto done;
     int vi = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
@@ -146,7 +161,9 @@ static int play(int fd) {
     if (width < 2 || height < 2)
         goto done;
     static uint8_t rgb[240 * 230 * 2 + 128];
-    int64_t origin = millis(), next = 0;
+    struct stream *s = t->stream;
+    s->origin = millis();
+    int64_t next = 0;
     while (av_read_frame(fmt, pkt) >= 0) {
         int v = pkt->stream_index == vi;
         AVCodecContext *ctx = v ? video : pkt->stream_index == ai ? audio : NULL;
@@ -155,20 +172,20 @@ static int play(int fd) {
         if (skip)
             continue;
         while (avcodec_receive_frame(ctx, frame) >= 0) {
-            if (controls(&origin)) {
+            if (controls(&s->origin)) {
                 status = -3;
                 goto done;
             }
             int64_t pts = frame->best_effort_timestamp;
             if (pts == AV_NOPTS_VALUE)
-                pts = millis() - origin;
+                pts = millis() - s->origin;
             else
                 pts =
                     av_rescale_q(pts, fmt->streams[v ? vi : ai]->time_base, (AVRational){1, 1000});
             if (pts < 0)
                 pts = 0;
-            if (pts > millis() - origin + 3000)
-                origin = millis() - pts;
+            if (pts > millis() - s->origin + 3000)
+                s->origin = millis() - pts;
             if (!v) {
                 if (!res &&
                     (swr_alloc_set_opts2(&res, &mono, AV_SAMPLE_FMT_S16, 32000, &frame->ch_layout,
@@ -183,13 +200,13 @@ static int play(int fd) {
                     send(speaker, samples, nr * 2, MSG_DONTWAIT);
                 continue;
             }
-            if (pts < next || (frames && pts + 180 < millis() - origin))
+            if (pts < next || (frames && pts + 180 < millis() - s->origin))
                 continue;
             next = pts + 75;
             int64_t remaining;
-            while ((remaining = pts + origin - millis()) > 0) {
+            while ((remaining = pts + s->origin - millis()) > 0) {
                 usleep((remaining > 35 ? 35 : remaining) * 1000);
-                if (controls(&origin)) {
+                if (controls(&s->origin)) {
                     status = -3;
                     goto done;
                 }
@@ -205,10 +222,11 @@ static int play(int fd) {
                 sendall(1, rgb, width * height * 2))
                 goto done;
             frames++;
+            s->frames = frames;
         }
     }
     if (frames)
-        status = 0;
+        status = s->done && s->result ? -5 : 0;
 done:
     stop_audio();
     av_frame_free(&frame);
@@ -218,6 +236,8 @@ done:
     avcodec_free_context(&video);
     avcodec_free_context(&audio);
     avformat_close_input(&fmt);
+    if (io) av_freep(&io->buffer);
+    avio_context_free(&io);
     return status;
 }
 int main(int argc, char **argv) {
@@ -255,11 +275,8 @@ int main(int argc, char **argv) {
         } else if (*op == 'V') {
             if (ftruncate(fd, 0) || lseek(fd, 0, SEEK_SET) < 0)
                 break;
-            struct transfer t = {.file = fd, .max = 32 * 1024 * 1024};
-            int rc = get(op + 1, &t);
             muted = 0;
-            if (!rc)
-                rc = play(fd);
+            int rc = stream_video(fd, op + 1);
             if (ftruncate(fd, 0) || number(rc))
                 break;
         } else

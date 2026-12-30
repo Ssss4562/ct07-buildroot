@@ -7,10 +7,11 @@ from image import split_image, align, digest, replace_files
 
 base = Path('work/install-release').resolve()
 stage = base/'tree'
-if sys.argv[1:] not in ([], ['--with-firmware']):
-    raise SystemExit('Usage: images.py [--with-firmware]')
+if sys.argv[1:] not in ([], ['--with-firmware'], ['--with-firmware','--online']):
+    raise SystemExit('Usage: images.py [--with-firmware [--online]]')
 complete = '--with-firmware' in sys.argv
-release = Path('dist/v0.2.1' if complete else 'dist/install')
+online = '--online' in sys.argv
+release = Path('dist/v0.3.0' if online else 'dist/v0.2.1' if complete else 'dist/install')
 release.mkdir(parents=True,exist_ok=True)
 if stage.exists(): shutil.rmtree(stage)
 system, data = stage/'system', stage/'userdata'
@@ -40,6 +41,8 @@ changes = {dst:Path(src).read_bytes() for dst,src in [
 init=Path('overlay/etc/ct07-init').read_text()
 init=init.replace('if [ -x /etc/ct07-live-media ]; then /etc/ct07-live-media; fi; ', '')
 changes['etc/ct07-init']=init.encode()
+if online:
+    changes["usr/bin/ct07"] = Path("work/public/ct07").read_bytes()
 raw=gzip.decompress(replace_files(ram,changes))
 subprocess.run(['cpio','--quiet','-idu','--no-preserve-owner','usr','usr/*','etc/epoch','etc/wmt.sha256','etc/modem','etc/ct07-live.sha256'],cwd=system/'os/current',input=raw,check=True)
 extras=stage/'extra'
@@ -103,9 +106,21 @@ storage.mkdir(mode=0o700)
 for folder in ('Pictures','Downloads','Documents','Java','JavaData','Music','Videos','Themes'):
     (storage/folder).mkdir(mode=0o700)
 copy('work/j/Keys.jar',storage/'Java/Keys.jar')
+(storage/'Apps').mkdir(mode=0o700)
+for app in Path('ctapp/examples').glob('*.ctapp'):
+    copy(app,storage/'Apps'/app.name)
 for folder in ('Pictures','Downloads','Documents','Music','Videos','Themes','Recordings'):
     (data/'files'/folder).mkdir()
 copy('work/mre/Pixel.vxp',data/'files/Pixel.vxp')
+if online:
+    from bundle import bundle
+    bundle(system)
+    assert sha(usr/'bin/ct07')==sha('work/ct07')
+    assert sha(usr/'bin/cell')==sha('work/cell')
+    assert sha(system/'ct07-player/ct07-play')==sha('work/player/ct07-play')
+    assert (usr/'bin/ct07-app').is_file()
+    assert (system/'os/current/.build').read_bytes()==subprocess.check_output(
+        ['cpio','--quiet','-i','--to-stdout','etc/epoch'],input=raw)
 rd=base/'installed.cpio'
 trailer=raw.rindex(b'TRAILER!!!\0')-110
 assert raw[trailer:trailer+6]==b'070701' and trailer%4==0

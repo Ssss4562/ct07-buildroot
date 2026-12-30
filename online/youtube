@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+dir=/ct07-system/ct07-art
+if adb shell "test -x $dir/system/bin/dalvikvm32 && echo ART" |grep -q ART;then
+ exec ./notpipe/install
+fi
+adb shell "test -e /run/system-ready && test ! -e $dir && test ! -e $dir.stage && mkdir -m700 $dir.stage && echo STAGE"|grep STAGE
+(cd work/notpipe;sha256sum notpipe.apk bridge.jar media launch > manifest.sha256)
+adb push work/art6/runtime.tgz "$dir.stage/"
+adb shell "set -e;cd $dir.stage;sha256sum runtime.tgz|grep '^$(sha256sum work/art6/runtime.tgz|cut -d' ' -f1) ';gzip -dc runtime.tgz|tar xf - system; test -x system/bin/dalvikvm32;busybox unlink runtime.tgz;mkdir notpipe; echo READY"|grep READY
+(cd work/notpipe;adb push notpipe.apk bridge.jar media launch manifest.sha256 "$dir.stage/notpipe/")
+adb shell "set -e;cd $dir.stage/notpipe;sha256sum -c manifest.sha256;chmod 755 launch media;cd /;test ! -e $dir && mv $dir.stage $dir;echo INSTALLED"|grep INSTALLED

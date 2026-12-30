@@ -236,6 +236,12 @@ static void visit(const char *url, int remember) {
     } else
         snprintf(target, sizeof target, "%s%s", strstr(url, "://") ? "" : "https://", url);
     cancelweb();
+    if (remember && !chrome_text && page!=READER && !access(CHROME_DIR "/chrome",X_OK)) {
+        web_search=0;
+        chrome_app=WEB_BROWSER;
+        chrome_open(target);
+        return;
+    }
     if (remember) {
         if (hist)
             web_positions[hist - 1] = web_top;

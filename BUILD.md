@@ -213,3 +213,31 @@ release/install/check /path/to/stock/system.img /path/to/virt/Image
 ```
 
 Проверка подключает к QEMU временную копию System и три временных виртуальных диска. Она запускает установщик из ZIP, проверяет отказ при неверной разметке, сверяет восстановленные файлы и boot, дважды запускает интерфейс и JVM, проверяет сохранение файлов на C, E и в каталоге Java. Образ system-local.img из [ручной инструкции](release/install/INSTALL.md) предназначен только для локального использования.
+
+## CT Apps и обложки
+
+Команда ./ctapp/build скачивает исходники Lua 5.4.8 с lua.org, проверяет SHA-256 и собирает отдельный процесс ct07-app. Основная сборка вызывает её через scripts/helpers. Команды ./scripts/ui и ./player/build собирают интерфейс и декодер обложек.
+
+После установки актуальных бинарников и двух примеров на устройство с ADB запустите ./ctapp/check. Нужны ffmpeg и ImageMagick. Проверка использует тестовые MP3 с тишиной и режим декодирования без ALSA. Снимки экрана сохраняются в work/ctapp/check.
+
+## Полная сборка 0.3.0
+
+Нужны зависимости полной версии 0.2.1, [Android ART](#android-art), [notPipe](#notpipe) и [сетевых компонентов](online/README.md#сборка). Задайте переменные Android SDK и NDK из раздела ART. Положите проверенный пакет Happ ARM64 4.8.17 в `work/ports/happ.tar.zst`. Контрольная сумма зафиксирована в `release/install/bundle.py`. Сборка читает заводской System в формате raw ext4. Телефон подключать не нужно.
+
+```sh
+export CT07_STOCK="$HOME/ctyon/system.img"
+export SYSTEM_IMG="$CT07_STOCK"
+./release/deps
+./build --public --power
+./art/build
+./notpipe/build
+./online/build --runtime
+./scripts/ui
+./test
+./release/install/build-full
+(cd dist/v0.3.0 && sha256sum -c SHA256SUMS)
+```
+
+Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Веб-приложения входят в оболочку и webctl через Go embed. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
+
+Для автономной проверки нужны simg2img, e2fsck, qemu-system-aarch64 и ядро Linux ARM64 с поддержкой virt, virtio-blk, initramfs и ext4. Выполните `./release/install/check-full /путь/к/Image` после сборки. Тест сравнивает распакованные образы с ext4, выполняет две загрузки на каждой разметке и проверяет сохранение данных. Ядро и радиочасть конкретного аппарата этот тест не проверяет.

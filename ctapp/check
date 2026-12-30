@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+o=work/ctapp/check
+mkdir -p "$o"
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+"$cc" -Iwork -O0 -s ctapp/check.c -ljpeg -lasound -o "$o/apps"
+"$cc" -Iwork -O0 -s player/check-cover.c -ljpeg -lasound -o "$o/cover"
+ffmpeg -y -loglevel error -f lavfi -i anullsrc=r=44100:cl=stereo -t 1.2 -c:a libmp3lame "$o/silent.mp3"
+ffmpeg -y -loglevel error -f lavfi -i color=red:s=190x180 -frames:v 1 "$o/inside.jpg"
+ffmpeg -y -loglevel error -f lavfi -i color=blue:s=150x200 -frames:v 1 "$o/side.png"
+ffmpeg -y -loglevel error -i "$o/silent.mp3" -i "$o/inside.jpg" -map 0:a -map 1 -c copy -disposition:v attached_pic -id3v2_version 3 "$o/embedded.mp3"
+cp "$o/silent.mp3" "$o/side.mp3"
+cp "$o/silent.mp3" "$o/bad.mp3"
+printf 'bad picture\n' > "$o/bad.jpg"
+d=$(adb shell 'test -e /etc/ct07-buildroot && mktemp -d /run/ctapp-check.XXXXXX' | tr -d '\r')
+[[ $d =~ ^/run/ctapp-check\.[a-zA-Z0-9]{6}$ ]]
+cleanup() {
+    adb shell "cd $d || exit;for f in apps cover silent.mp3 side.mp3 embedded.mp3 side.png bad.mp3 bad.jpg bad.ctapp score.ppm tip.ppm cover.ppm amp.ppm widget.ppm; do if test -f \$f;then busybox unlink \$f;fi;done;cd /run;rmdir $d"
+}
+trap cleanup EXIT
+for f in apps cover silent.mp3 side.mp3 embedded.mp3 side.png bad.mp3 bad.jpg;do
+    adb push "$o/$f" "$d/"
+done
+adb shell "set -e;cd $d;chmod 700 apps cover;ulimit -c 0;./apps;./cover;echo PASSED" |tr -d '\r'|tee "$o/log"
+grep -qx PASSED "$o/log"
+for f in score tip cover amp widget;do
+    adb pull "$d/$f.ppm" "$o/$f.ppm"
+    magick "$o/$f.ppm" "$o/$f.preview.png"
+done

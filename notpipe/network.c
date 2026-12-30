@@ -48,15 +48,32 @@ static int number(int v) {
     uint32_t t = htonl(v);
     return sendall(1, &t, sizeof t);
 }
+#include <stdatomic.h>
+enum { CHUNK = 14336, JOBS = 3, VIDEO_LIMIT = 32 * 1024 * 1024 };
+// Only publish complete writes. Range workers can finish in any order.
+struct stream {
+    atomic_int block[VIDEO_LIMIT / CHUNK + 1];
+    atomic_int contiguous, size, done;
+    const char *url;
+    int result, pos, frames, progress;
+    int64_t origin;
+};
 struct transfer {
     unsigned char *buf;
     size_t count, max;
     int file;
     _Atomic int cancel;
+    struct stream *stream;
+    CURL *request;
 };
 static size_t receive(char *ptr, size_t size, size_t n, void *arg) {
     struct transfer *t = arg;
     size_t k = size * n;
+    if (t->stream) {
+        long status = 0;
+        curl_easy_getinfo(t->request, CURLINFO_RESPONSE_CODE, &status);
+        if (status != 200) return k; // Discard redirect/error bodies.
+    }
     if (k > t->max - t->count) {
         t->cancel = 2;
         return 0;
@@ -67,6 +84,8 @@ static size_t receive(char *ptr, size_t size, size_t n, void *arg) {
     } else
         memcpy(t->buf + t->count, ptr, k);
     t->count += k;
+    if (t->stream)
+        t->stream->contiguous = (int)t->count;
     return k;
 }
 static int progress(void *opaque, curl_off_t total, curl_off_t now, curl_off_t up,
@@ -76,6 +95,7 @@ static int progress(void *opaque, curl_off_t total, curl_off_t now, curl_off_t u
     (void)up;
     (void)sent;
     struct transfer *t = opaque;
+    if (t->stream) return t->cancel != 0; // Only the decoder consumes controls.
     char c;
     if (recv(0, &c, 1, MSG_DONTWAIT | MSG_PEEK) == 1 && c == '!') {
         recv(0, &c, 1, MSG_DONTWAIT);
@@ -111,6 +131,7 @@ static int request_url(const char *url, struct transfer *t, int redirects) {
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, t);
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)t->max);
+    t->request = curl;
     CURLcode code = curl_easy_perform(curl);
     long status = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);

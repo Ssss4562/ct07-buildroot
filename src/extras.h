@@ -261,6 +261,7 @@ static int photo(const char *s) {
     return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp") || ends(s, ".gif");
 }
 static const char *files_root(void) {
+    if (kind == 11) return "/run/phone/Apps";
     if (kind == 9) return web_downloads();
     if (kind == 8)
         return !access("/run/internal-ready", F_OK) ? "/run/internal/Videos" :
@@ -338,6 +339,7 @@ static void scan(void) {
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              ((kind == 3 || kind == 10) && !music_file(s)) || (kind == 8 && !video_file(s)) ||
              (kind == 5 && !ends(s, ".nth")) ||
+             (kind == 11 && !ends(s, ".ctapp")) ||
              (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
             continue;
@@ -374,6 +376,7 @@ static void drawfiles(void) {
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
+           : kind == 11               ? "CT Apps"
            : kind == 10               ? "Winamp"
            : kind == 3                ? "Музыка"
            : kind == 4                ? "Выбрать MP3"
@@ -396,6 +399,7 @@ static void drawfiles(void) {
              : video_file(files[i])    ? 5
              : music_file(files[i])    ? 4
              : ends(files[i], ".vxp") ? 14
+             : ends(files[i], ".ctapp") ? 7
              : ends(files[i], ".jar") ? 7
                                       : 13,
              20, y + 18, 28);
@@ -464,7 +468,10 @@ static void open_selected(int online) {
         info("Файл недоступен\nили больше 16 МБ");
         return;
     }
-    if (ends(name,".nth")) import_nth(fd);
+    if (ends(name,".ctapp")) {
+        if (st.st_size > CTA_SIZE) info("CT App больше 64 КБ");
+        else cta_open(fd);
+    } else if (ends(name,".nth")) import_nth(fd);
     else if (kind == 4 && ends(name, ".mp3")) {
         strcpy(selected_ring, name);
         go(PICK_RING);

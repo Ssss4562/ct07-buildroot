@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
         String query = "", message = "";
         int selected = -1, first, mode, last = -1, cycle, state, seconds;
         long lastTap;
-        boolean paused, muted;
+        boolean paused, muted, buffering;
         volatile boolean cancelled;
         List<VideoInfo> videos = new ArrayList<VideoInfo>();
         Bitmap image;
@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
             if (value.length() == 0 || state == WAIT || state == PLAYER)
                 return;
             cancelled = false;
-            paused = muted = false;
+            paused = muted = buffering = false;
             seconds = 0;
             state = WAIT;
             message = video ? "Загрузка видео…" : "Ищу видео…";
@@ -132,6 +132,11 @@ public final class MainActivity extends Activity {
             byte[] data = new byte[240 * 230 * 2];
             while (true) {
                 int size = HttpClient.input.readInt();
+                if (size == -6) {
+                    synchronized (this) { buffering = true; }
+                    refresh();
+                    continue;
+                }
                 if (size <= -100) {
                     if (!cancelled)
                         setMessage("Загрузка  " + (-size - 100) + " КБ");
@@ -150,6 +155,7 @@ public final class MainActivity extends Activity {
                     if (image == null || image.getWidth() != width || image.getHeight() != height)
                         image = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
                     image.copyPixelsFromBuffer(ByteBuffer.wrap(data));
+                    buffering = false;
                     state = PLAYER;
                     seconds = sec;
                 }
@@ -165,7 +171,7 @@ public final class MainActivity extends Activity {
                         String url =
                             VIDEO[i] + "/companion/latest_version?id=" + id + "&itag=18&local=true";
                         result = stream(url);
-                        if (result == 0 || result == -2 || result == -3)
+                        if (result == 0 || result == -2 || result == -3 || result == -5)
                             break;
                     } catch (Exception e) {
                         break;
@@ -184,6 +190,7 @@ public final class MainActivity extends Activity {
                 state = LIST;
                 image = null;
                 message = cancelled || result == 0 ? ""
+                          : result == -5           ? "Поток прерван"
                           : result == -2           ? "Видео больше 32 МБ"
                                                    : "Видео недоступно";
             }
@@ -377,6 +384,10 @@ public final class MainActivity extends Activity {
                 if (image != null)
                     c.drawBitmap(image, (240 - image.getWidth()) / 2,
                                  (230 - image.getHeight()) / 2 + 40, null);
+                if (buffering && !paused) {
+                    box(c, 40, 134, 160, 34, 6, DARK);
+                    text(c, "Буферизация…", 56, 157, 17, WHITE, 140);
+                }
                 if (image != null && image.getHeight() <= 180)
                     text(c, videos.get(selected).title, 10, 268, 15, WHITE, 218);
             }

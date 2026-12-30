@@ -3,6 +3,8 @@ set -eu
 cd "$(dirname "$0")"
 gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test.c -ljpeg -lasound -o work/test
 ./work/test
+gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test-shell.c -ljpeg -lasound -o work/test-shell
+timeout 15 ./work/test-shell
 gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test.c -o work/test-sms
 ./work/test-sms
 gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test-receive.c -o work/test-receive

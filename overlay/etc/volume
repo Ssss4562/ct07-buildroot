@@ -3,8 +3,8 @@
 set -eu
 umask 077
 case "$1" in
- system) part=20; sectors=2523136; line=1; dir=/ct07-system; opts=exec;;
- userdata) part=22; sectors=3668992; line=2; dir=/userdata; opts=noexec;;
+ system) part=20; line=1; dir=/ct07-system; opts=exec;;
+ userdata) part=22; line=2; dir=/userdata; opts=noexec;;
  *) exit 2;;
 esac
 dev=/dev/mmcblk0p$part
@@ -13,7 +13,10 @@ uuid=$(sed -n "${line}p" /etc/ct07-volumes)
 test "${#uuid}" = 36
 test -b "$dev"
 grep -qx "PARTNAME=$1" "$sys/uevent"
-test "$(cat "$sys/size")" = "$sectors"
+case "$part:$(cat "$sys/start"):$(cat "$sys/size")" in
+    20:360448:2523136|22:3702784:3668992|22:3702784:3898368) ;;
+    *) exit 1;;
+esac
 blkid "$dev" | grep -Fq " UUID=\"$uuid\""
 mkdir -p "$dir"
 mount -t ext4 -o ro,noload,nodev,nosuid,noexec "$dev" "$dir"

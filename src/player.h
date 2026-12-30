@@ -43,6 +43,17 @@ static void player_time(char *s, size_t size, int value) {
     else
         snprintf(s, size, "%02d:%02d", t / 60, t % 60);
 }
+static int draw_cover(int left, int top, int side) {
+    if (progress.video || frame_w != COVER_SIDE || frame_h != COVER_SIDE) return 0;
+    box(left-1, top-1, side+2, side+2, WHITE, 130);
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++) {
+            unsigned c = player_pixels[(y*COVER_SIDE/side)*COVER_SIDE + x*COVER_SIDE/side];
+            unsigned rgb = ((c & 0xf800) << 8) | ((c & 0x07e0) << 5) | ((c & 31) << 3);
+            fb[top+y][left+x] = rgb | ((rgb >> 5) & 0x070007) | ((rgb >> 6) & 0x300);
+        }
+    return 1;
+}
 static void player_screen(void) {
     if (progress.video) {
         memset(fb, 0, sizeof fb);
@@ -60,7 +71,7 @@ static void player_screen(void) {
         box(0, 216, W, 74, 0x030916, 215);
     } else {
         header("Музыка", 0);
-        icon(4, 120, 105, 64);
+        if (!draw_cover(72, 53, COVER_SIDE)) icon(4, 120, 105, 64);
         center(120, 174, 1, WHITE, track);
         center(120, 204, 2, WHITE,
                !player_ready     ? "Открытие…"
@@ -97,7 +108,32 @@ static void player_screen(void) {
             box(0, 290 + j, W, 1, mix(0x9fe5fd, 0xf4faff, j * 8), 255);
     soft("Стоп", progress.paused ? "Пуск" : "Пауза", progress.video ? "Назад" : "Сверн.");
 }
-static int spawn_player(int fd, int gain, int *control) {
+// Use the directory captured for this queue, even after the file browser moves.
+static int cover_file(const char *track_name) {
+    if (!track_name || queue.dir < 0) return -1;
+    const char *ext = strrchr(track_name, '.');
+    const char *names[] = {".jpg", ".jpeg", ".png", "cover.jpg", "cover.png",
+                           "folder.jpg", "folder.png", "Cover.jpg", "Folder.jpg",
+                           "Cover.png", "Folder.png", "cover.jpeg", "folder.jpeg"};
+    for (size_t i = 0; i < sizeof names/sizeof *names; i++) {
+        char candidate[264];
+        if (i < 3 && !ext) continue;
+        if (i < 3) snprintf(candidate, sizeof candidate, "%.*s%s", (int)(ext-track_name), track_name, names[i]);
+        else strcpy(candidate, names[i]);
+        int fd = openat(queue.dir, candidate, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        if (fd < 0) continue;
+        struct stat st;
+        if (!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= (6 << 20)) {
+            if (fd > 4) return fd;
+            int copy = fcntl(fd, F_DUPFD_CLOEXEC, 5);
+            close(fd);
+            return copy;
+        }
+        close(fd);
+    }
+    return -1;
+}
+static int spawn_player_art(int fd, int gain, int *control, const char *name) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return -1;
@@ -105,13 +141,15 @@ static int spawn_player(int fd, int gain, int *control) {
     setsockopt(pair[1], SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
     pid_t p = fork();
     if (!p) {
+        int art = cover_file(name);
         if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() == 1 || dup2(pair[1], 0) < 0 ||
             dup2(fd, 3) < 0 || fcntl(3, F_SETFD, 0))
             _exit(4);
-        for (int i = 4; i < 4096; i++)
+        if (art >= 0 && dup2(art, 4) < 0) art = -1;
+        for (int i = art >= 0 ? 5 : 4; i < 4096; i++)
             close(i);
         char volume[] = {'0' + gain, 0};
-        execl(CT07_PLAYER, "ct07-play", volume, (char *)0);
+        execl(CT07_PLAYER, "ct07-play", volume, art >= 0 ? "--art" : NULL, (char *)0);
         _exit(4);
     }
     close(pair[1]);
@@ -122,8 +160,11 @@ static int spawn_player(int fd, int gain, int *control) {
     *control = pair[0];
     return p;
 }
+static int spawn_player(int fd, int gain, int *control) {
+    return spawn_player_art(fd, gain, control, NULL);
+}
 static int player_start(int fd, const char *name, int video) {
-    int p = spawn_player(fd, level, &play_fd);
+    int p = spawn_player_art(fd, level, &play_fd, video ? NULL : name);
     if (p < 0) return -1;
     player_ready = frame_w = frame_h = 0;
     progress = (struct play_status){.video = video};

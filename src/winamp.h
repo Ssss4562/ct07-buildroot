@@ -52,7 +52,7 @@ static void media_widget(void) {
         text(51,y+42,2,WHITE,buf);
         snprintf(timer,sizeof timer,"Звук %d/5",radio_fm.level);
     } else {
-        play_symbol(29,y+24,progress.paused,accent);
+        if (!draw_cover(14,y+8,32)) play_symbol(29,y+24,progress.paused,accent);
         text(51,y+21,0,accent,progress.paused?"Пауза":winamp?"WINAMP":"Музыка");
         compact_title(51,y+42,171,1,WHITE,track);
         player_time(timer,sizeof timer,progress.elapsed);
@@ -122,14 +122,15 @@ static void amp_screen(void) {
     }
     amp_bevel(6,180,228,78,dark);
     if (active) {
+        int start = draw_cover(11,185,68) ? 84 : 10;
         int first=queue.index>1?queue.index-1:0;
         if(first+3>queue.count) first=queue.count>3?queue.count-3:0;
         for(int i=first;i<queue.count && i<first+3;i++) {
             int y=184+(i-first)*23;
-            if(i==queue.index) box(10,y,219,23,0x254986,255);
+            if(i==queue.index) box(start,y,229-start,23,0x254986,255);
             snprintf(b,sizeof b,"%02d",i+1);
-            right(41,y+17,0,gold,b);
-            compact_title(47,y+17,177,0,i==queue.index?WHITE:green,queue.name[i]);
+            right(start+25,y+17,0,gold,b);
+            compact_title(start+30,y+17,194-start,0,i==queue.index?WHITE:green,queue.name[i]);
         }
     } else {
         center(120,212,1,green,"Выберите трек");

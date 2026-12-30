@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/ctapp
+v=lua-5.4.8
+archive=work/ctapp/$v.tar.gz
+if ! test -s "$archive"; then
+    curl -fLsS --retry 2 "https://www.lua.org/ftp/$v.tar.gz" -o "$archive.part"
+    mv "$archive.part" "$archive"
+fi
+echo "4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae  $archive" |sha256sum -c -
+tar xzf "$archive" -C work/ctapp
+src=work/ctapp/$v/src
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+"$cc" -std=gnu11 -Os -Wall -Wextra -s -I"$src" ctapp/run.c \
+    "$src"/{lapi,lcode,lctype,ldebug,ldo,ldump,lfunc,lgc,llex,lmem,lobject,lopcodes,lparser,lstate,lstring,ltable,ltm,lundump,lvm,lzio,lauxlib,lbaselib,lmathlib,lstrlib,ltablib,lutf8lib}.c \
+    -lm -o work/ctapp/ct07-app

@@ -1,0 +1,78 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+trap 'echo FAILED; poweroff -f' EXIT
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /run
+mkdir -p /run/fake /tmp
+for b in vda vdb;do
+    size=$(cat /sys/class/block/$b/size)
+    case "$size" in
+      2523136) p=20; start=360448; name=system;;
+      3668992|3898368) p=22; start=3702784; name=userdata;;
+      *) exit 1;;
+    esac
+    n=mmcblk0p$p
+    mkdir /run/fake/$n
+    echo "$size" >/run/fake/$n/size
+    echo "$start" >/run/fake/$n/start
+    echo PARTNAME=$name >/run/fake/$n/uevent
+    cat /sys/class/block/$b/dev >/run/fake/$n/dev
+    ln -s /dev/$b /dev/$n
+done
+mount -o bind /run/fake /sys/class/block
+/usr/bin/ct07 --preview o >/dev/null
+echo 'Rescue UI OK'
+/etc/storage
+test -e /run/persistent
+test -e /run/system-ready
+size=$(cat /run/fake/mmcblk0p22/size)
+echo 12 >/run/fake/mmcblk0p22/start
+if /etc/volume userdata;then exit 1;fi
+echo 3702784 >/run/fake/mmcblk0p22/start
+echo 12 >/run/fake/mmcblk0p22/size
+if /etc/volume userdata;then exit 1;fi
+echo "$size" >/run/fake/mmcblk0p22/size
+/etc/volume userdata
+test -e /run/internal-ready
+echo "Mounted both volumes. userdata sectors: $size"
+/etc/jvm
+(cd /ct07-system && sha256sum -c /hardware.sha256 >/dev/null && sha256sum -c /apps.sha256)
+echo 'Firmware OK'
+test -x /usr/bin/ct07-vnc
+test -x /usr/bin/ct07-app
+test -f /run/phone/Apps/Score.ctapp
+test -x /ct07-system/ct07-art/system/bin/dalvikvm32
+(cd /ct07-system/ct07-art/notpipe && sha256sum -c manifest.sha256)
+for f in chrome vpn sing-box xray web/webctl web/usr/lib/chromium/chromium-headless-shell;do test -x "/ct07-system/ct07-online/$f";done
+test ! -e /ct07-system/ct07-online/profile
+/ct07-system/ct07-online/sing-box version | head -1
+echo "Online bundle OK"
+/usr/bin/ct07 --preview o >/dev/null
+echo 'UI OK'
+/usr/bin/java -version
+test -x /ct07-system/ct07-mre/ct07-mre
+test -x /ct07-system/ct07-player/ct07-play
+test -f /run/internal/Pixel.vxp
+test -f /run/phone/Java/Keys.jar
+test -f /opt/jvm/me.jar
+if grep -q 'ct07.install=1' /proc/cmdline; then
+    test ! -e /run/phone/.sms
+    test ! -e /run/phone/id
+    test ! -e /run/internal/id
+    test ! -e /run/midlet/id
+    echo a >/run/phone/id
+    echo b >/run/internal/id
+    echo c >/run/midlet/id
+else
+    test "$(cat /run/phone/id)" = a
+    test "$(cat /run/internal/id)" = b
+    test "$(cat /run/midlet/id)" = c
+    echo 'Persistence OK'
+fi
+sync
+trap - EXIT
+echo 'CT07 TEST PASSED'
+poweroff -f

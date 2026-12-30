@@ -8,7 +8,7 @@ def array(name,b):
     for i in range(0,len(b),40): print(','.join(map(str,b[i:i+40]))+',',file=out)
     print('};',file=out)
 # Fonts use a shared baseline. UTF-8 is decoded by the renderer.
-letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓'
+letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓·'
 fontdir=Path(os.environ.get('FONTS','/usr/share/fonts/TTF'))
 bits=bytearray()
 print('static const struct glyph { int start,w,h,y,advance; } atlas[][%d] = {'%len(letters),file=out)

@@ -105,7 +105,15 @@ enum Page {
     WINAMP,
     SPEED_KEYS,
     SPEED_PICK,
-    FILE_DELETE
+    FILE_DELETE,
+    DEVELOPERS,
+    SHELL_CONFIRM,
+    SHELL,
+    CT_APP,
+    CHROMIUM,
+    CHROME_CONFIRM,
+    VNC_PANEL,
+    HAPP, VPN_SERVERS, MULTITOOL
 };
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
@@ -125,6 +133,7 @@ static int busy_audio_stop;
 static void extras_render(void);
 static void visit(const char *, int);
 static int web_search;
+#include "chromium.h"
 static void reboot_phone(int shutdown);
 
 static const char *light = "/sys/class/leds/lcd-backlight/brightness";
@@ -347,6 +356,10 @@ static int count;
 static const char *labels[66], *title;
 static char statusline[160];
 static pid_t usb_worker;
+static int qr_mode(void) {return page==VIEWFINDER && depth && stack[depth-1][0]==HAPP;}
+#include "clipboard.h"
+#include "vnc.h"
+#include "happ.h"
 static int usb_mode, usb_popup;
 static const int usb_modes[] = {1, 2, 4, 3};
 static const char *usb_names[] = {"mtp", "net", "adb", "charge"};
@@ -453,11 +466,13 @@ static void items(void) {
         ITEM("Написать SMS");
         ITEM("Изменить");
         ITEM("Удалить");
+        ITEM("Копировать номер");
         break;
     case ENTRY_ACTION:
         title = viewtype ? "Заметка" : "Черновик";
         ITEM("Изменить");
         ITEM("Удалить");
+        ITEM("Копировать");
         break;
     case MAIL_ACTION:
         title = "Сообщение";
@@ -465,6 +480,7 @@ static void items(void) {
         ITEM("Позвонить");
         ITEM("В контакты");
         ITEM("Удалить");
+        ITEM("Копировать");
         break;
     case SOUNDS:
         title = "Звуки";
@@ -515,6 +531,21 @@ static void items(void) {
         ITEM("О телефоне");
         ITEM("Wi-Fi");
         ITEM("Bluetooth");
+        ITEM("Для разработчиков");
+        break;
+    case DEVELOPERS:
+        title = "Для разработчиков";
+        ITEM("Shell");
+        ITEM(vnc_ready ? "VNC (включён)" : "VNC");
+        ITEM("Мультитул");
+        break;
+    case VNC_PANEL:
+        title=vnc_ready?(vnc_auth?"VNC с паролем":"VNC без пароля"):vnc_wifi?"VNC по Wi-Fi":"VNC по USB";
+        ITEM(vnc_ready?"Сменить пароль":"Вкл. с паролем");
+        ITEM("Вкл. без пароля");
+        ITEM("Выключить");
+        ITEM(vnc_endpoint());
+        ITEM(vnc_wifi?"Перейти на USB":"Перейти на Wi-Fi");
         break;
     case POWER_MENU:
         title = "Питание";
@@ -577,10 +608,15 @@ static void items(void) {
         ITEM("Связь");
         ITEM("Галерея");
         ITEM("MRE");
-        if (!access("/ct07-system/ct07-art/launch", X_OK)) {
-            ITEM("Android APK");
-            if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK))
-                ITEM("notPipe");
+        ITEM("CT Apps");
+        if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK))
+            ITEM("notPipe (YouTube)");
+        if (!access("/ct07-system/ct07-art/launch", X_OK)) ITEM("Android APK");
+        chrome_first = count;
+        if (!access(CHROME_DIR "/chrome", X_OK)) {
+            ITEM("4PDA · Web");
+            ITEM("MAX · Web");
+            ITEM("Telegram · Web");
         }
         break;
     case WIFI_PANEL:
@@ -597,6 +633,22 @@ static void items(void) {
         ITEM("Браузер");
         ITEM("Связь");
         ITEM("Мобильная сеть");
+        ITEM(vpn_tun()?"Happ VPN (TUN)":"Happ VPN");
+        break;
+    case HAPP:
+        title=vpn_importing?"Импорт…":vpn_stopping?"Отключение…":vpn_tun()?"Туннель активен":vpn_pid?"Запуск…":"Happ VPN";
+        ITEM(vpn_pid?"Отключить":"Включить");
+        ITEM(vpn_label);
+        ITEM("Сканировать QR");
+        ITEM("Из буфера");
+        ITEM("Из файла Happ.txt");
+        ITEM("Обновить подписку");
+        ITEM("Очистить буфер");
+        ITEM("Как подключить");
+        break;
+    case VPN_SERVERS:
+        title="Сервер VLESS";
+        for(int i=0;i<vpn_count;i++)ITEM(vpn_servers[i]);
         break;
     case BROWSER:
         title = "Браузер";
@@ -605,6 +657,8 @@ static void items(void) {
         ITEM("Hacker News");
         ITEM("Поиск DuckDuckGo");
         ITEM("Загрузки");
+        ITEM(chrome_text || access(CHROME_DIR "/chrome",X_OK) ? "Режим: текстовый" : "Режим: Chromium");
+        if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK)) ITEM("notPipe (YouTube)");
         break;
     case CAMERA:
         title = "Камера";
@@ -705,10 +759,10 @@ static void menu(void) {
             int x = 6;
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17}[i]
-                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
+                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12, 3}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5}[i]
-                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 14, 20}[i]
+                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 7, 14, 20, 14, 14, 14}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12, 17}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -789,7 +843,11 @@ static void calendar(void) {
 static pid_t audio_pid;
 #include "fm.h"
 #include "winamp.h"
+#include "multitool.h"
+#include "ctapp.h"
 #include "sms-notice.h"
+static void shell_screen(void);
+static void shell_close(void);
 static void render(void) {
     if(panel_render())return;
     memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
@@ -851,6 +909,20 @@ static void render(void) {
         return;
     }
     switch (page) {
+    case MULTITOOL:
+        tool_screen();
+        break;
+    case CHROME_CONFIRM:
+    case CHROMIUM:
+        chrome_screen();
+        break;
+    case CT_APP:
+        cta_render();
+        break;
+    case SHELL_CONFIRM:
+    case SHELL:
+        shell_screen();
+        break;
     case DEVICE_ID:
         identity_screen();
         break;
@@ -955,7 +1027,7 @@ static void render(void) {
         int edit = page == EDITOR;
         const char *s = edit ? entry : viewtype ? notes[chosen] : drafts[chosen];
         char hidden[sizeof entry];
-        if (edit && editing == 5) {
+        if (edit && (editing==5 || editing==8)) {
             memset(hidden, '*', strlen(entry));
             hidden[strlen(entry)] = 0;
             if (lastkey >= 0 && mode != 4 && tick < deadline && *entry) {
@@ -965,7 +1037,9 @@ static void render(void) {
             }
             s = hidden;
         }
-        header(edit       ? (editing == 5   ? "Пароль Wi-Fi"
+        header(edit       ? (editing == 8 ? "Пароль VNC"
+                             : editing == 5   ? "Пароль Wi-Fi"
+                             : editing == 7   ? "Текст для сайта"
                              : editing == 4   ? (web_search ? "Поиск" : "Адрес / поиск")
                              : editing == 2 ? "Имя"
                              : editing == 3 ? "Номер"
@@ -985,6 +1059,17 @@ static void render(void) {
         if (edit && editing != 3)
             text(12, 263, 0, INK, "* Знаки    # Язык");
         int x = 12, y = 80;
+        if(edit){
+            const char *rows[9]={s};
+            int row=0,col=12;
+            for(const char *p=s;*p;){
+                const char *q=p;
+                int w=glyph(1,&p)->advance;
+                if(col+w>224){rows[++row%9]=q;col=12;}
+                col+=w;
+            }
+            if(row>=9)s=rows[(row-8)%9];
+        }
         for (const char *p = s; *p;) {
             const char *q = p;
             int w = glyph(1, &p)->advance;
@@ -1055,6 +1140,7 @@ static void render(void) {
     }
 }
 static void go(int target) {
+    if(target==HAPP)vpn_list();
     if (target == THEME) nth_list();
     if (target == GPS_PANEL) gps_message = NULL;
     if (depth >= 16) {
@@ -1093,6 +1179,9 @@ static void back(void) {
         page = HOME;
 }
 static void home(void) {
+    if (page == SHELL) shell_close();
+    if (page == CT_APP) cta_close();
+    if (chrome_fd>=0 || chrome_app) chrome_close();
     usb_popup = 0;
     clear_identity();
     tone_stop();
@@ -1196,6 +1285,23 @@ static void finish(void) {
         wifi_join_new();
         return;
     }
+    if (editing == 8) {
+        if (!physical_key || !real) return;
+        if (strlen(entry)>8 || strspn(entry,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=strlen(entry)) {
+            info("До 8 знаков: латиница или цифры");return;
+        }
+        int ok=vnc_begin(entry);
+        explicit_bzero(entry,sizeof entry);
+        back();
+        if(!ok)info("Ошибка запуска VNC");
+        return;
+    }
+    if (editing == 7) {
+        back();
+        chrome_send('T',entry);
+        explicit_bzero(entry,sizeof entry);
+        return;
+    }
     if (editing == 4) {
         back();
         visit(entry, 1);
@@ -1219,8 +1325,8 @@ static void finish(void) {
     }
     if (editing >= 2) {
         int binding = depth && stack[depth-1][0] == SPEED_PICK;
-        if (binding && !sms_number(entry)) {
-            info("Нужно от 7 до 15 цифр");
+        if (binding && !voice_number(entry)) {
+            info("Нужно от 3 до 15 цифр. С + от 7");
             return;
         }
         int pos = replace_entry < 0 ? nc++ : replace_entry;
@@ -1281,7 +1387,7 @@ static void tapkey(int d) {
         tap = 0;
     const char *p = s;
     glyph(0, &p);
-    int limit = editing == 5 ? 63 : editing == 2 ? 18 : editing == 3 ? 30 : 108, n = 0;
+    int limit = editing == 8 ? 8 : editing == 5 ? 63 : editing == 2 ? 18 : editing == 3 ? 30 : editing==4||editing==7 ? 399 : 108, n = 0;
     for (const char *q = entry; *q; glyph(0, &q))
         n++;
     if (n >= limit || strlen(entry) + (size_t)(p - s) >= sizeof entry ||
@@ -1406,9 +1512,11 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
         return;
     }
     pid_t p;
-    if (!access(CT07_PLAYER, X_OK))
+    if (!access(CT07_PLAYER, X_OK)) {
+        if (!video) queue_capture();
         p = player_start(fd, name, video);
-    else if (mp3 || wav) {
+        if (p < 0 && !video) queue_clear();
+    } else if (mp3 || wav) {
         // Rescue boot and installations without the optional decoder.
         p = fork();
         if (!p) {
@@ -1429,14 +1537,14 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
         return;
     }
     winamp = use_amp && !video && play_fd >= 0;
-    if (!video && play_fd >= 0)
-        queue_capture();
     audio_pid = p;
     job = 3;
     busy_audio_stop = 0;
     go(AUDIO);
 }
+#include "ctapp-run.h"
 #include "extras.h"
+#include "chrome-input.h"
 #include "file-actions.h"
 #include "playlist.h"
 #include "sms-ui.h"
@@ -1587,8 +1695,8 @@ static void selectitem(void) {
             edit(2);
             break;
         }
-        if (sel<nc && !sms_number(numbers[sel])) {
-            info("Нужно от 7 до 15 цифр");
+        if (sel<nc && !voice_number(numbers[sel])) {
+            info("Нужно от 3 до 15 цифр. С + от 7");
             break;
         }
         speed_contact[speed_index] = sel<nc ? sel+1 : 0;
@@ -1622,10 +1730,36 @@ static void selectitem(void) {
     case MAIL_ACTION:
     case ENTRY_ACTION:
     case CONTACT_ACTION:
-        record_action();
+        if(page==MAIL_ACTION && sel==4){
+            char *body=mail_body(&inbox[opened_mail]);
+            back();clip_copy(body);free(body);
+        }else if(page==ENTRY_ACTION && sel==2){
+            back();clip_copy(viewtype?notes[chosen]:drafts[chosen]);
+        }else if(page==CONTACT_ACTION && sel==3){
+            back();clip_copy(numbers[chosen]);
+        }else record_action();
+        break;
+    case VNC_PANEL:
+        if(sel==3){
+            if(vnc_wifi)info(vnc_endpoint());
+            else info("На ПК: adb forward\ntcp:5900 tcp:5900\nVNC: 127.0.0.1\nПорт 5900");
+        }
+        else if (!real || !physical_key) break;
+        else if(sel==4){vnc_stop();vnc_wifi=!vnc_wifi;sel=0;}
+        else if(sel==2) vnc_stop();
+        else if(vnc_wifi && !wlan_address(vnc_addr)) info("Подключитесь к Wi-Fi");
+        else if(!vnc_wifi && readnum("/run/usb-mode",0)!=4) info("Выберите режим ADB");
+        else if(sel==0){edit(8);mode=2;}
+        else if(!vnc_begin(""))info("Ошибка запуска VNC");
+        break;
+    case DEVELOPERS:
+        if(sel==2){go(MULTITOOL);tool_open(TOOL_WIFI);}
+        else go(sel==1?VNC_PANEL:SHELL_CONFIRM);
         break;
     case SETTINGS:
-        if (sel == 7)
+        if (sel == 13)
+            go(DEVELOPERS);
+        else if (sel == 7)
             storage_info();
         else if (sel == 11) {
             wifi_list();
@@ -1733,20 +1867,59 @@ static void selectitem(void) {
     case APPS:
         if (sel == 9)
             browse(7);
-        else if (sel == 10 || sel == 11) {
+        else if (sel == 10)
+            browse(11);
+        else if (sel >= chrome_first && sel < chrome_first + 3) {
             if (real && physical_key) {
-                if (sel == 11 && audio_pid)
+                chrome_app = sel - chrome_first + WEB_4PDA;
+                chrome_open(web_url[chrome_app]);
+            }
+        } else if (sel == 11 || sel == 12) {
+            int youtube = sel == 11 && !access("/ct07-system/ct07-art/notpipe/launch", X_OK);
+            if (real && physical_key) {
+                if (youtube && audio_pid)
                     info("Остановите музыку");
                 else
-                    launch_vm(sel == 11 ? 2 : 1);
+                    launch_vm(youtube ? 2 : 1);
             }
         } else if (sel == 4 || sel == 5)
             browse(sel == 4 ? 2 : 0);
         else
             go((int[]){CALC, WATCH, NOTEBOOK, ABOUT, 0, 0, CAMERA, RADIO, GALLERY}[sel]);
         break;
+    case VPN_SERVERS: {
+        if(!physical_key || !real || vpn_pid)break;
+        char op[32];
+        snprintf(op,sizeof op,"pick:%d",sel);
+        back();
+        vpn_start(op,NULL,0);
+        break;
+    }
+    case HAPP:
+        if(sel==7)info("QR, буфер или файл\nE:/Downloads/Happ.txt\nСсылка HTTPS или VLESS.\nИмпорт заменит профиль.");
+        else if(!real || !physical_key || vpn_importing || vpn_stopping)break;
+        else if(sel==6){clip_clear();info("Буфер очищен");}
+        else if(sel && vpn_pid)info("Отключите VPN");
+        else if(sel==1){
+            vpn_list();
+            if(!vpn_count)info("Сначала импортируйте подписку или VLESS");
+            else{go(VPN_SERVERS);sel=vpn_selected;}
+        } else if(sel==2){
+            video_mode=0;
+            if(camera_begin(0))go(VIEWFINDER);
+            else info("Камера занята");
+        } else if(sel==3){
+            if(!*clipboard)info("Буфер пуст");
+            else vpn_start("paste",clipboard,strlen(clipboard));
+        } else if(sel==4)vpn_start("import",NULL,0);
+        else if(sel==5)vpn_start("refresh",NULL,0);
+        else if(vpn_pid){vpn_stopping=1;kill(vpn_pid,SIGTERM);}
+        else vpn_start("run",NULL,0);
+        break;
     case NET:
-        if (sel == 2)
+        if (sel == 5)
+            go(HAPP);
+        else if (sel == 2)
             go(BROWSER);
         else if (sel == 3)
             go(RADIO);
@@ -1771,7 +1944,13 @@ static void selectitem(void) {
         break;
     case BROWSER:
         hist = 0;
-        if (sel == 4)
+        if (sel == 6) {
+            if(audio_pid) info("Остановите музыку");
+            else if(real && physical_key) launch_vm(2);
+        } else if (sel == 5) {
+            if (access(CHROME_DIR "/chrome",X_OK)) info("Chromium не установлен");
+            else chrome_text=!chrome_text;
+        } else if (sel == 4)
             browse(9);
         else if (!sel || sel == 3) {
             address();
@@ -1910,6 +2089,8 @@ static void calculate(char key) {
 #include "alerts-keys.h"
 #include "telephone-keys.h"
 #include "bluetooth-keys.h"
+static int symbol_page, symbol_sel;
+#include "shell.h"
 #include "functions.h"
 static int show_functions(void){
     return !symbol_page && panel_owner!=page && app_has_menu();
@@ -1923,6 +2104,13 @@ static int lock_if_idle(void) {
         page == SMS_WAIT || page == USSD_WAIT || page == ADB_TRUST || page == BT_PAIR ||
         page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
         return 0;
+    if (page == SHELL) { shell_close(); back(); }
+    if (page == CT_APP) { cta_close(); back(); }
+    if (chrome_fd>=0) {
+        if(page==EDITOR && depth && stack[depth-1][0]==CHROMIUM) back();
+        chrome_close();
+        if(page==CHROMIUM) back();
+    }
     go(LOCK);
     automatic_lock = 1;
     unlock = 0;
@@ -1941,7 +2129,7 @@ static void press(char k) {
         led(brightness);
         return;
     }
-    if (page == EDITOR && editing == 5 && k == 'e') explicit_bzero(entry,sizeof entry);
+    if (page == EDITOR && (editing == 5 || editing==8) && k == 'e') explicit_bzero(entry,sizeof entry);
     if (phone_state) {
         call_keys(k);
         return;
@@ -1960,7 +2148,26 @@ static void press(char k) {
         }
         return;
     }
+    if (page == CT_APP) { cta_key(k); return; }
     if(panel_key(&k))return;
+    if(page==MULTITOOL){
+        if(k=='r')back();
+        else if(k=='e')home();
+        else if(k=='R'||k=='l'||k=='L')tool_open((tools_ui.tab+TOOL_COUNT+(k=='L'?-1:1))%TOOL_COUNT);
+        else if(k>='1' && k<'1'+TOOL_COUNT)tool_open(k-'1');
+        else if(k=='D' && tools_ui.offset+tool_visible()<tools_ui.rows)tools_ui.offset++;
+        else if(k=='U' && tools_ui.offset>0)tools_ui.offset--;
+        else if(k=='o'){
+            tools_ui.paused=!tools_ui.paused;
+            if(!tools_ui.paused){tools_ui.measured=0;tool_sample();}
+        }
+        return;
+    }
+    if (page == CHROMIUM || page == CHROME_CONFIRM) {chrome_key(k);return;}
+    if (page == SHELL || page == SHELL_CONFIRM) {
+        shell_key(k);
+        return;
+    }
     d = k >= '0' && k <= '9' ? k - '0' : -1;
     ok = k == 'o' || k == 'g';
     delta=(k=='D'||k=='R')-(k=='U'||k=='L');
@@ -1999,6 +2206,12 @@ static void press(char k) {
             camera_end();
             if (k == 'e') home();
             else back();
+        } else if(qr_mode()){
+            if(physical_key && real && cam_seq && (ok || k=='5')){
+                back();
+                vpn_start("qr",still,640*480);
+                camera_end();
+            }
         } else if (k == '0' && !movie.f && !cam_switching) {
             video_mode = !video_mode;
         } else if (k == 'l' && !movie.f && !cam_switching) {
@@ -2125,7 +2338,7 @@ static void press(char k) {
             selected_sim ^= 1;
         else if (k == 'g' && physical_key && real) {
             cellular();
-            if (!slots[selected_sim].online) {
+            if (!slots[selected_sim].online && !emergency_number(outgoing)) {
                 info("Нет сотовой сети");
                 return;
             }
@@ -2336,6 +2549,8 @@ static void press(char k) {
         }
     }
     if (page == EDITOR) {
+        if (editing==8 && k=='#'){mode=mode==4?2:mode+1;lastkey=-1;return;}
+        if (editing==8 && k=='*')return;
         if (d >= 0) {
             tapkey(d);
             return;
@@ -2379,8 +2594,8 @@ static void press(char k) {
                 go(USSD_CHECK);
                 return;
             }
-            if (!sms_number(num))
-                info("Введите от 7 до 15 цифр");
+            if (!voice_number(num))
+                info("Введите от 3 до 15 цифр. С + от 7");
             else {
                 strcpy(outgoing, num);
                 go(DIAL_CONFIRM);
@@ -2474,7 +2689,7 @@ static int desktop_digit(char key, int value) {
         } else {
             int index = first - '1';
             int n = speed_contact[index];
-            if (!n || n>nc || !sms_number(numbers[n-1]))
+            if (!n || n>nc || !voice_number(numbers[n-1]))
                 pick_speed(index);
             else {
                 strcpy(outgoing, numbers[n-1]);
@@ -2557,6 +2772,7 @@ static inline uint16_t panel_pixel(unsigned c) {
     return htobe16(((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) | ((c >> 3) & 31));
 }
 static void flush(unsigned char *mem, struct fb_fix_screeninfo *f, struct fb_var_screeninfo *v) {
+    vnc_publish();
     for (unsigned y = 0; y < H; y++) {
         unsigned *dst = (unsigned *)(mem + (v->yoffset + y) * f->line_length);
         for (unsigned x = 0; x < W; x++) {
@@ -2685,15 +2901,16 @@ int main(int argc, char **argv) {
     wired_headphones = jack_refresh(tick);
     if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
-                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
+                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
     int64_t call_poll = 0, usb_poll = 0, power_since = 0;
     for (;;) {
-        if (reload && !wifi_pid && !alerting && !tone_pid && !phone_state && !audio_pid && !fm_pid && !jpid && !worker && !usb_worker &&
+        if (reload && !vpn_pid && !wifi_pid && !alerting && !tone_pid && !phone_state && !audio_pid && !fm_pid && !jpid && !worker && !usb_worker &&
             page == HOME && !cam_pid && !shutter_pid && !gps_pid) {
             save();
+            vnc_stop();
             execl("/usr/bin/ct07", "ct07", (char *)0);
             reload = 0;
         }
@@ -2707,7 +2924,11 @@ int main(int argc, char **argv) {
         input[6].fd = fd_app;
         input[4].fd = (js_used == 5 && !js_left) ? -1 : js_pipe;
         input[5].fd = js_control;
-        int r = poll(input, 7,
+        input[7].fd = shell_fd;
+        input[8].fd = cta_fd;
+        input[9].fd = chrome_fd;
+        input[10].fd = vnc_fd;
+        int r = poll(input, sizeof input / sizeof *input,
                      js_pid > 0 && js_control < 0 ? 10 :
                      headset_tap || digit_due ? 30 :
                      android_app && mouse_timed() ? 20 :
@@ -2718,6 +2939,33 @@ int main(int argc, char **argv) {
         tick = now();
         if (r < 0 && errno != EINTR)
             return 5;
+        if(vnc_fd>=0 && input[10].revents){
+            unsigned char key[8194];
+            ssize_t n=recv(vnc_fd,key,sizeof key-1,MSG_DONTWAIT|MSG_TRUNC);
+            if(!n || (n<0 && errno!=EAGAIN && errno!=EINTR)){
+                int failed=!vnc_ready;
+                vnc_stop();
+                if(failed && page==VNC_PANEL)info("VNC недоступен");
+            } else if(n==1 && key[0]=='+') vnc_ready=1;
+            else if(n>1 && n<(ssize_t)sizeof key && key[0]=='P' && !vnc_private()){
+                key[n]=0;
+                clip_set((char*)key+1);
+                explicit_bzero(key,sizeof key);
+            }
+            else if(n==1 && page==VNC_PANEL && !phone_state && !alerting && (key[0]=='r'||key[0]=='e')){
+                press(key[0]);
+            }
+            else if(!vnc_private() && page!=VNC_PANEL && !phone_state && !alerting){
+                if(n==1 && key[0] && strchr("UDLRolrge0123456789*#",key[0]))press(key[0]);
+                if(n==3 && page==CHROMIUM && key[0]=='C' && key[1]<240 && key[2]<240){
+                    chrome_x=key[1];chrome_y=key[2];chrome_focus=0;press('o');
+                }
+            }
+            dirty=1;
+        }
+        if (chrome_fd>=0 && input[9].revents) {chrome_update();dirty=1;}
+        if (cta_fd >= 0 && input[8].revents) { cta_receive(); dirty=1; }
+        if (shell_fd >= 0 && input[7].revents) dirty |= shell_poll();
         if (input[0].revents & (POLLHUP | POLLERR))
             return 6;
         if (fm_fd >= 0 && input[2].revents & POLLIN)
@@ -2839,6 +3087,7 @@ int main(int argc, char **argv) {
             char b[80];
             int n = read(inject, b, sizeof b);
             for (int i = 0; i < n; i++) {
+                if (page == SHELL || page == SHELL_CONFIRM) break;
                 if (b[i] == '!' && page != DEVICE_ID && page != VIEWFINDER && page != GPS_PANEL) {
                     render();
                     FILE *s = fopen("/run/snap.tmp", "wb");
@@ -2991,9 +3240,17 @@ int main(int argc, char **argv) {
                 dirty = 1;
             }
         }
+        if(page==MULTITOOL && !tools_ui.paused && tick>=tools_ui.next && !phone_state && !alerting && !sleeping){
+            tool_sample();
+            dirty=1;
+        }
         if (tick >= usb_poll) {
             dirty |= usb_event(readnum(usb_online, -1), held);
             dirty |= adb_poll();
+            if(page==HAPP && vpn_pid)dirty=1;
+            if(vnc_fd>=0 && (vnc_wifi ? !vnc_same_network() : usb_present==0 || readnum("/run/usb-mode",0)!=4)){
+                vnc_stop(); dirty=1;
+            }
             usb_poll = tick + 200;
         }
         if (page == VIEWFINDER) {
@@ -3032,7 +3289,7 @@ int main(int argc, char **argv) {
             sms_check();
             dirty = 1;
         }
-        if(page==EDITOR && editing==5 && lastkey>=0 && tick>=deadline) {
+        if(page==EDITOR && (editing==5 || editing==8) && lastkey>=0 && tick>=deadline) {
             lastkey=-1;
             dirty=1;
         }
@@ -3073,7 +3330,12 @@ int main(int argc, char **argv) {
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
-            if (p == js_pid) js_finished(status);
+            if(p==vpn_pid){vpn_finished(status);dirty=1;}
+            else if (p == vnc_pid) vnc_pid=0;
+            else if (p == chrome_pid) chrome_pid=0;
+            else if (p == cta_pid) cta_pid = 0;
+            else if (p == shell_pid) shell_pid = 0;
+            else if (p == js_pid) js_finished(status);
             else if(p==click_pid) click_pid=0;
             else if (p == wifi_pid) {
                 wifi_done(WIFEXITED(status) ? WEXITSTATUS(status) : 1);

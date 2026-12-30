@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../work/ports/chroot
+mkdir -p proc sys dev tmp run var/tmp etc/ssl/certs
+ln -sfn usr/lib lib
+printf 'root:x:0:0:root:/root:/bin/false\nbrowser:x:11012:3003:Web:/tmp:/bin/false\n' >etc/passwd
+printf 'root:x:0:\ninet:x:3003:browser\n' >etc/group
+printf 'hosts: files dns\npasswd: files\ngroup: files\n' >etc/nsswitch.conf
+echo '127.0.0.1 localhost' >etc/hosts
+echo 'af23af45f72a4f77bb0731ed0a44cce4' >etc/machine-id
+touch etc/resolv.conf
+chmod 755 .
+tar --format=gnu --exclude='usr/lib/chromium/libVk*' --exclude='usr/lib/chromium/libvk*' --exclude='usr/share/man' --exclude='usr/share/doc/*/changelog*' --exclude='usr/share/doc/*/NEWS*' -cf - lib usr/lib usr/share/{fontconfig,fonts,doc} proc sys dev tmp run var etc |gzip -1 > ../web.tgz

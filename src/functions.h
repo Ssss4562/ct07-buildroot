@@ -1,6 +1,6 @@
 #pragma once
 // The original actions still use the same keypad handlers and confirmation screens.
-static int panel_owner = -1, panel_sel, symbol_page, symbol_sel;
+static int panel_owner = -1, panel_sel;
 static const char *action_text[12];
 static char action_key[12];
 static int action_count;
@@ -15,16 +15,61 @@ static void app_actions(void) {
     if (phone_state || alerting)
         return;
     switch (page) {
+    case CHROMIUM:
+        if(chrome_app){
+            if(chrome_app==WEB_4PDA)action("Форум / Новости  4",'4');
+            if(chrome_app==WEB_TG)action("Web K / Web A  4",'4');
+            action("Следующий пункт  8",'8');
+            action("Предыдущий  2",'2');
+            action("Поле ввода  6",'6');
+            action("Ввести текст  1",'1');
+            action("Ввод (Enter)  3",'3');
+            action("Стереть знак  7",'7');
+            action("Масштаб  9",'9');
+            action("Вниз на экран  #",'#');
+            action("Вверх на экран  *",'*');
+            action("Обновить",'@');
+            action("Закрыть",'X');
+            return;
+        }
+        action("Масштаб  9",'9');
+        action("Копировать адрес",'c');
+        action("Ввести текст  1",'1');
+        action("Ввод (Enter)  3",'3');
+        action("Стереть знак  7",'7');
+        action("Адрес или поиск",'A');
+        action("Обновить",'@');
+        action(chrome_slow?"Обычный курсор  0":"Точный курсор  0",'0');
+        action("Вниз на экран  #",'#');
+        action("Вверх на экран  *",'*');
+        action("Текстовый режим",'Z');
+        action("Закрыть страницу",'X');
+        return;
+    case SHELL:
+        if (shell_fd >= 0) {
+            action("Прервать (Ctrl+C)", 'I');
+            action("Очистить строку", 'X');
+            action("Символы", '*');
+            action("Предыдущая команда", 'L');
+            action("Следующая команда", 'R');
+        }
+        action("Очистить экран", 'C');
+        action("Закрыть Shell", 'Q');
+        return;
     case EDITOR:
         if (!editing)
             action("Отправить SMS", 'l');
-        action(editing == 4                   ? "Открыть"
-               : editing == 3 || editing == 5 ? "Готово"
+        action(editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
+               : editing == 3 || editing == 5 || editing == 8 ? "Готово"
                                               : "Сохранить",
                'o');
         if (editing != 3) {
-            action("Символы и смайлы", '*');
+            if (editing!=8) action("Символы и смайлы", '*');
             action("Сменить раскладку", '#');
+        }
+        if (editing!=5 && editing!=8){
+            if (*entry) {action("Копировать",'c');action("Вырезать",'x');}
+            if (*clipboard) {action("Вставить из буфера",'p');action("Очистить буфер",'z');}
         }
         if (*entry)
             action("Стереть знак", 'r');
@@ -73,6 +118,7 @@ static void app_actions(void) {
         }
         return;
     case VIEWFINDER:
+        if(qr_mode())return;
         if (movie.f) {
             action("Завершить запись", 'o');
             return;
@@ -131,6 +177,7 @@ static void app_actions(void) {
             action("Адрес или поиск",'l');
             if (web_image_at(sel)>=0) action("Скачать картинку",'A');
             if (nr && !web_large) action(web_hit()>=0?"Скачать по ссылке":"Скачать страницу",'S');
+            action(web_hit()>=0?"Копировать ссылку":"Копировать адрес",'c');
             action(web_mouse?"Скрыть мышь  0":"Показать мышь  0",'0');
             action("Обновить",'@');
             action("Вниз на экран  #",'#');
@@ -169,6 +216,7 @@ static void app_actions(void) {
     case GALLERY:
     case NET:
     case ORG:
+    case DEVELOPERS:
     case SETTINGS:
     case CAMERA:
     case RADIO:
@@ -218,29 +266,36 @@ static const char *marks[][24] = {{".", ",", "!", "?", ";", ":", "-", "_", "(", 
                                   {":)",  ":-)", ":D",  ";)", ":P",  "<3",  ":(",  ":'(",
                                    ":O",  ":|",  ":/",  ":*", ":-D", "XD",  "^_^", "o_O",
                                    "-_-", ":3",  ";-)", "8)", ">:(", ":-P", "=)",  "=D"}};
+static const char *symbol_at(int i) {
+    static const char *extra[] = {"|", "~", "^", "`", "[", "]", "{", "}",
+                                  "/", "-", "_", ".", "$", "=", ":", ";",
+                                  "!", "?", "*", "&", "<", ">", "(", ")"};
+    if (page == SHELL && symbol_page == 2) return extra[i];
+    return marks[symbol_page - 1][i];
+}
 static void symbols_draw(void) {
-    header(symbol_page == 1 ? "Символы" : "Смайлы", 0);
+    header(symbol_page == 1 ? "Символы" : page == SHELL ? "Знаки Shell" : "Смайлы", 0);
     for (int i = 0; i < 24; i++) {
         int x = 4 + (i % 4) * 58, y = 54 + (i / 4) * 38;
         if (i == symbol_sel)
             selection(x, y, 56, 36, 0);
         center(x + 28, y + 25, symbol_page == 1 ? 2 : 1, i == symbol_sel ? INK : WHITE,
-               marks[symbol_page - 1][i]);
+               symbol_at(i));
     }
-    soft(symbol_page == 1 ? "Смайлы" : "Знаки", "Встав.", "Назад");
+    soft(symbol_page == 1 ? (page == SHELL ? "Ещё" : "Смайлы") : "Знаки", "Встав.", "Назад");
 }
 static void symbols_key(char k) {
     if (k == 'l' || k == '*' || k == '#')
         symbol_page = 3 - symbol_page;
     else if (k == 'o') {
-        const char *add = marks[symbol_page - 1][symbol_sel];
+        const char *add = symbol_at(symbol_sel);
         int n = 0;
         for (const char *q = entry; *q; glyph(0, &q))
             n++;
         size_t len = strlen(entry) + strlen(add);
         if (n + (int)strlen(add) <= (editing == 5   ? 63
                                      : editing == 2 ? 18
-                                                    : 108) &&
+                                     : editing == 4 || editing == 7 ? 399 : 108) &&
             len < sizeof entry &&
             (editing != 2 || (len < sizeof tmpname && width(0, entry) + width(0, add) <= 215)))
             strcat(entry, add);
@@ -258,7 +313,7 @@ static int panel_render(void) {
         symbol_page = 0;
         return 0;
     }
-    if (page != EDITOR)
+    if (page != EDITOR && page != SHELL)
         symbol_page = 0;
     if (panel_owner != page)
         panel_owner = -1;
@@ -289,7 +344,7 @@ static int panel_render(void) {
 }
 static int panel_key(char *key) {
     char k = *key;
-    if (page != EDITOR)
+    if (page != EDITOR && page != SHELL)
         symbol_page = 0;
     if (symbol_page) {
         symbols_key(k);
@@ -325,6 +380,19 @@ static int panel_key(char *key) {
     if (panel_sel >= action_count)
         return 1;
     k = action_key[panel_sel];
+    if(k=='c' && page==CHROMIUM){clip_copy(chrome_url);return 1;}
+    if(k=='c' && page==READER && hist){
+        int hit=web_hit();clip_copy(hit>=0?urls[hit]:history[hist-1]);return 1;
+    }
+    if(page==EDITOR && editing!=5 && editing!=8){
+        if(k=='c'||k=='x'){
+            clip_copy(entry);
+            if(k=='x')explicit_bzero(entry,sizeof entry);
+            return 1;
+        }
+        if(k=='p'){clip_paste();return 1;}
+        if(k=='z'){clip_clear();info("Буфер очищен");return 1;}
+    }
     if (k == 'q' && page == BOOK) {
         go(SPEED_KEYS);
         return 1;

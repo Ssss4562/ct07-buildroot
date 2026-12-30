@@ -131,7 +131,7 @@ static void call_command(int first, int second, const struct operation *op) {
     struct voice_event *v = &voice_events[slot - 1];
     char b[4096], cmd[48];
     if (op->action == 'd' && !state && memchr(op->number, 0, sizeof op->number) &&
-        sms_number(op->number)) {
+        voice_number(op->number)) {
         snprintf(cmd, sizeof cmd, "ATD%s;\r", op->number);
         strcpy(peer, op->number);
         call_slot = slot;

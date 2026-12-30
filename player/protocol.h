@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+enum { COVER_SIDE = 96 };
 // One seqpacket per update. A progress-only packet omits pixels.
 struct play_status {
     int32_t elapsed, length, paused, video;
