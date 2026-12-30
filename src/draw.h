@@ -125,12 +125,15 @@ static void selection(int x, int y, int w, int h, int grid) {
             dot(x + i, y + j, c, !dx || !dy ? 223 : (grid ? 140 : 230) - i * 64 / w);
         }
 }
-static void icon(int idx, int cx, int cy, int n) {
-    const unsigned char *s = (n == 28 ? icons28 : n == 54 ? icons54 : icons64) + idx * n * n * 4;
+static void sprite(const unsigned char *s, int cx, int cy, int n) {
     for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++, s += 4)
             if (s[3])
                 dot(cx + x - n / 2, cy + y - n / 2, (s[0] << 16) | (s[1] << 8) | s[2], s[3]);
+}
+static void icon(int idx, int cx, int cy, int n) {
+    const unsigned char *atlas = n == 28 ? icons28 : n == 54 ? icons54 : icons64;
+    sprite(atlas + idx * n * n * 4, cx, cy, n);
 }
 static void menu_icon(int idx,int cx,int cy,int n) {
     if (!nth_v3() || idx<0 || idx>=9 || !(nth.mask & (1u<<idx))) {

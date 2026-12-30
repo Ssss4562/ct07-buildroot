@@ -65,3 +65,27 @@ def sprite(s,w,h):
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 64 64"><defs>{defs}</defs><ellipse cx="33" cy="58" rx="24" ry="3" fill="#102663" opacity=".22"/>{s}</svg>'
     return Image.open(io.BytesIO(subprocess.check_output(['rsvg-convert'],input=svg.encode()))).convert('RGBA').tobytes()
 for n in [28,54,64]: array('icons%d'%n,b''.join(sprite(s,n,n) for s in icons))
+
+# Status artwork uses optical sizes. Rasterize the curves only at build time.
+def status(name, size, shapes):
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size*8}" height="{size*8}" '
+           f'viewBox="0 0 {size} {size}"><defs>{defs}</defs>{shapes}</svg>')
+    png = subprocess.check_output(['rsvg-convert'], input=svg.encode())
+    image = Image.open(io.BytesIO(png)).convert('RGBA')
+    array(name, image.resize((size, size), Image.Resampling.LANCZOS).tobytes())
+
+status('status_bolt', 13, '''
+    <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
+          fill="#fffef0" stroke="#103354" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
+          fill="#fffbd2" stroke="#fffbd2" stroke-width=".55" stroke-linejoin="round"/>''')
+status('status_alarm', 17, '''
+    <path d="M4.6 13.6 3.3 16M12.4 13.6 13.7 16" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M1 6.3A3.5 3.5 0 0 1 6.3 1.8ZM16 6.3A3.5 3.5 0 0 0 10.7 1.8Z" fill="#ffed96"/>
+    <circle cx="8.5" cy="9.2" r="6.3" fill="url(#metal)" stroke="#fff" stroke-width=".55"/>
+    <path d="M8.5 5.2V9.4L11.3 11" fill="none" stroke="#102748" stroke-width="1.65" stroke-linecap="round"/>''')
+status('status_timer', 17, '''
+    <path d="M3.7 2C3.7 7 7.3 6.9 7.3 8.5S3.7 10 3.7 15H13.3C13.3 10 9.7 10 9.7 8.5S13.3 7 13.3 2Z"
+          fill="#133962" stroke="#ecfbff" stroke-width="1.35"/>
+    <path d="M6 4H11L8.5 7ZM5.2 14L8.5 10 11.8 14Z" fill="#ffe67d"/>
+    <path d="M3 1.6H14M3 15.4H14" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>''')
