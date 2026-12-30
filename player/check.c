@@ -59,14 +59,81 @@ static void check_file(const char *file, int length, int video) {
     printf("Paused seek %d -> %d, rewind, resume and stop OK\n", from, to);
     home();
 }
+static void await_track(int expected) {
+    assert(page == AUDIO && play_fd >= 0 && audio_pid > 0);
+    assert(depth && stack[depth - 1][1] == expected && stack[depth - 1][0] == FILES);
+    while (!player_ready || progress.elapsed < 180)
+        update();
+}
+static void finish_track(int key) {
+    if (key)
+        press(key);
+    int status;
+    pid_t p = audio_pid;
+    if (!key) {
+        while (1) {
+            pid_t r = waitpid(p, &status, WNOHANG);
+            if (r == p)
+                break;
+            assert(r == 0);
+            receive_player();
+            usleep(10000);
+        }
+        assert(status == 0);
+    } else
+        assert(waitpid(p, &status, 0) == p);
+    stopped(status);
+}
+static void check_folder(void) {
+    alarm(22);
+    tick = now();
+    go(FILES);
+    assert(getcwd(path, sizeof path));
+    const char *list[] = {"test.mp3",  "camera.avi", "notes.txt",
+                          "empty.mp3", "test.wav",   "test.mp4"};
+    kind = 0;
+    nf = 6;
+    for (int i = 0; i < nf; i++) {
+        strcpy(files[i], list[i]);
+        folder[i] = i == 3;
+    }
+    sel = 0;
+    openfile();
+    await_track(0);
+    finish_track('#');
+    await_track(4);
+    finish_track('6');
+    await_track(0);
+    finish_track('4');
+    await_track(4);
+    finish_track('r');
+    assert(page == FILES && sel == 4 && !audio_pid);
+    sel = 1;
+    openfile();
+    await_track(1);
+    finish_track(0);
+    await_track(5);
+    finish_track('*');
+    await_track(1);
+    finish_track('r');
+    assert(page == FILES && sel == 1 && !audio_pid);
+    puts("Folder switching, wrap, automatic next video and stop OK");
+    home();
+}
 int main(void) {
     real = 1;
+    wired_headphones = jack_connected() > 0;
+    int event_fd = headset_input();
+    assert(event_fd >= 0);
+    close(event_fd);
+    printf("ACCDET ready, wired %d\n", wired_headphones);
     background = -1;
     wallpaper();
     check_file("test.mp3", 33000, 0);
     check_file("test.wav", 105000, 0);
     check_file("camera.avi", 2100, 1);
     check_file("test.mp4", 25000, 1);
+    check_folder();
     puts("Player-OK");
     return 0;
 }

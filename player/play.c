@@ -1,6 +1,7 @@
 // Local files only. fd 3 is the selected file. fd 0 is a private control socket.
 #define _GNU_SOURCE
 #include "protocol.h"
+#include "../audio/jack.h"
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -47,33 +48,62 @@ static int interrupted(void *ctx) {
     return stop;
 }
 static int speaker = -1;
+static void close_pcm(snd_pcm_t **pcm) {
+    if (*pcm) {
+        snd_pcm_drop(*pcm);
+        snd_pcm_close(*pcm);
+        *pcm = NULL;
+    }
+}
 // Only the PCM sink needs access to the sound device. It never parses a media file.
 static int sink(int fd, int silence) {
     snd_pcm_t *pcm = NULL;
-    int16_t block[8192];
-    int ok = 0;
+    int16_t block[8192 * 2];
+    int ok = 0, wired = jack_connected(), blocked = 0;
+    if (setenv("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf:/ct07-system/ct07-player/wired.conf",
+               1))
+        return 1;
     for (;;) {
+        struct pollfd input = {.fd = fd, .events = POLLIN};
+        int ready = poll(&input, 1, 80);
+        if (stop || ready < 0)
+            break;
+        int now = jack_connected();
+        if (now != wired && now >= 0) {
+            close_pcm(&pcm);
+            if (wired > 0) {
+                // Refuse to send queued audio to the speaker until explicit resume.
+                blocked = 1;
+                if (send(fd, "P", 1, MSG_NOSIGNAL) != 1)
+                    break;
+            }
+            wired = now;
+        }
+        if (!ready)
+            continue;
         int n = recv(fd, block, sizeof block, 0);
         if (n <= 0 || stop)
             break;
         if (n == 1) {
-            if (pcm) {
-                snd_pcm_drop(pcm);
-                snd_pcm_close(pcm);
-                pcm = NULL;
-            }
+            if (*(uint8_t *)block == 'c')
+                blocked = 0;
+            else
+                close_pcm(&pcm);
             continue;
         }
-        if (!pcm && (snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0 ||
+        if (blocked || wired < 0)
+            continue;
+        if (!pcm && (snd_pcm_open(&pcm, wired ? "ct07_headphones" : "default",
+                                  SND_PCM_STREAM_PLAYBACK, 0) < 0 ||
                      snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED,
-                                        1, 32000, 1, 100000) < 0)) {
+                                        2, 48000, 1, 100000) < 0)) {
             ok = 1;
             break;
         }
         if (silence)
             memset(block, 0, n);
-        for (int i = 0; i < n / 2 && !stop;) {
-            int r = snd_pcm_writei(pcm, block + i, n / 2 - i);
+        for (int i = 0; i < n / 4 && !stop;) {
+            int r = snd_pcm_writei(pcm, block + 2 * i, n / 4 - i);
             if (r < 0 && snd_pcm_recover(pcm, r, 1) >= 0)
                 continue;
             if (r <= 0) {
@@ -134,12 +164,12 @@ static int control(int64_t due) {
             return -1;
         if (!state.paused && ms() - last_report >= 250)
             report(0, 0);
-        struct pollfd p = {.fd = 0, .events = POLLIN};
+        struct pollfd p[] = {{0, POLLIN, 0}, {speaker, POLLIN, 0}};
         int wait = state.paused && !preview ? 100 : av_clip64(due - (ms() - origin), 0, 40);
-        int rc = poll(&p, 1, wait);
+        int rc = poll(p, 2, wait);
         if (rc < 0 && errno == EINTR)
             continue;
-        if (rc < 0 || (p.revents & (POLLERR | POLLNVAL | POLLHUP)))
+        if (rc < 0 || (p[0].revents & (POLLERR | POLLNVAL | POLLHUP)))
             return -1;
         if (!rc) {
             if ((!state.paused || preview) && due <= ms() - origin)
@@ -147,7 +177,16 @@ static int control(int64_t due) {
             continue;
         }
         char key;
-        if (recv(0, &key, 1, 0) != 1 || key == '!')
+        if (p[1].revents) {
+            if (recv(speaker, &key, 1, 0) != 1) {
+                close(speaker);
+                speaker = -1;
+                return -1;
+            }
+            if (key != 'P' || state.paused)
+                continue;
+            key = 'p';
+        } else if (recv(0, &key, 1, 0) != 1 || key == '!')
             return -1;
         int pos = position();
         if (key == 'p') {
@@ -156,6 +195,8 @@ static int control(int64_t due) {
             if (!state.paused) {
                 origin = ms() - pos;
                 preview = 0;
+                if (speaker >= 0)
+                    send(speaker, "c", 1, MSG_NOSIGNAL);
             } else if (speaker >= 0)
                 send(speaker, ".", 1, MSG_DONTWAIT);
             report(0, 0);
@@ -212,17 +253,22 @@ static int video_frame(AVFrame *fr) {
     return 0;
 }
 static int audio_frame(AVFrame *fr) {
-    AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
-    if (!res && (swr_alloc_set_opts2(&res, &mono, AV_SAMPLE_FMT_S16, 32000, &fr->ch_layout,
-                                     fr->format, fr->sample_rate, 0, NULL) < 0 ||
-                 swr_init(res) < 0))
-        return -1;
-    int16_t samples[8192];
+    AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+    if (!res) {
+        if (swr_alloc_set_opts2(&res, &stereo, AV_SAMPLE_FMT_S16, 48000, &fr->ch_layout, fr->format,
+                                fr->sample_rate, 0, NULL) < 0)
+            return -1;
+        if (fr->ch_layout.nb_channels == 1 && swr_set_matrix(res, (double[]){1, 1}, 1) < 0)
+            return -1;
+        if (swr_init(res) < 0)
+            return -1;
+    }
+    int16_t samples[8192 * 2];
     uint8_t *dst = (uint8_t *)samples;
     int count = swr_convert(res, &dst, 8192, (const uint8_t **)fr->extended_data, fr->nb_samples);
     if (count < 0)
         return -1;
-    if (count && speaker >= 0 && send(speaker, samples, count * 2, MSG_NOSIGNAL) < 0)
+    if (count && speaker >= 0 && send(speaker, samples, count * 4, MSG_NOSIGNAL) < 0)
         return -1;
     return 0;
 }
@@ -360,7 +406,9 @@ int main(int argc, char **argv) {
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent)
         return 4;
     int rc = play();
-    if (speaker >= 0) {
+    if (sink_pid > 0) {
+        if (speaker < 0)
+            rc = 3;
         if (stop || rc)
             send(speaker, ".", 1, MSG_DONTWAIT);
         close(speaker);

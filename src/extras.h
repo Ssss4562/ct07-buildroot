@@ -268,6 +268,20 @@ static int music_file(const char *s) {
     return ends(s, ".mp3") || ends(s, ".wav") || ends(s, ".flac") || ends(s, ".ogg") ||
            ends(s, ".opus") || ends(s, ".m4a") || ends(s, ".aac") || ends(s, ".amr");
 }
+// Match the current folder's visible sort order, without crossing into other media.
+static int adjacent_media(int from, int direction, int wrap) {
+    if (from < 0 || from >= nf || folder[from] || (!wrap && kind == 6)) return -1;
+    int video = video_file(files[from]);
+    if (!video && !music_file(files[from])) return -1;
+    int i = from;
+    for (int n = 1; n < nf; n++) {
+        i += direction;
+        if (!wrap && (i < 0 || i >= nf)) break;
+        i = (i + nf) % nf;
+        if (!folder[i] && (video ? video_file(files[i]) : music_file(files[i]))) return i;
+    }
+    return -1;
+}
 static int photo(const char *s) {
     return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
 }

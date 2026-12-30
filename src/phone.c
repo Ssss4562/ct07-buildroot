@@ -151,6 +151,7 @@ static void led(int level) {
     }
 }
 #include "slots.h"
+#include "headset.h"
 static void stats(void) {
     cellular();
     time_t t = time(NULL);
@@ -197,6 +198,7 @@ static void header(const char *title, int index) {
         }
         if (charging)
             text(207, 16, 0, WHITE, "+");
+        headset_icon(page == HOME || page == LOCK ? 189 : 118);
         if (title)
             center(120, 43, 3, 0xbbe6ff, title);
         return;
@@ -213,9 +215,10 @@ static void header(const char *title, int index) {
     if (charging)
         text(96, 17, 0, WHITE, "+");
     if (wifi)
-        text(108, 17, 0, WHITE, "Wi-Fi");
+        text(105, 17, 0, WHITE, "Wi-Fi");
+    headset_icon(141);
     if (page == LOCK)
-        text(145, 17, 0, WHITE, "Блок.");
+        text(wired_headphones ? 157 : 145, 17, 0, WHITE, "Блок.");
     if (page != HOME && page != LOCK)
         right(238, 18, 2, nth_v3()?WHITE:INK, clocktext);
     if (title) {
@@ -257,7 +260,7 @@ static const char *contact_name(const char *num) {
 static void standby(void) {
     header(NULL, 0);
     if (profile && page != LOCK)
-        text(SE ? 104 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
+        text(SE ? 104 : wired_headphones ? 157 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
     if (alarm_enabled || timer_end)
         text(SE ? 143 : 184, 17, 0, WHITE, "@");
     if (unread)
@@ -1209,7 +1212,12 @@ static void sound(int kind) {
     job=kind;
     go(AUDIO);
 }
+static int adjacent_media(int from, int direction, int wrap);
+static void openfile(void);
 static void stopped(int status) {
+    int requested = requested_track;
+    requested_track = -1;
+    headset_tap = 0;
     int ok=!status || busy_audio_stop;
     if (job==1) ok=recording_finish(ok);
     int was_player = play_fd >= 0;
@@ -1220,6 +1228,16 @@ static void stopped(int status) {
     audio_pid=0;
     if (page==AUDIO) {
         back();
+        if (was_player && page == FILES && !phone_state && !call_pending && !alerting) {
+            if (!status && !busy_audio_stop && player_ready)
+                requested = adjacent_media(sel, 1, 0);
+            if (requested >= 0) {
+                job = 0;
+                sel = requested;
+                openfile();
+                return;
+            }
+        }
         if (!ok && was_player)
             info(WIFEXITED(status) && WEXITSTATUS(status) == 3 ? "Ошибка вывода звука" :
                  WIFEXITED(status) && WEXITSTATUS(status) == 4 ? "Ошибка плеера" :
@@ -1934,6 +1952,16 @@ static void press(char k) {
     if (page == AUDIO) {
         if (play_fd >= 0) {
             show_controls = tick + 3000;
+            if (k == '*' || k == '#' || k == '4' || k == '6') {
+                if (!depth || stack[depth-1][0] != FILES || busy_audio_stop) return;
+                int dir = (k == '*' || k == '4') ? -1 : 1;
+                requested_track = adjacent_media(stack[depth-1][1], dir, 1);
+                if (requested_track >= 0 && audio_pid > 0) {
+                    busy_audio_stop = 1;
+                    kill(audio_pid, SIGINT);
+                }
+                return;
+            }
             if (k == 'L' || k == 'R' || ok) {
                 char command = ok ? 'p' : k;
                 send(play_fd, &command, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
@@ -1952,6 +1980,7 @@ static void press(char k) {
         }
         if (!ok && k != 'r' && k != 'e')
             return;
+        requested_track = -1;
         busy_audio_stop = 1;
         if (audio_pid > 0)
             kill(audio_pid, SIGINT);
@@ -2274,7 +2303,9 @@ int main(int argc, char **argv) {
     led(brightness);
     mkfifo("/run/keys", 0600);
     int inject = open("/run/keys", O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    struct pollfd input[3] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0}};
+    wired_headphones = jack_connected() > 0;
+    struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
+                             {headset_input(), POLLIN, 0}};
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
@@ -2293,7 +2324,8 @@ int main(int argc, char **argv) {
             dirty = 0;
         }
         input[2].fd = play_fd >= 0 ? play_fd : fd_app;
-        int r = poll(input, 3,
+        int r = poll(input, 4,
+                     headset_tap ? 30 :
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
@@ -2314,6 +2346,28 @@ int main(int argc, char **argv) {
                 memcpy(rgb, pending, sizeof rgb);
                 got = 0;
                 have_frame = dirty = 1;
+            }
+        }
+        if (input[3].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            close(input[3].fd);
+            input[3].fd = -1;
+        }
+        if (play_fd < 0 || phone_state || alerting || busy_audio_stop || !wired_headphones)
+            headset_tap = 0;
+        if (headset_tap && tick > headset_tap) {
+            headset_tap = 0;
+            if (jack_connected() > 0) press('o');
+            dirty = 1;
+        }
+        if (input[3].revents & POLLIN) {
+            struct input_event ev;
+            while (read(input[3].fd,&ev,sizeof ev) == sizeof ev) {
+                if (ev.type != EV_KEY || ev.value != 1 || phone_state || alerting ||
+                    page != AUDIO || play_fd < 0 || busy_audio_stop || jack_connected() <= 0)
+                    continue;
+                char k = headset_key(ev.code, tick);
+                if (k) press(k);
+                dirty = 1;
             }
         }
         if (input[0].revents & POLLIN) {
@@ -2411,6 +2465,13 @@ int main(int argc, char **argv) {
         if (tick >= call_poll) {
             int prev = phone_state, old = pdp;
             check_call();
+            int jack = jack_connected();
+            if (jack >= 0 && jack != wired_headphones) {
+                wired_headphones = jack;
+                headset_tap = 0;
+                show_controls = tick + 3000;
+                dirty = 1;
+            }
             if (page == BLUETOOTH) {
                 bt_poll();
                 dirty = 1;

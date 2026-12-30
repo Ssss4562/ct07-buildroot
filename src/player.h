@@ -3,6 +3,7 @@
 #include <sys/prctl.h>
 
 #define CT07_PLAYER "/ct07-system/ct07-player/ct07-play"
+static int requested_track = -1;
 static int play_fd = -1, player_ready, frame_w, frame_h;
 static struct play_status progress;
 static uint16_t player_pixels[240 * 320];
@@ -70,7 +71,7 @@ static void player_screen(void) {
         strcpy(total, "--:--");
     text(12, 237, 1, WHITE, left);
     right(228, 237, 1, WHITE, total);
-    snprintf(volume, sizeof volume, "Звук %d/5", level);
+    snprintf(volume, sizeof volume, wired_headphones ? "Наушн. %d/5" : "Звук %d/5", level);
     center(120, 237, 0, 0xd6edff, volume);
     int fill = progress.length ? (int)(216LL * progress.elapsed / progress.length) : 0;
     if (fill > 216)
@@ -79,8 +80,13 @@ static void player_screen(void) {
     box(12, 247, 216, 5, 0xa7c8df, 115);
     box(12, 247, fill, 5, accent, 255);
     box(10 + fill, 244, 5, 11, WHITE, 255);
-    center(120, 278, 1, WHITE,
-           progress.seek_failed ? "Нет перемотки" : "← 10 с     ↑ Звук ↓     10 с →");
+    if (progress.seek_failed)
+        center(120, 278, 1, WHITE, "Нет перемотки");
+    else {
+        text(9, 277, 0, WHITE, "* Пред.");
+        center(120, 277, 0, WHITE, "← 10 с →");
+        right(231, 277, 0, WHITE, "След. #");
+    }
     if (progress.video && !SE && !nth_v3())
         for (int j = 0; j < 30; j++)
             box(0, 290 + j, W, 1, mix(0x9fe5fd, 0xf4faff, j * 8), 255);

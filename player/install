@@ -3,15 +3,22 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
 file=work/player/ct07-play
+config=$(sha256sum audio/wired.conf |cut -d' ' -f1)
+"${adb[@]}" push audio/wired.conf /run/ct07-wired.new
 hash=$(sha256sum "$file" |cut -d' ' -f1)
 "${adb[@]}" push "$file" /run/ct07-play.new
 "${adb[@]}" shell "set -e
 test -f /run/system-ready
 test -f /etc/ct07-buildroot
+echo '$config  /run/ct07-wired.new' |sha256sum -c -
 echo '$hash  /run/ct07-play.new' |sha256sum -c -
 test ! -L /ct07-system/ct07-player
 mkdir -p /ct07-system/ct07-player
 cd /ct07-system/ct07-player
+cp /run/ct07-wired.new wired.conf.new
+cmp /run/ct07-wired.new wired.conf.new
+mv wired.conf.new wired.conf
+unlink /run/ct07-wired.new
 cp /run/ct07-play.new ct07-play.new
 chmod 755 ct07-play.new
 cmp /run/ct07-play.new ct07-play.new
