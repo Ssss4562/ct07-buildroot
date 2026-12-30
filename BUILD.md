@@ -181,6 +181,17 @@ export ANDROID_JAR="$ANDROID_HOME/platforms/android-23/android.jar"
 - ADB основан на android-tools из Buildroot. Изменения собраны в `adb/prepare.py` и `adb/auth.c`. Проверка подписи использует mbedTLS.
 - [uMTP-Responder](https://github.com/viveris/uMTP-Responder) 1.8.1, [BTstack](https://github.com/bluekitchen/btstack), stb_image и DejaVu распространяются на условиях своих лицензий. См. также `/usr/share/licenses` в образе. Сборка предназначена для некоммерческого тестирования.
 
+## Готовые образы 0.2.1
+
+После `./build --public --power` задайте путь к исходному заводскому system.img CT07 в формате raw ext4. Для создания ext4 и Android sparse нужны fakeroot, e2fsprogs и img2simg.
+
+```sh
+CT07_STOCK="$HOME/ctyon/system.img" python3 release/install/images.py --with-firmware
+(cd dist/v0.2.1 && sha256sum -c SHA256SUMS)
+```
+
+Сборщик извлекает только 123 файла из списка work/install-release/hardware.sha256 и сверяет каждый по SHA-256. В dist/v0.2.1 попадают три готовых образа и их контрольные суммы. В этой версии отдельная подготовка system.img перед записью не нужна.
+
 ## Образы для постоянной установки 0.2.0
 
 Сначала соберите публичную версию с ускоренным ядром через `./build --public --power`. Затем выполните команды ниже. Потребуются Python 3.12+, fakeroot, e2fsprogs, img2simg, simg2img, qemu-arm, лицензии SPDX или Debian common-licenses и статическая libc для ARMv7. Путь к arm-linux-gnueabi-gcc можно задать переменной ARM_CC. Для SHA-256 используется Mbed TLS 3.6.6 из каталога сборки Buildroot.

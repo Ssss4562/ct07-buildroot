@@ -7,7 +7,10 @@ from image import split_image, align, digest, replace_files
 
 base = Path('work/install-release').resolve()
 stage = base/'tree'
-release = Path('dist/install')
+if sys.argv[1:] not in ([], ['--with-firmware']):
+    raise SystemExit('Usage: images.py [--with-firmware]')
+complete = '--with-firmware' in sys.argv
+release = Path('dist/v0.2.1' if complete else 'dist/install')
 release.mkdir(parents=True,exist_ok=True)
 if stage.exists(): shutil.rmtree(stage)
 system, data = stage/'system', stage/'userdata'
@@ -61,8 +64,19 @@ for h,name in re.findall(r'^([0-9a-f]{64})  (\S+)$',(etc/'modem').read_text(),re
 manifest['lib/libmnl.so']='71b3b84fd17045b1aa3122ce38e38873100e676133ee51d57890bb8d97b126bc'
 assert len(manifest)==123 and 'bin/linker' in manifest and 'etc/firmware/modem_1_lwg_n.img' in manifest
 assert all(re.fullmatch(r'[a-zA-Z0-9.+_/-]+',f) and '..' not in f and not f.startswith('/') and re.fullmatch('[a-f0-9]{64}',h) for f,h in manifest.items())
-(release/'hardware.sha256').write_text(''.join(f'{h}  {f}\n' for f,h in sorted(manifest.items())))
+((base if complete else release)/'hardware.sha256').write_text(''.join(f'{h}  {f}\n' for f,h in sorted(manifest.items())))
 for name in manifest: (system/name).parent.mkdir(parents=True,exist_ok=True)
+if complete:
+    # Only selected platform files from the original factory image, never handset partitions.
+    factory=Path(os.environ.get('CT07_STOCK',Path.home()/'ctyon/system.img')).resolve()
+    if not factory.is_file(): raise SystemExit('CT07_STOCK must point to a raw factory system.img')
+    subprocess.run(['debugfs','-f','-',factory],cwd=system,check=True,text=True,
+        input=''.join(f'dump /{name} {name}\n' for name in manifest),stdout=subprocess.DEVNULL)
+    for name,h in manifest.items():
+        path=system/name
+        if not path.is_file() or path.is_symlink() or sha(path)!=h:
+            raise SystemExit(f'Unexpected factory component: {name}')
+        path.chmod(0o755 if name=='bin/linker' else 0o644)
 (system/'ct07-gnss/libmnl.so').symlink_to('../lib/libmnl.so')
 for line in (etc/'ct07-live.sha256').read_text().splitlines():
     h,size,name=line.split()
@@ -113,3 +127,7 @@ for name,size in [('system',1291845632),('userdata',1878523904)]:
     subprocess.run(['e2fsck','-fn',path],check=True)
     subprocess.run(['img2simg',path,release/(name+'.img')],check=True)
     print(name, size, (release/(name+'.img')).stat().st_size)
+
+if complete:
+    files=['boot.img','system.img','userdata.img']
+    (release/'SHA256SUMS').write_text(''.join(f'{sha(release/f)}  {f}\n' for f in files))
