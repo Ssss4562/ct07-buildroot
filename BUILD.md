@@ -22,11 +22,11 @@ python3 release/kit.py
 ## Проверки
 
 ```sh
-./ui
+./scripts/ui
 ./test
 ./release/screens
 export QEMU_KERNEL=/path/to/arm64/virt/Image
-./qemu-test
+./scripts/qemu-test
 ./adb/qemu-test --untrusted
 ./adb/qemu-test --once
 ./adb/qemu-test --remember
@@ -39,7 +39,7 @@ export QEMU_KERNEL=/path/to/arm64/virt/Image
 
 ## Локальная конфигурация
 
-Скрипты `phone`, `wait-usb`, `boot`, `update-*` и `install-java` предназначены для подготовленного стенда. Они предполагают конкретный USB-порт 1-4 и локальный SSH-ключ. Для пробы публичного образа достаточно fastboot и ADB по инструкции в README.
+В каталоге `scripts/` скрипты `phone`, `wait-usb`, `boot`, `update-*` и `install-java` предназначены для подготовленного стенда. Они предполагают конкретный USB-порт 1-4 и локальный SSH-ключ. Для пробы публичного образа достаточно fastboot и ADB по инструкции в README.
 
 Личная сборка выбирается командой `./build` при наличии `private/userdata.uuid`. Без `private/volumes.conf` она ожидает собственную установку postmarketOS v3 с проверенным UUID и маркером CT07 direct ext4 v1, локальный образ v3 #2, собственный открытый ключ SSH и проверенные прошивки WMT. Каталог `/userdata/ct07-camera` должен содержать соответствующий `system.tgz`. Дополнительные среды Java готовит `./java/prepare`. Для публичного образа используйте только `./build --public` и файлы из `dist/public`.
 
@@ -51,23 +51,23 @@ export QEMU_KERNEL=/path/to/arm64/virt/Image
 
 При первом старте новой сборки файлы /usr копируются из boot в `/ct07-system/os/current/usr` и подключаются поверх /usr. Предыдущая версия остаётся в каталоге с окончанием .previous. Настройки подключаются в /run/phone. Внутренний диск доступен в /run/internal, карта в /run/card. Локальные UUID и ключи исключаются при сборке с CT07_PUBLIC=1.
 
-После `./ui` запустите `./test` и `./test-media`. Дополнительная проверка требует FFmpeg, Pillow, libxml2, ALSA и libjpeg. Она использует искусственные кадры и виртуальный аудиовход.
+После `./scripts/ui` запустите `./test` и `./scripts/test-media`. Дополнительная проверка требует FFmpeg, Pillow, libxml2, ALSA и libjpeg. Она использует искусственные кадры и виртуальный аудиовход.
 
 ## GPS
 
 Команда `./gps/build` собирает службу mnld для musl из версии mtk-oss, заданной в `release/deps`. Служба использует драйверы STP и WMT. В двухтомной установке положите собственную заводскую библиотеку `/lib/libmnl.so` из system.img в `/ct07-system/ct07-gnss/libmnl.so`. При штатной разметке скрипт ищет её на system, подключая раздел только для чтения. Библиотека проверяется по SHA-256 и служит источником данных для микросхемы. В публичный образ она не включается. Калибровка читается с nvdata в закрытый каталог в /run.
 
-Команда `./gps/test-sky` проверяет решение по трём синтетическим наборам спутников и отказ при недостаточных данных. Для теста на устройстве соберите `gps/check.c` с теми же параметрами компиляции, что и src/phone.c в `./ui`. Тест включает приёмник для короткого сеанса, проверяет передачу данных и остановку, печатает только счётчики. Для запуска нужен свободный приёмник на установленной сборке.
+Команда `./gps/test-sky` проверяет решение по трём синтетическим наборам спутников и отказ при недостаточных данных. Для теста на устройстве соберите `gps/check.c` с теми же параметрами компиляции, что и src/phone.c в `./scripts/ui`. Тест включает приёмник для короткого сеанса, проверяет передачу данных и остановку, печатает только счётчики. Для запуска нужен свободный приёмник на установленной сборке.
 
 ## Зарядка при выключенном телефоне
 
-Для этой функции требуется новый boot с обновлённым initramfs. После сборки выполните `./test`, `./qemu-test` и `./test-charge`. Последний тест использует тот же QEMU_KERNEL, что и обычный тест. Он проверяет выбор режима, отрисовку нескольких уровней заряда и раннюю ветку запуска в QEMU. Отключение кабеля и работа кнопки питания требуют проверки на самом CT07.
+Для этой функции требуется новый boot с обновлённым initramfs. После сборки выполните `./test`, `./scripts/qemu-test` и `./scripts/test-charge`. Последний тест использует тот же QEMU_KERNEL, что и обычный тест. Он проверяет выбор режима, отрисовку нескольких уровней заряда и раннюю ветку запуска в QEMU. Отключение кабеля и работа кнопки питания требуют проверки на самом CT07.
 
 В режимах загрузчика 8 и 9 скрипт `/etc/ct07-init` запускает `ct07 --offline-charge` до монтирования накопителей. В остальных известных режимах используется обычная загрузка. Уровень и статус читаются из `/sys/class/power_supply/battery`. Управление зарядным током остаётся в ядре.
 
 ## MRE
 
-Для двухтомной сборки обновите оболочку через `./ui` и установите её на C. Нужны компилятор Buildroot, Clang, LLD, Python 3, Rust stable с целью aarch64-unknown-linux-musl, Git, qemu-aarch64 и ADB. На ПК используйте обычного пользователя.
+Для двухтомной сборки обновите оболочку через `./scripts/ui` и установите её на C. Нужны компилятор Buildroot, Clang, LLD, Python 3, Rust stable с целью aarch64-unknown-linux-musl, Git, qemu-aarch64 и ADB. На ПК используйте обычного пользователя.
 
 ```sh
 rustup target add aarch64-unknown-linux-musl
@@ -85,7 +85,7 @@ rustup target add aarch64-unknown-linux-musl
 
 ## Android ART
 
-Этот модуль требует установленной двухтомной системы с актуальной оболочкой из `./ui`. Загрузочный раздел и userdata при установке ART не меняются. Нужны собранный Buildroot с компилятором AArch64, Python 3, debugfs, readelf, zip, JDK 17, Android SDK Platform 23, Build Tools с d8, aapt, zipalign и apksigner, а также NDK с компилятором ARMv7 API 23. Все пути ниже абсолютные. Для переноса используйте доверенное подключение ADB к CT07.
+Этот модуль требует установленной двухтомной системы с актуальной оболочкой из `./scripts/ui`. Загрузочный раздел и userdata при установке ART не меняются. Нужны собранный Buildroot с компилятором AArch64, Python 3, debugfs, readelf, zip, JDK 17, Android SDK Platform 23, Build Tools с d8, aapt, zipalign и apksigner, а также NDK с компилятором ARMv7 API 23. Все пути ниже абсолютные. Для переноса используйте доверенное подключение ADB к CT07.
 
 ```sh
 export SYSTEM_IMG="$HOME/ctyon/system.img"
@@ -128,7 +128,7 @@ export ANDROID_JAR="$ANDROID_HOME/platforms/android-23/android.jar"
 
 ## Компоненты
 
-- [Buildroot 2026.02.3](https://buildroot.org/downloads/buildroot-2026.02.3.tar.xz) и конфигурация в `ct07_defconfig`. Команда `./br legal-info` собирает информацию о пакетах Buildroot.
+- [Buildroot 2026.02.3](https://buildroot.org/downloads/buildroot-2026.02.3.tar.xz) и конфигурация в `ct07_defconfig`. Команда `./scripts/br legal-info` собирает информацию о пакетах Buildroot.
 - [MTK OSS](https://github.com/nomorecoolnicknames/mtk-oss) и [дерево поставщика CT07](https://github.com/nomorecoolnicknames/android_vendor_ctyon_ct07) нужны для модема, звука и запуска WMT.
 - [FreeJ2ME](https://github.com/hex007/freej2me/tree/eb4ac87e9a0b212ba701691eb67ee4892b2b1173) собирается с адаптером java/CT07.java. Архив [Zulu JRE 8u514 для musl AArch64](https://cdn.azul.com/zulu/bin/zulu8.98.0.201-ca-jre8.0.514-linux_musl_aarch64.tar.gz) проверяется по SHA-256 и поставляется без изменений под именем ct07-java.tgz. Уведомления и лицензии включены в ZIP.
 - ADB основан на android-tools из Buildroot. Изменения собраны в `adb/prepare.py` и `adb/auth.c`. Проверка подписи использует mbedTLS.

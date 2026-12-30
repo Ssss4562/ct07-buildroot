@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
-./phone 'set -e; test -e /etc/ct07-buildroot; test -e /run/persistent; mkdir -p /usr/share/ct07 /run/phone/Music'
+cd "$(dirname "$0")"/..
+./scripts/phone 'set -e; test -e /etc/ct07-buildroot; test -e /run/persistent; mkdir -p /usr/share/ct07 /run/phone/Music'
 send_sound_file() {
- ./phone "set -e; cat >$2.new; chmod $3 $2.new; mv $2.new $2" < "$1"
+ ./scripts/phone "set -e; cat >$2.new; chmod $3 $2.new; mv $2.new $2" < "$1"
 }
 send_sound_file work/buildroot-*/output/target/usr/lib/libmpg123.so.0 /usr/lib/libmpg123.so.0 755
 send_sound_file work/chime /usr/bin/chime 755

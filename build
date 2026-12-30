@@ -10,16 +10,16 @@ if [ ! -f "$br/Makefile" ]; then
  tar -C work -xf work/br.tar.xz
 fi
 if [[ ! -e "$br/.config" || ct07_defconfig -nt "$br/.config" ]];then
- ./br defconfig BR2_DEFCONFIG="$PWD/ct07_defconfig"
+ ./scripts/br defconfig BR2_DEFCONFIG="$PWD/ct07_defconfig"
 fi
-./br toolchain libxml2 libcurl mpg123 jpeg-turbo
-./tls-musl
-./helpers
+./scripts/br toolchain libxml2 libcurl mpg123 jpeg-turbo
+./scripts/tls-musl
+./scripts/helpers
 ./camera/capture/build
 ./adb/build
 ./modem/build
 ./mtp/build
 if [[ ${1:-} == --public || ! -e private/userdata.uuid ]]; then exec ./release/build; fi
-./ui
-./br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/post-build"
-python3 pack.py
+./scripts/ui
+./scripts/br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/scripts/post-build"
+python3 scripts/pack.py

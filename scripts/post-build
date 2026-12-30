@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 r=$1
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 p=$HOME/pmos-ct07
 wifi=$p/check-release/pmos-ct07/wifi
 if [ ! -x "$wifi/launcher" ]; then wifi=$p/live/wifi; fi

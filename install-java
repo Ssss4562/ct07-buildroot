@@ -1,6 +1,0 @@
-#!/bin/bash
-set -euo pipefail
-cd "$(dirname "$0")"
-./phone 'test -f /run/persistent && test ! -e /userdata/ct07-runtime && test ! -e /userdata/ct07-runtime.new && mkdir /userdata/ct07-runtime.new'
-(cd work/j && tar cf - jre | gzip -1) | ./phone 'cd /userdata/ct07-runtime.new && gzip -d|tar xf -'
-./phone 'cd /userdata && chmod 755 ct07-runtime.new && test -x ct07-runtime.new/jre/bin/java && mv ct07-runtime.new ct07-runtime && sync && cat >/etc/jvm && chmod +x /etc/jvm && /etc/jvm && java -Xms8m -Xmx48m -version' <overlay/etc/jvm

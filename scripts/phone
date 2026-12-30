@@ -1,4 +1,4 @@
 #!/bin/bash
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 exec ssh -F /dev/null -i "$HOME/pmos-ct07/live/private/ct07" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$PWD/private/host" root@172.16.42.1 "$@"

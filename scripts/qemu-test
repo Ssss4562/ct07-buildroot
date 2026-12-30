@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
 qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
  -netdev user,id=n,restrict=on -device virtio-net-device,netdev=n -device virtio-rng-device \

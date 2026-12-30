@@ -1,6 +1,0 @@
-#!/bin/bash
-set -euo pipefail
-cd "$(dirname "$0")"
-./phone 'set -e; test -f /etc/ct07-buildroot; test -e /run/persistent; if pidof arecord aplay java >/dev/null; then exit 1; fi; cat >/usr/bin/ct07.new; chmod 755 /usr/bin/ct07.new; /usr/bin/ct07.new --preview o >/dev/null; mv /usr/bin/ct07.new /usr/bin/ct07; kill -USR1 $(pidof ct07)' <work/ct07
-sleep 3
-./phone 'pidof ct07 && tail -3 /run/display.log'

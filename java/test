@@ -1,3 +1,3 @@
 #!/bin/bash
 cd "$(dirname "$0")"/..
-./phone 'cd /run/midlet; (sleep 3; echo 1; sleep 1) | java -Djava.awt.headless=true -Xms8m -Xmx48m -cp /opt/jvm/me.jar CT07 /run/phone/Java/Keys.jar >/run/t.rgb 2>/run/medbg; wc -c /run/t.rgb; head -30 /run/medbg'
+./scripts/phone 'cd /run/midlet; (sleep 3; echo 1; sleep 1) | java -Djava.awt.headless=true -Xms8m -Xmx48m -cp /opt/jvm/me.jar CT07 /run/phone/Java/Keys.jar >/run/t.rgb 2>/run/medbg; wc -c /run/t.rgb; head -30 /run/medbg'

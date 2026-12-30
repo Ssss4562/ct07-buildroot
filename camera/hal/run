@@ -14,8 +14,8 @@ if [[ $(cat "$dev/product" 2>/dev/null) != CT07-Buildroot || $(cat "$dev/idProdu
     exit 3
 fi
 iface=$(ip route get 172.16.42.1 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
-[[ -n $iface && -d "$dev":1.0/net/"$iface" ]] || { echo 'Run ./wait-usb first' >&2; exit 3; }
+[[ -n $iface && -d "$dev":1.0/net/"$iface" ]] || { echo 'Run ./scripts/wait-usb first' >&2; exit 3; }
 camera/hal/build "$kind"
 remote=$(cat camera/hal/device.sh)
-tar -C "work/hal-$kind" -cf - "${files[@]}" | ./phone "kind=$kind
+tar -C "work/hal-$kind" -cf - "${files[@]}" | ./scripts/phone "kind=$kind
 $remote" 2>&1 | tee "work/hal-$kind.device"

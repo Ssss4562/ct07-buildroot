@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 . overlay/etc/charge-mode
 for mode in 8 9; do offline_charge "$mode" ''; done
 for mode in 0 1 2 3 4 5 6 7 10; do

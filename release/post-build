@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"/..
-CT07_PUBLIC=1 ./post-build "$1"
+CT07_PUBLIC=1 ./scripts/post-build "$1"
 install -m755 work/public/ct07 "$1/usr/bin/ct07"
 install -d "$1/usr/share/ct07/java"
 install -m644 work/j/me.jar "${FONTS:-/usr/share/fonts/TTF}"/{DejaVuSans,DejaVuSans-Bold,DejaVuSansMono}.ttf "$1/usr/share/ct07/java/"

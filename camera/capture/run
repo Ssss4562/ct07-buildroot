@@ -27,6 +27,6 @@ if [ "$id" = 1 ]; then touch front; fi
 ./launch capture </dev/null 8>&-
 SH
 )
-tar -C work/capture -cf - launch probe |./phone "id=${1:-0}
+tar -C work/capture -cf - launch probe |./scripts/phone "id=${1:-0}
 $remote" >work/capture/device.log 2>&1 || { rc=$?; tail -22 work/capture/device.log; exit "$rc"; }
 tail -14 work/capture/device.log

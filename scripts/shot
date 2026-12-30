@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+if [[ ! ${1:-} =~ ^[UDLRolrge0-9*#]*$ ]];then exit 2;fi
+./scripts/phone "rm -f /run/snap.ppm; printf '%s!' '${1:-}' >/run/keys; for i in \$(seq 1 50);do if [ -f /run/snap.ppm ];then cat /run/snap.ppm;exit;fi;sleep 0.1;done;exit 1"

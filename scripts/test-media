@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 dir=$(mktemp -d "$PWD/work/test-media.XXXXXX")
 trap 'find "$dir" -depth -type f -delete; rmdir "$dir"' EXIT
 gcc -Iwork -O1 -g -fsanitize=address,undefined camera/capture/test-video.c -ljpeg -lasound -o "$dir/test-movie"

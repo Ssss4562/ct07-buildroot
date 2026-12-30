@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 o="$PWD"/work/buildroot-2026.02.3/output
 src="$o/build/android-tools-4.2.2+git20130218"
-[[ -e $src/.stamp_patched ]] || ./br android-tools-patch
+[[ -e $src/.stamp_patched ]] || ./scripts/br android-tools-patch
 mkdir -p work/adb
 dest=$PWD/work/adb
 cp -r "$src/core" "$dest/"

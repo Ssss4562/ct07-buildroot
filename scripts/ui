@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")"/..
 mkdir -p work
 if [[ ! -f work/art.h || src/assets.py -nt work/art.h ]]; then python3 src/assets.py; fi
 opts=(-Os -std=gnu11 -Wall -Wextra -Iwork src/phone.c -s -ljpeg -lasound)
