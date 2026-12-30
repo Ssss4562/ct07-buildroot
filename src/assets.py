@@ -89,3 +89,11 @@ status('status_timer', 17, '''
           fill="#133962" stroke="#ecfbff" stroke-width="1.35"/>
     <path d="M6 4H11L8.5 7ZM5.2 14L8.5 10 11.8 14Z" fill="#ffe67d"/>
     <path d="M3 1.6H14M3 15.4H14" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>''')
+status('status_bt', 17, '''
+    <rect x="2" y=".5" width="13" height="16" rx="6" fill="#0062ca" stroke="#bceaff" stroke-width=".8"/>
+    <path d="M5 5.2 12 11.6 8.1 14.6V2.4L12 5.4 5 11.8" fill="none" stroke="#fff"
+          stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>''')
+status('status_mark', 17, '''
+    <circle cx="8.5" cy="8.5" r="7.5" fill="#08774b" stroke="#fff" stroke-width="1.4"/>
+    <path d="M4.6 8.8 7.3 11.5 12.5 5.8" fill="none" stroke="#fff"
+          stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>''')

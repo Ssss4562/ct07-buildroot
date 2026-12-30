@@ -127,10 +127,7 @@ static void publish(const char *msg) {
     if (!f)
         return;
     fprintf(f, "%d %d %d %d %d %d %d %u\n%s\n%s\n%s\n", ready, searching, pairing, confirm, visible,
-            stream.live,
-            op.state == OP_OFFER              ? 2
-            : op.state && op.state != OP_DONE ? 1
-                                              : 0,
+            stream.live, op.state == OP_OFFER ? 2 : op.state && !op_idle() ? 1 : 0,
             op.size, status, op.name, bd_addr_to_str(op.state ? op.peer : target));
     for (int i = 0; i < count; i++)
         fprintf(f, "%d%s\n", known(found[i]), labels[i]);
@@ -280,9 +277,11 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         publish(k == 'y' ? "Подтверждение…" : "Отмена");
         return;
     }
+    if (op_idle() && k != 'Y' && k != 'N' && k != 'M' && k != 'X')
+        op_finish(NULL);
     if (op.state) {
-        if (op.state == OP_OFFER && (k == 'Y' || k == 'N'))
-            op_accept_to(k == 'Y',
+        if (op.state == OP_OFFER && (k == 'Y' || k == 'N' || k == 'M'))
+            op_accept_to(k == 'M' ? 2 : k == 'Y',
                          access("/run/internal-ready", F_OK) ? NULL : "/run/internal/Bluetooth");
         else if (k == 'X')
             op_finish("Отменено");

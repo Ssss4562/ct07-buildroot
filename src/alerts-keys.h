@@ -17,6 +17,7 @@ static int clock_tick(void) {
         due = 1;
     }
     if (due) {
+        js_interrupt();
         if (fm_fd >= 0) fm_stop();
         alerting = due;
         alert_until = tick + 60000;

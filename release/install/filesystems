@@ -1,0 +1,21 @@
+#!/bin/bash
+# Called inside fakeroot, never against a device.
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+base=work/install-release
+mapfile -t ids <release/install/volumes
+for i in 0 1;do
+    if (( i )); then volume=userdata; blocks=458624; else volume=system; blocks=315392; fi
+    tree=$base/tree/$volume
+    img=$base/$volume.ext4
+    chown -hR 0:0 "$tree"
+    if (( !i )); then
+        chown 11004:11004 "$tree/ct07-mre/saves"
+        chown 11001:11001 "$tree/ct07-storage/JavaData"
+    fi
+    test ! -L "$img" && test ! -b "$img"
+    if [[ -f "$img" ]];then unlink "$img";fi
+    mke2fs -q -t ext4 -F -b 4096 -m 0 -I 256 -L "ct07-$volume" -U "${ids[i]}" \
+      -O ^64bit,^metadata_csum,^metadata_csum_seed,^orphan_file \
+      -E lazy_itable_init=0,lazy_journal_init=0,nodiscard,root_owner=0:0 -d "$tree" "$img" "$blocks"
+done

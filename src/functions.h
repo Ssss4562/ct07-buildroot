@@ -31,10 +31,16 @@ static void app_actions(void) {
         action("Отмена", '!');
         return;
     case FILES:
-        if (nf)
+        if (nf && !bt_marked)
             action("Открыть", 'o');
+        if (!bt_marked && nf && !folder[sel] && ends(files[sel], ".jar"))
+            action("Запуск с интернетом", 'N');
+        if (bt_marked || (nf && !folder[sel]))
+            action(bt_marked ? "Отмеченные по Bluetooth" : "По Bluetooth", 'B');
         if (nf && !folder[sel])
-            action("По Bluetooth", 'B');
+            action(bt_mark[sel] ? "Снять метку  *" : "Отметить  *", '*');
+        if (nf) action("Отметить все файлы", 'M');
+        if (bt_marked) action("Снять все метки", 'C');
         if (nf && !folder[sel] && ends(files[sel], ".mp3")) {
             action("На звонок", 'J');
             action("На SMS", 'K');
@@ -313,6 +319,10 @@ static int panel_key(char *key) {
         back();
         return 1;
     }
+    if (page == FILES && k == 'N') {
+        if (nf && !folder[sel] && ends(files[sel], ".jar")) open_selected(1);
+        return 1;
+    }
     if (page == FILES && (k == 'J' || k == 'K')) {
         if (nf && !folder[sel] && ends(files[sel], ".mp3") &&
             snprintf(selected_ring, sizeof selected_ring, "%s/%s", path, files[sel]) < (int)sizeof selected_ring) {
@@ -331,12 +341,18 @@ static int panel_key(char *key) {
         }
         return 1;
     }
+    if (page==FILES && (k=='M' || k=='C')) {
+        bt_clear_marks();
+        if (k=='M') for (int i=0;i<nf;i++) {
+            if (folder[i]) continue;
+            bt_mark[i]=1;
+            bt_marked++;
+        }
+        return 1;
+    }
     if (k == 'B') {
-        if (!physical_key || !real || !nf || folder[sel])
-            return 1;
-        if (strpbrk(files[sel], "\r\n") ||
-            snprintf(bt_out, sizeof bt_out, "%s/%s", path, files[sel]) >= (int)sizeof bt_out) {
-            *bt_out = 0;
+        if (!physical_key || !real || !nf) return 1;
+        if (!bt_collect()) {
             info("Неверное имя");
             return 1;
         }

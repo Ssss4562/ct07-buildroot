@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/j/check
+javac --release 8 -cp work/j/me.jar -d work/j/check java/CheckKeys.java
+java -ea -Djava.awt.headless=true -cp work/j/me.jar:work/j/check CheckKeys

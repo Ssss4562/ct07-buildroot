@@ -1,0 +1,101 @@
+--- a/org/recompile/mobile/PlatformGraphics.java
++++ b/org/recompile/mobile/PlatformGraphics.java
+@@ -202,52 +202,46 @@
+-			BufferedImage sub = image.platformImage.getCanvas().getSubimage(x, y, width, height);
+-			gc.drawImage(sub, x, y, null);
+-		}
+-		catch (Exception e)
+-		{
+-			//System.out.println("flushGraphics A:"+e.getMessage());
+-		}
+-	}
+-
+-	public void drawRegion(Image image, int subx, int suby, int subw, int subh, int transform, int x, int y, int anchor)
+-	{
+-		try
+-		{
+-			if(transform == 0)
+-			{
+-				BufferedImage sub = image.platformImage.getCanvas().getSubimage(subx, suby, subw, subh);
+-				x = AnchorX(x, subw, anchor);
+-				y = AnchorY(y, subh, anchor);
+-				gc.drawImage(sub, x, y, null);
+-			}
+-			else
+-			{
+-				PlatformImage sub = new PlatformImage(image, subx, suby, subw, subh, transform);
+-				x = AnchorX(x, sub.width, anchor);
+-				y = AnchorY(y, sub.height, anchor);
+-				gc.drawImage(sub.getCanvas(), x, y, null);
+-			}
+-		}
+-		catch (Exception e)
+-		{
+-			//System.out.println("drawRegion A (x:"+x+" y:"+y+" w:"+subw+" h:"+subh+"):"+e.getMessage());
+-		}
+-	}
+-
+-	public void drawRGB(int[] rgbData, int offset, int scanlength, int x, int y, int width, int height, boolean processAlpha)
+-	{
+-		if(width<1 || height<1) { return; }
+-		if(!processAlpha)
+-		{
+-			for (int i=offset; i<rgbData.length; i++) { rgbData[i] &= 0x00FFFFFF; rgbData[i] |= 0xFF000000; }
+-		}
+-		else
+-		{	// Fix Alpha //
+-			for (int i=offset; i<rgbData.length; i++) { rgbData[i] |= 0x00000000; rgbData[i] &= 0xFFFFFFFF; }
+-		}
+-		// Copy from new image.  This avoids some problems with games that don't
+-		// properly adapt to different display sizes.
+-		BufferedImage temp = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+-		temp.setRGB(0, 0, width, height, rgbData, offset, scanlength);
+-		gc.drawImage(temp, x, y, null);
+-	}
+-
++			gc.drawImage(image.platformImage.getCanvas(), x, y, x + width, y + height,
++				x, y, x + width, y + height, null);
++		}
++		catch (RuntimeException ignored) { }
++	}
++
++	// MIDP transform bits: swap axes, mirror X, mirror Y. Draw directly from
++	// the atlas without creating a raster, image and Graphics2D for each tile.
++	public void drawRegion(Image image, int sx, int sy, int w, int h, int transform, int x, int y, int anchor)
++	{
++		if (image == null || w <= 0 || h <= 0) return;
++		BufferedImage src = image.platformImage.getCanvas();
++		boolean swap = (transform & 4) != 0;
++		x = AnchorX(x, swap ? h : w, anchor);
++		y = AnchorY(y, swap ? w : h, anchor);
++		int x1 = x + ((transform & 2) != 0 ? w : 0);
++		int y1 = y + ((transform & 1) != 0 ? h : 0);
++		int x2 = x + ((transform & 2) != 0 ? 0 : w);
++		int y2 = y + ((transform & 1) != 0 ? 0 : h);
++		if (!swap) {
++			gc.drawImage(src, x1, y1, x2, y2, sx, sy, sx + w, sy + h, null);
++			return;
++		}
++		AffineTransform saved = gc.getTransform();
++		try {
++			gc.transform(new AffineTransform(0, 1, 1, 0, x, y));
++			gc.drawImage(src, x1-x, y1-y, x2-x, y2-y, sx, sy, sx + w, sy + h, null);
++		} finally {
++			gc.setTransform(saved);
++		}
++	}
++
++	private BufferedImage scratch;
++	public void drawRGB(int[] data, int offset, int stride, int x, int y, int w, int h, boolean alpha)
++	{
++		if (w <= 0 || h <= 0) return;
++		if (scratch == null || scratch.getWidth() < w || scratch.getHeight() < h)
++			scratch = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
++		int[] pixels = ((java.awt.image.DataBufferInt)scratch.getRaster().getDataBuffer()).getData();
++		for (int row = 0; row < h; row++, offset += stride) {
++			int dest = row * scratch.getWidth();
++			if (alpha) System.arraycopy(data, offset, pixels, dest, w);
++			else for (int i = 0; i < w; i++) pixels[dest+i] = data[offset+i] | 0xff000000;
++		}
++		gc.drawImage(scratch, x, y, x+w, y+h, 0, 0, w, h, null);
++	}

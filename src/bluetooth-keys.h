@@ -1,6 +1,8 @@
 static void bt_input(char k, int delta) {
     if (bt_job) {
-        if (k == 'o' && bt_job == 2)
+        if (k == 'l' && bt_job == 2)
+            bt_send('M');
+        else if (k == 'o' && bt_job == 2)
             bt_send('Y');
         else if (k == 'r' || k == 'e')
             bt_send(bt_job == 2 ? 'N' : 'X');
@@ -30,18 +32,27 @@ static void bt_input(char k, int delta) {
             if (bt_sending() && bt_saved[i]) {
                 if (k != 'o')
                     return;
-                FILE *f = fopen("/run/bt-outbox", "w");
+                FILE *f = fopen("/run/bt-outbox.new", "w");
                 if (!f) {
                     info("Ошибка передачи");
                     return;
                 }
-                int ok = fputs(bt_out, f) >= 0;
-                if (fclose(f) || !ok) {
+                int ok = 1;
+                for (int j = 0; j < bt_files; j++)
+                    if (fprintf(f, "%s\n", bt_out[j]) < 0)
+                        ok = 0;
+                if (fclose(f) || !ok || rename("/run/bt-outbox.new", "/run/bt-outbox")) {
+                    unlink("/run/bt-outbox.new");
                     info("Ошибка передачи");
                     return;
                 }
-                *bt_out = 0;
-                bt_send(160 + i);
+                if (!bt_send(160 + i)) {
+                    unlink("/run/bt-outbox");
+                    info("Bluetooth недоступен");
+                    return;
+                }
+                bt_files = 0;
+                bt_clear_marks();
             } else
                 bt_send((k == 'l' ? 'A' : 128) + i);
         }

@@ -1,0 +1,43 @@
+#!/bin/bash
+# Real updater, virtual block devices. Only disposable regular files go into QEMU.
+set -euo pipefail
+stock=$(realpath "$1")
+kernel=$(realpath "$2")
+cd "$(dirname "$0")"/../..
+base=$PWD/work/install-release
+sd=$(mktemp -d "$base/test.XXXXXXXX")
+trap 'rm -rf "$sd"' EXIT
+test -f "$stock" && test "$(stat -c%s "$stock")" = 1291845632
+cp --reflink=auto "$stock" "$sd/system"
+truncate -s 16M "$sd/boot"
+truncate -s 1878523904 "$sd/userdata"
+mkdir "$sd/card"
+cp dist/install/ct07-*-twrp-WIPE.zip "$sd/card/install.zip"
+unzip -p "$sd/card/install.zip" META-INF/com/google/android/update-binary >"$sd/card/update-binary"
+chmod 755 "$sd/card/update-binary"
+cp dist/install/hardware.sha256 "$sd/card"
+mke2fs -q -t ext4 -F -b 4096 -d "$sd/card" "$sd/sd" 51200
+cp release/install/check-guest "$sd/check"
+cd "$sd"
+cat >default.prop <<'PROP'
+ro.product.model=CT07
+ro.product.brand=Ctyon
+ro.product.device=bd6737t_35g_a_m0
+ro.board.platform=mt6737t
+PROP
+cp "$base/initrd.gz" test.gz
+printf '%s\n' check default.prop | cpio --quiet -o -H newc --owner=0:0 | gzip -1 >>test.gz
+args=()
+for f in boot system userdata sd;do
+    args+=(-drive "if=none,format=raw,file=$f,id=d$f" -device "virtio-blk-device,drive=d$f")
+done
+for pass in 1 2;do
+    log=$base/guest-$pass.log
+    timeout 600 qemu-system-aarch64 -M virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot -nic none \
+        -kernel "$kernel" -initrd test.gz -append "console=ttyAMA0 rdinit=/check loglevel=3 ct07.install=$pass" \
+        "${args[@]}" | tee "$log"
+    grep -q 'CT07 TEST PASSED' "$log"
+done
+grep -q 'Unexpected partition size' "$base/guest-1.log"
+grep -q 'Persistence OK' "$base/guest-2.log"
+cmp -n "$(stat -c%s "$OLDPWD/dist/install/boot.img")" "$OLDPWD/dist/install/boot.img" boot

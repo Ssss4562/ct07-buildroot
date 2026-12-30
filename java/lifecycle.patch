@@ -1,0 +1,19 @@
+--- a/javax/microedition/midlet/MIDlet.java
++++ b/javax/microedition/midlet/MIDlet.java
+@@ -68,0 +69,6 @@
++	// The CT07 launcher requests an orderly exit by closing its input stream.
++	public final void ct07Shutdown() throws MIDletStateChangeException {
++		try { pauseApp(); }
++		finally { destroyApp(true); }
++	}
++
+--- a/org/recompile/mobile/MIDletLoader.java
++++ b/org/recompile/mobile/MIDletLoader.java
+@@ -62 +62,6 @@
+-	private MIDlet mainInst;
++	private volatile MIDlet mainInst;
++
++	public void shutdown() throws MIDletStateChangeException {
++		MIDlet app = mainInst;
++		if (app != null) app.ct07Shutdown();
++	}

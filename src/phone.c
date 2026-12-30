@@ -159,7 +159,10 @@ static void led(int level) {
 #include "headset.h"
 static void info(const char *s);
 #include "torch.h"
+static int bt_ready;
+static void bt_poll(void);
 static void stats(void) {
+    if (real && page != BLUETOOTH && page != BT_PAIR) bt_poll();
     int torch = readnum(torch_device, -1);
     if (torch >= 0) torch_on = !!torch;
     cellular();
@@ -210,7 +213,8 @@ static void header(const char *title, int index) {
     }
     if (SE) {
         if (wifi)
-            wifi_icon(81, 0xb2e9ff);
+            wifi_icon(79, 0xb2e9ff);
+        if (bt_ready) sprite(status_bt,99,10,17);
         if (page != HOME && page != LOCK)
             right(200, 16, 0, WHITE, clocktext);
         box(208, 4, 28, 13, WHITE, 220);
@@ -239,7 +243,8 @@ static void header(const char *title, int index) {
     if (charging)
         sprite(status_bolt, 80, 11, 13);
     if (wifi)
-        wifi_icon(120, WHITE);
+        wifi_icon(bt_ready ? 108 : 120, WHITE);
+    if (bt_ready) sprite(status_bt,130,10,17);
     headset_icon(141);
     if (page == LOCK)
         text(wired_headphones ? 157 : 145, 17, 0, WHITE, "Блок.");
@@ -286,7 +291,7 @@ static void standby(void) {
     header(NULL, 0);
     torch_indicator();
     if (profile && page != LOCK)
-        text(SE ? 104 : wired_headphones ? 157 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
+        text(SE ? (bt_ready ? 109 : 104) : wired_headphones ? 157 : 145, 17, 0, WHITE, profile == 1 ? "Вибр" : "Тихо");
     if (alarm_enabled || alarm_again || timer_end)
         sprite(timer_end ? status_timer : status_alarm, SE ? 148 : 200, 10, 17);
     if (unread)
@@ -1957,7 +1962,9 @@ static void press(char k) {
         return;
     }
     if (page == JAVA) {
-        if (k == 'e') {
+        if (k == 'e' && !android_app && !mre_app) {
+            request_java_exit();
+        } else if (k == 'e') {
             endjava();
             back();
         } else if (android_app)
@@ -1991,6 +1998,10 @@ static void press(char k) {
         return;
     }
     if (page == FILES) {
+        if (k == '*' || (bt_marked && ok && nf && !folder[sel])) {
+            bt_mark_file();
+            return;
+        }
         if (k == 'e')
             home();
         else if (k == 'r') {
@@ -2323,15 +2334,28 @@ static int keypad(void) {
     }
     return -1;
 }
+// The SPI console expects a complete 240x320 big-endian RGB565 snapshot.
+// Keep the mmap current for screenshots, fbcon and earlier CT07 kernels.
+#define CT07_PRESENT565 _IO('Q', 0x77)
+static int present_fd = -1;
+static uint16_t panel[H][W];
+static inline uint16_t panel_pixel(unsigned c) {
+    return htobe16(((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) | ((c >> 3) & 31));
+}
 static void flush(unsigned char *mem, struct fb_fix_screeninfo *f, struct fb_var_screeninfo *v) {
     for (unsigned y = 0; y < H; y++) {
         unsigned *dst = (unsigned *)(mem + (v->yoffset + y) * f->line_length);
         for (unsigned x = 0; x < W; x++) {
             unsigned c = fb[y][x];
+            if (present_fd >= 0)
+                panel[y][x] = panel_pixel(c);
             dst[x] = 0xff000000 | (((c >> 16) & 255) << v->red.offset) |
                      (((c >> 8) & 255) << v->green.offset) | ((c & 255) << v->blue.offset);
         }
     }
+    if (present_fd >= 0 && ioctl(present_fd, CT07_PRESENT565, panel) < 0 &&
+        errno != EINTR && errno != EAGAIN)
+        present_fd = -1;
 }
 #include "charging.h"
 static volatile sig_atomic_t reload;
@@ -2412,6 +2436,8 @@ int main(int argc, char **argv) {
         perror("mmap");
         return 3;
     }
+    if (!access("/sys/module/mtkfb/parameters/ct07_frames", F_OK))
+        present_fd = fd;
     int keys = keypad();
     if (keys < 0 && !offline) {
         perror("keypad");
@@ -2447,7 +2473,7 @@ int main(int argc, char **argv) {
     wired_headphones = jack_type();
     if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
-                             {headset_input(), POLLIN, 0}};
+                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
@@ -2466,7 +2492,10 @@ int main(int argc, char **argv) {
             dirty = 0;
         }
         input[2].fd = fm_fd >= 0 ? fm_fd : play_fd >= 0 ? play_fd : fd_app;
-        int r = poll(input, 4,
+        input[4].fd = (js_used == 5 && !js_left) ? -1 : js_pipe;
+        input[5].fd = js_control;
+        int r = poll(input, 6,
+                     js_pid > 0 && js_control < 0 ? 10 :
                      headset_tap || zero_due ? 30 :
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
@@ -2492,6 +2521,8 @@ int main(int argc, char **argv) {
                 have_frame = dirty = 1;
             }
         }
+        if (js_control >= 0 && input[5].revents) js_status();
+        if (js_pipe >= 0 && input[4].revents) js_read();
         if (input[3].revents & (POLLERR | POLLHUP | POLLNVAL)) {
             close(input[3].fd);
             input[3].fd = -1;
@@ -2603,6 +2634,11 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        if (java_exit_deadline && tick >= java_exit_deadline) {
+            endjava();
+            if (page == JAVA) back();
+            dirty = 1;
+        }
         if (android_app && page == JAVA && !phone_state && !alerting)
             dirty |= mouse_update();
         if (zero_due && desktop_zero(0, 0)) dirty = 1;
@@ -2661,7 +2697,7 @@ int main(int argc, char **argv) {
                             marker.st_mtim.tv_nsec != unread_stat.st_mtim.tv_nsec)) {
                 if (!phone_state && !alerting) {
                     vibrate(200);
-                    if (!audio_pid && !fm_pid)
+                    if (!audio_pid && !fm_pid && !js_pid)
                         tone(sms_tone == 3 ? 4 : sms_tone, 0);
                 }
                 dirty = 1;
@@ -2808,7 +2844,8 @@ int main(int argc, char **argv) {
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
-            if(p==click_pid) click_pid=0;
+            if (p == js_pid) js_finished(status);
+            else if(p==click_pid) click_pid=0;
             else if (p == wifi_pid) {
                 wifi_done(WIFEXITED(status) ? WEXITSTATUS(status) : 1);
                 dirty = 1;

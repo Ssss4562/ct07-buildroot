@@ -92,7 +92,7 @@ static void player_screen(void) {
             box(0, 290 + j, W, 1, mix(0x9fe5fd, 0xf4faff, j * 8), 255);
     soft("Стоп", progress.paused ? "Пуск" : "Пауза", "Назад");
 }
-static int player_start(int fd, const char *name, int video) {
+static int spawn_player(int fd, int gain, int *control) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
         return -1;
@@ -105,7 +105,7 @@ static int player_start(int fd, const char *name, int video) {
             _exit(4);
         for (int i = 4; i < 4096; i++)
             close(i);
-        char volume[] = {'0' + level, 0};
+        char volume[] = {'0' + gain, 0};
         execl(CT07_PLAYER, "ct07-play", volume, (char *)0);
         _exit(4);
     }
@@ -114,7 +114,12 @@ static int player_start(int fd, const char *name, int video) {
         close(pair[0]);
         return -1;
     }
-    play_fd = pair[0];
+    *control = pair[0];
+    return p;
+}
+static int player_start(int fd, const char *name, int video) {
+    int p = spawn_player(fd, level, &play_fd);
+    if (p < 0) return -1;
     player_ready = frame_w = frame_h = 0;
     progress = (struct play_status){.video = video};
     show_controls = tick + 3000;

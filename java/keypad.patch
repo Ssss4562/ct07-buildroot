@@ -1,0 +1,51 @@
+--- a/org/recompile/mobile/MobilePlatform.java
++++ b/org/recompile/mobile/MobilePlatform.java
+@@ -53 +53,9 @@
+-	public int keyState = 0;
++	private int keyState, latched;
++	private final int[] held = new int[32];
++
++	public synchronized int pollKeyStates()
++	{
++		int state = keyState | latched;
++		latched = 0;
++		return state;
++	}
+@@ -125 +133 @@
+-	private void updateKeyState(int key, int val)
++	private synchronized void updateKeyState(int key, int val)
+@@ -133,0 +142 @@
++			case Mobile.NOKIA_SOFT3:
+@@ -144,3 +153,9 @@
+-		keyState |= mask;
+-		keyState ^= mask;
+-		if(val==1) { keyState |= mask; }
++		if (mask == 0) return;
++		int action = Integer.numberOfTrailingZeros(mask);
++		if (val == 1) {
++			held[action]++;
++			keyState |= mask;
++			latched |= mask;
++		} else if (held[action] > 0 && --held[action] == 0) {
++			keyState &= ~mask;
++		}
+--- a/javax/microedition/lcdui/game/GameCanvas.java
++++ b/javax/microedition/lcdui/game/GameCanvas.java
+@@ -69,3 +69 @@
+-		int t = Mobile.getPlatform().keyState;
+-		Mobile.getPlatform().keyState = 0;
+-		return t;
++		return Mobile.getPlatform().pollKeyStates();
+--- a/org/recompile/mobile/Mobile.java
++++ b/org/recompile/mobile/Mobile.java
+@@ -37 +37 @@
+-	private static Display display;
++	private static volatile Display display;
+--- a/javax/microedition/lcdui/Display.java
++++ b/javax/microedition/lcdui/Display.java
+@@ -44 +44 @@
+-	private Displayable current;
++	private volatile Displayable current;
+@@ -46 +46 @@
+-	private static Display display;
++	private static volatile Display display;

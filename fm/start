@@ -11,6 +11,8 @@ cd /run/ct07-wifi/fw/mt6627
 if ! sha256sum -c "$base/firmware.sha256" >/dev/null 2>&1; then
     if [ -f "$base/mt6627_fm_v1_patch.bin" ]; then
         cp "$base"/mt6627_fm_v1_*.bin .
+    elif [ -f /run/system-ready ]; then
+        cp /ct07-system/etc/firmware/mt6627/mt6627_fm_v1_*.bin .
     elif [ -f /etc/wmt-local ]; then
         grep -qx 'PARTNAME=system' /sys/class/block/mmcblk0p20/uevent
         mkdir -p /run/fm-source

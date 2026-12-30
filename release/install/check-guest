@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+trap 'echo FAILED; poweroff -f' EXIT
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /run
+mkdir -p /dev/block /run/fake /tmp /external_sd
+for b in vda vdb vdc vdd;do
+    size=$(cat /sys/class/block/$b/size)
+    case "$size" in
+      32768) p=7; start=60416; name=boot;;
+      2523136) p=20; start=360448; name=system;;
+      3668992) p=22; start=3702784; name=userdata;;
+      409600) mkdir /run/fake/mmcblk1p1
+        cat /sys/class/block/$b/dev >/run/fake/mmcblk1p1/dev
+        mount -t ext4 /dev/$b /external_sd
+        continue;;
+      *) exit 1;;
+    esac
+    n=mmcblk0p$p
+    mkdir /run/fake/$n
+    echo "$size" >/run/fake/$n/size
+    echo "$start" >/run/fake/$n/start
+    echo PARTNAME=$name >/run/fake/$n/uevent
+    cat /sys/class/block/$b/dev >/run/fake/$n/dev
+    ln -s /dev/$b /dev/block/$n
+    ln -s /dev/$b /dev/$n
+done
+mount -o bind /run/fake /sys/class/block
+install() { /external_sd/update-binary 3 1 /external_sd/install.zip; }
+if grep -q 'ct07.install=1' /proc/cmdline; then
+    echo 123 >/run/fake/mmcblk0p22/size
+    if install; then exit 1; fi
+    echo 3668992 >/run/fake/mmcblk0p22/size
+    install
+fi
+/etc/storage
+/etc/volume userdata
+/etc/jvm
+test -e /run/persistent
+test -e /run/internal-ready
+test -e /run/system-ready
+(cd /ct07-system && sha256sum -c /external_sd/hardware.sha256 >/dev/null)
+echo 'Firmware OK'
+/usr/bin/ct07 --preview o >/dev/null
+echo 'UI OK'
+/usr/bin/java -version
+if grep -q 'ct07.install=1' /proc/cmdline; then
+    echo a >/run/phone/id
+    echo b >/run/internal/id
+    echo c >/run/midlet/id
+else
+    test "$(cat /run/phone/id)" = a
+    test "$(cat /run/internal/id)" = b
+    test "$(cat /run/midlet/id)" = c
+    echo 'Persistence OK'
+fi
+sync
+trap - EXIT
+echo 'CT07 TEST PASSED'
+poweroff -f

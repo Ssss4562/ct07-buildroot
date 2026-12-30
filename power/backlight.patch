@@ -19,10 +19,7 @@
  		current_level = level;
 --- a/drivers/misc/mediatek/video/common/mtkfb.c
 +++ b/drivers/misc/mediatek/video/common/mtkfb.c
-@@ -2604,6 +2604,16 @@
-  * rows, excluding stride padding, into a DMA-safe MSB-first SPI buffer.
-  */
- static struct task_struct *ct07_console_task;
+@@ -1446,0 +1447,13 @@
 +static DECLARE_WAIT_QUEUE_HEAD(ct07_lcd_wait);
 +static bool ct07_lcd_lit = true;
 +
@@ -33,13 +30,29 @@
 +	if (on)
 +		wake_up_interruptible(&ct07_lcd_wait);
 +}
- 
- static int ct07_console_loop(void *arg)
- {
-@@ -2621,6 +2631,15 @@
- 		unsigned int x, y, stride, yoff, red, blue;
- 		bool dirty = false;
- 		msleep(100);
++
++#include "ct07-panel.h"
++
+@@ -1452,0 +1466,3 @@
++
++	if (cmd == CT07_PRESENT565)
++		return ct07_present(info, argp);
+@@ -2607 +2622,0 @@
+-
+@@ -2612 +2627,2 @@
+-	unsigned int age = 0, epoch = 0, sent = 0;
++	unsigned int epoch = 0, sent = 0;
++	unsigned long refresh = 0, fallback = HZ / 10;
+@@ -2622,2 +2638,16 @@
+-		bool dirty = false;
+-		msleep(100);
++		unsigned int first = 320, end = 0;
++		bool whole;
++
++		wait_event_interruptible_timeout(ct07_lcd_wait,
++			ACCESS_ONCE(ct07_pending) || kthread_should_stop(), fallback);
++		if (kthread_should_stop())
++			break;
 +		if (!ACCESS_ONCE(ct07_lcd_lit)) {
 +			sent = 0;
 +			wait_event_interruptible(ct07_lcd_wait,
@@ -49,6 +62,55 @@
 +			if (!ACCESS_ONCE(ct07_lcd_lit))
 +				continue;
 +		}
- 		if (!ct07_lcm_ready()) {
- 			pr_warn_once("[CT07v2] console waiting for LCM probe\n");
- 			continue;
+@@ -2625,0 +2656 @@
++			msleep(50);
+@@ -2628 +2659,2 @@
+-		if (info->state != FBINFO_STATE_RUNNING)
++		if (info->state != FBINFO_STATE_RUNNING) {
++			msleep(50);
+@@ -2629,0 +2662,6 @@
++		}
++
++		if (ct07_take_frame(tx, &first, &end)) {
++			fallback = HZ;
++			goto present;
++		}
+@@ -2653 +2691,2 @@
+-					dirty = true;
++					first = min(first, y);
++					end = y + 1;
+@@ -2657 +2696,9 @@
+-		if (!dirty && sent && epoch == ct07_lcm_spi_epoch && ++age < 50)
++		if (end)
++			fallback = HZ / 10;
++present:
++		if (!sent || epoch != ACCESS_ONCE(ct07_lcm_spi_epoch) ||
++		    time_after_eq(jiffies, refresh)) {
++			first = 0;
++			end = 320;
++		}
++		if (!end)
+@@ -2659,2 +2706,6 @@
+-		epoch = ct07_lcm_spi_epoch;
+-		ret = ct07_lcm_spi_send_rows((unsigned char *)tx, 0, 320, 240, true);
++		first &= ~31U;
++		end = ALIGN(end, 32);
++		whole = !first && end == 320;
++		epoch = ACCESS_ONCE(ct07_lcm_spi_epoch);
++		ret = ct07_lcm_spi_send_rows((unsigned char *)tx, first,
++					     end - first, 240, whole);
+@@ -2662,0 +2714 @@
++			ct07_errors++;
+@@ -2664 +2716,2 @@
+-			msleep(500);
++			fallback = HZ / 10;
++			msleep(100);
+@@ -2667 +2720,3 @@
+-		age = 0;
++		ct07_frames++;
++		if (whole)
++			refresh = jiffies + 5 * HZ;
+@@ -2669,2 +2724 @@
+-			pr_warn("[CT07v2] console -> SPI OK stride=%u yoff=%u dirty=%d\n",
+-				stride, yoff, dirty);
++			pr_info("[CT07v2] console -> SPI OK\n");

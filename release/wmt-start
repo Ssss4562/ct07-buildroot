@@ -3,13 +3,17 @@
 set -eu
 mkdir -p /run/ct07-wifi/fw /run/wmt-source
 grep -qx 'PARTNAME=system' /sys/class/block/mmcblk0p20/uevent
-mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/mmcblk0p20 /run/wmt-source
-trap 'umount /run/wmt-source' EXIT
+if [ -f /run/system-ready ]; then
+    root=/ct07-system
+else
+    root=/run/wmt-source
+    mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/mmcblk0p20 "$root"
+    trap 'umount "$root"' EXIT
+fi
 cd /run/ct07-wifi/fw
 while read -r hash file; do
-    cp "/run/wmt-source/etc/firmware/$file" "$file"
+    cp "$root/etc/firmware/$file" "$file"
 done </etc/wmt.sha256
 sha256sum -c /etc/wmt.sha256
-umount /run/wmt-source
-trap - EXIT
+if [ "$root" = /run/wmt-source ]; then umount "$root"; trap - EXIT; fi
 exec /etc/wmt-local

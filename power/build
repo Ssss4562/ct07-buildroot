@@ -8,6 +8,7 @@ if [[ ! -d work/kpower ]]; then
     echo 'bd36dee336c9004bfffa1318e39b14f8505b390ab1c13845c3e63327e38298c3  work/kpower/arch/arm64/boot/Image'|sha256sum -c -
     patch -d work/kpower -p1 <power/backlight.patch
 fi
+install -m644 power/panel.h work/kpower/drivers/misc/mediatek/video/common/ct07-panel.h
 cd work/kpower
 patch -R -p1 --dry-run --batch <"$root/power/backlight.patch"
 # Only the LED callback and framebuffer thread differ from v3 PCM #2. Keep the

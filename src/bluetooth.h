@@ -1,8 +1,11 @@
 static int bt_job, bt_saved[20];
+static unsigned char bt_mark[128];
+static int bt_marked, bt_files;
+static char bt_out[128][1080];
 static unsigned bt_size;
-static char bt_transfer[256], bt_peer[32], bt_out[1080];
+static char bt_transfer[256], bt_peer[32];
 static char bt_msg[96], bt_names[20][96];
-static int bt_ready, bt_scanning, bt_pair, bt_confirm, bt_visible, bt_count, bt_online, bt_audio;
+static int bt_scanning, bt_pair, bt_confirm, bt_visible, bt_count, bt_online, bt_audio;
 static void bt_poll(void) {
     int fd = open("/run/bt-key", O_NONBLOCK | O_WRONLY | O_CLOEXEC);
     bt_online = fd >= 0;
@@ -35,43 +38,52 @@ static void bt_poll(void) {
     if (page == BLUETOOTH && sel >= (bt_audio ? 2 : bt_ready ? bt_count + 4 : 1))
         sel = 0;
 }
-static void bt_send(char c) {
+static int bt_send(unsigned char c) {
     if (!physical_key || !real)
-        return;
+        return 0;
     int fd = open("/run/bt-key", O_NONBLOCK | O_WRONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        write(fd, &c, 1);
-        close(fd);
-    }
+    if (fd < 0)
+        return 0;
+    int ok = write(fd, &c, 1) == 1;
+    close(fd);
+    return ok;
 }
-static int bt_sending(void) { return *bt_out && depth > 0 && stack[depth - 1][0] == FILES; }
+static int bt_sending(void) { return bt_files && depth > 0 && stack[depth - 1][0] == FILES; }
 static void bt_panel(void) {
     header("Bluetooth", 0);
     if (bt_job) {
         selection(3, 57, 234, 217, 0);
         center(120, 84, 1, INK, bt_msg);
         center(120, 108, 0, INK, bt_peer);
-        wrap(bt_transfer, 134, 0, 207, 218, INK);
+        wrap(bt_transfer, 134, 0, 207, 199, INK);
         char bytes[36];
         snprintf(bytes, sizeof bytes, "%u байт", bt_size);
         center(120, 250, 1, INK, bytes);
-        soft("", bt_job == 2 ? "Принять" : "", "Отмена");
+        if (bt_job == 2)
+            center(120, 224, 0, INK, "Все до разъединения");
+        soft(bt_job == 2 ? "Все" : "", bt_job == 2 ? "Принять" : "", "Отмена");
         return;
     }
     if (bt_confirm || page == BT_PAIR) {
         selection(4, 64, 232, 193, 0);
         int idx = depth ? stack[depth - 1][1] - 4 : -1;
-        int sendfile = idx >= 0 && idx < bt_count && bt_saved[idx] && *bt_out && depth >= 2 &&
+        int sendfile = idx >= 0 && idx < bt_count && bt_saved[idx] && bt_files && depth >= 2 &&
                        stack[depth - 2][0] == FILES;
-        center(120, 99, 1, INK, bt_confirm ? bt_msg : sendfile ? "Отправить файл?" : "Подключить?");
+        center(120, 99, 1, INK,
+               bt_confirm ? bt_msg
+               : sendfile ? (bt_files > 1 ? "Отправить файлы?" : "Отправить файл?")
+                          : "Подключить?");
         if (bt_confirm) {
             center(120, 125, 0, INK, bt_peer);
             center(120, 157, 1, INK, "Код совпадает?");
             center(120, 189, 0, INK, "Сверь на двух устройствах");
         } else if (idx >= 0 && idx < bt_count) {
             wrap(bt_names[idx], 132, 1, 211, 172, INK);
-            if (sendfile)
-                wrap(strrchr(bt_out, '/') + 1, 193, 0, 211, 242, INK);
+            if (sendfile) {
+                char label[48];
+                snprintf(label, sizeof label, "Выбрано файлов: %d", bt_files);
+                wrap(bt_files > 1 ? label : strrchr(bt_out[0], '/') + 1, 193, 0, 211, 242, INK);
+            }
         }
         soft(bt_confirm || sendfile ? "" : "Аудио",
              bt_confirm ? "Да"

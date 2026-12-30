@@ -1,9 +1,29 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")"/..
 mkdir -p work/j/classes work/j/test
 cd work/j
-if [ ! -e classes/CT07.class ] || [ ../../java/CT07.java -nt classes/CT07.class ];then javac --release 8 -encoding UTF-8 -d classes $(find freej2me/src -name '*.java') ../../java/CT07.java;fi
+# Patch a disposable source copy. Leave the pinned FreeJ2ME checkout untouched.
+src=$(mktemp -d "$PWD/src.XXXXXX")
+trap 'rm -rf -- "$src"' EXIT
+cp -R freej2me/src/. "$src/"
+for file in org/recompile/mobile/{Mobile,MobilePlatform,PlatformGraphics,MIDletLoader} javax/microedition/midlet/MIDlet javax/microedition/lcdui/{Display,game/GameCanvas}; do
+    sed -i 's/\r$//' "$src/$file.java"
+done
+patch --batch -s -d "$src" -p1 <../../java/keypad.patch
+patch --batch -s -d "$src" -p1 <../../java/lifecycle.patch
+sed -i 's/[[:blank:]]*$//' "$src/org/recompile/mobile/PlatformGraphics.java"
+patch --batch -s -d "$src" -p1 <../../java/graphics.patch
+# MIDP network operations propagate checked I/O failures to applications.
+io="$src/javax/microedition/io"
+sed -i "s/);$/) throws java.io.IOException;/" "$io"/{Connection,InputConnection,OutputConnection,SocketConnection,SecureConnection}.java
+sed -i "/getSecurityInfo\|Response\|setRequest\|HeaderField\|Date\|Expiration\|LastModified/s/);$/) throws java.io.IOException;/" "$io"/{HttpConnection,HttpsConnection}.java
+sed -i "s/^\s*ConnectionNotFoundException(/    public ConnectionNotFoundException(/" "$io/ConnectionNotFoundException.java"
+cp -R ../../java/src/. "$src/"
+mkdir "$src/out"
+javac --release 8 -encoding UTF-8 -d "$src/out" $(find "$src" -name '*.java') ../../java/CT07.java
+rm -rf classes
+mv "$src/out" classes
 javac --release 8 -cp classes -d test ../../java/Keys.java
 jar cf me.jar -C classes . -C freej2me/resources .
 jar cfm Keys.jar ../../java/MANIFEST.MF -C test .

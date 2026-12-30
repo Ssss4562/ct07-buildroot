@@ -42,14 +42,25 @@ static pid_t worker = 0, jpid = 0;
 static unsigned char rgb[H * W * 3], pending[H * W * 3];
 #define ART_LAUNCH "/ct07-system/ct07-art/launch"
 static int have_frame, got, android_app, mre_app;
-static int64_t app_start;
+static int64_t app_start, java_exit_deadline;
 static void picture(void) {
     const unsigned char *p = rgb;
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++, p += 3)
             fb[y][x] = (p[0] << 16) | (p[1] << 8) | p[2];
 }
+#include "java-audio.h"
+static void request_java_exit(void) {
+    if (java_exit_deadline || fd_app < 0) return;
+    // EOF on the keypad side requests pauseApp/destroyApp. Continue receiving
+    // display data so an exit callback cannot block on a full screen socket.
+    shutdown(fd_app, SHUT_WR);
+    java_exit_deadline = tick + 3000;
+    js_interrupt();
+}
 static void endjava(void) {
+    java_exit_deadline = 0;
+    js_close();
     if (jpid > 0) {
         kill(jpid, SIGKILL);
         waitpid(jpid, NULL, 0);
@@ -64,18 +75,26 @@ static void endjava(void) {
     android_app = mre_app = 0;
 }
 static void java_key(int k, int up) {
-    if (fd_app < 0)
+    if (fd_app < 0 || java_exit_deadline)
         return;
     unsigned char data = k | (up ? 128 : 0);
     send(fd_app, &data, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
 }
 #include "keymouse.h"
 #define MRE_LAUNCH "/ct07-system/ct07-mre/ct07-mre"
-static void launch_app(int android, int vxp) {
+static void launch_app(int android, int vxp, int online) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
         info("Нет памяти");
         return;
+    }
+    int sound[2] = {-1, -1};
+    if (!android && vxp < 0 && !pipe2(sound, O_CLOEXEC)) {
+        if (fcntl(sound[0], F_SETFL, O_NONBLOCK) || fchown(sound[1], 11001, 11001)) {
+            close(sound[0]);
+            close(sound[1]);
+            sound[0] = sound[1] = -1;
+        }
     }
     pid_t p = fork();
     if (!p) {
@@ -101,16 +120,23 @@ static void launch_app(int android, int vxp) {
             int rc = system("/etc/jvm-live </dev/null >/run/jvm-live.log 2>&1");
             if (rc) _exit(WIFEXITED(rc) ? WEXITSTATUS(rc) : 125);
         }
-        if (setgroups(0, NULL) || setgid(11001) || setuid(11001) || chdir("/run/midlet"))
+        if (sound[1] >= 0 && (dup2(sound[1], 3) < 0 || fcntl(3, F_SETFD, 0))) _exit(125);
+        for (int i = sound[1] >= 0 ? 4 : 3; i < 4096; i++) close(i);
+        if (setgroups(0, NULL) || setgid(online ? 3003 : 11001) || setuid(11001) || chdir("/run/midlet"))
             _exit(125);
         setenv("HOME", "/run/midlet", 1);
         execl("/opt/jvm/jre/bin/java", "java", "-Xms8m", "-Xmx48m", "-Djava.awt.headless=true",
+              online ? "-Dct07.online=true" : "-Dct07.online=false",
+              sound[1] >= 0 ? "-Dct07.audio=true" : "-Dct07.audio=false",
               "-Duser.home=/run/midlet", "-cp", "/opt/jvm/me.jar", "CT07", "/run/ct07.jar",
               (char *)0);
         _exit(127);
     }
     close(pair[1]);
+    if (sound[1] >= 0) close(sound[1]);
+    js_pipe = sound[0];
     if (p < 0) {
+        js_close();
         close(pair[0]);
         info("Нет памяти");
         return;
@@ -125,9 +151,9 @@ static void launch_app(int android, int vxp) {
     go(JAVA);
 }
 static void launch_vm(int android) {
-    launch_app(android, -1);
+    launch_app(android, -1, 0);
 }
-static void midlet(int fd) {
+static void midlet(int fd, int online) {
     int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
     if (out < 0)
         return;
@@ -141,7 +167,7 @@ static void midlet(int fd) {
     if (n)
         info("Ошибка чтения JAR");
     else
-        launch_vm(0);
+        launch_app(0, -1, online);
 }
 static char rows[1500][160], urls[192][1024], history[10][1024];
 static int links[1500], nr, nu, hist;
@@ -243,7 +269,32 @@ static const char *files_root(void) {
         return "/run/phone/Music";
     return "/run/phone";
 }
+static void bt_clear_marks(void) {
+    memset(bt_mark,0,sizeof bt_mark);
+    bt_marked=0;
+}
+static void bt_mark_file(void) {
+    if (sel>=0 && sel<nf && !folder[sel]) {
+        bt_mark[sel]^=1;
+        bt_marked+=bt_mark[sel] ? 1 : -1;
+    }
+}
+static int bt_collect(void) {
+    bt_files=0;
+    for(int i=0;i<nf;i++) {
+        if(folder[i] || (bt_marked ? !bt_mark[i] : i!=sel))continue;
+        if(strpbrk(files[i],"\r\n") || strpbrk(path,"\r\n") ||
+           snprintf(bt_out[bt_files],sizeof bt_out[0],"%s/%s",path,files[i]) >= (int)sizeof bt_out[0]) {
+            bt_files=0;
+            return 0;
+        }
+        bt_files++;
+    }
+    return bt_files;
+}
 static void scan(void) {
+    bt_clear_marks();
+    bt_files=0;
     nf = 0;
     sel = 0;
     if (kind!=6 && kind!=9 && !strcmp(path, files_root())) {
@@ -300,7 +351,9 @@ static void browse(int type) {
     scan();
 }
 static void drawfiles(void) {
-    header(!strcmp(path, "/run/card") ? "F: Карта памяти"
+    char selected[64];
+    snprintf(selected,sizeof selected,"Выбрано: %d",bt_marked);
+    header(bt_marked ? selected : !strcmp(path, "/run/card") ? "F: Карта памяти"
            : !strcmp(path, "/run/internal") ? "E: Накопитель"
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
@@ -329,9 +382,10 @@ static void drawfiles(void) {
              : ends(files[i], ".jar") ? 7
                                       : 13,
              20, y + 18, 28);
+        if (bt_mark[i]) sprite(status_mark,26,y+24,17);
         text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
     }
-    soft("Обнов.", "Открыть", "Назад");
+    soft("Обнов.", bt_marked && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
 }
 static void import_nth(int fd) {
     char tmp[]="/run/phone/.nth.XXXXXX";
@@ -361,7 +415,9 @@ static void import_nth(int fd) {
     save();
     info("Тема применена");
 }
-static void openfile(void) {
+static void open_selected(int online);
+static void openfile(void) { open_selected(0); }
+static void open_selected(int online) {
     if (!nf || !real)
         return;
     char name[1100];
@@ -424,9 +480,9 @@ static void openfile(void) {
         if (access(MRE_LAUNCH, X_OK))
             info("MRE не установлен");
         else
-            launch_app(0, fd);
+            launch_app(0, fd, 0);
     } else if (ends(name, ".jar"))
-        midlet(fd);
+        midlet(fd, online);
     else if (ends(name, ".txt") || ends(name, ".log") || ends(name, ".md")) {
         hist = 0;
         go(READER);

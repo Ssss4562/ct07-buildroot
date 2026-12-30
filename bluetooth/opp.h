@@ -1,8 +1,8 @@
 #pragma once
-#include "obex.h"
-#include "classic/sdp_util.h"
 #include "classic/rfcomm.h"
 #include "classic/sdp_client_rfcomm.h"
+#include "classic/sdp_util.h"
+#include "obex.h"
 
 enum {
     OP_FIND = 1,
@@ -17,6 +17,9 @@ enum {
     OP_DONE
 };
 static struct {
+    FILE *list;
+    const char *accept_dir;
+    int total, completed;
     int state, out, channel, mtu, used, queued, offset, lastpct, has_id;
     uint16_t cid;
     bd_addr_t peer;
@@ -34,6 +37,8 @@ static int known(bd_addr_t a) {
 }
 static void op_finish(const char *msg) {
     btstack_run_loop_remove_timer(&op_timer);
+    if (op.list)
+        fclose(op.list);
     if (op.out >= 0)
         close(op.out);
     inbox_close(&incoming);
@@ -44,14 +49,15 @@ static void op_finish(const char *msg) {
         rfcomm_disconnect(cid);
     publish(msg);
 }
+static int op_idle(void) { return op.state == OP_DONE || (op.state == OP_READY && op.completed); }
 static void op_timeout(btstack_timer_source_t *t) {
     (void)t;
-    op_finish(op.state == OP_DONE ? NULL : "Время истекло");
+    op_finish(op_idle() ? NULL : "Время истекло");
 }
 static void op_touch(void) {
     btstack_run_loop_remove_timer(&op_timer);
     btstack_run_loop_set_timer_handler(&op_timer, op_timeout);
-    btstack_run_loop_set_timer(&op_timer, op.state == OP_DONE ? 2000 : 45000);
+    btstack_run_loop_set_timer(&op_timer, op.state == OP_DONE ? 2000 : op_idle() ? 12000 : 45000);
     btstack_run_loop_add_timer(&op_timer);
 }
 static void op_queue(int code, int n) {
@@ -69,7 +75,12 @@ static void op_progress(uint32_t done) {
         return;
     op.lastpct = pct;
     char msg[72];
-    snprintf(msg, sizeof msg, "%s  %d%%", op.out < 0 ? "Приём" : "Отправка", pct);
+    if (op.total > 1)
+        snprintf(msg, sizeof msg, "Отправка %d/%d  %d%%", op.completed + 1, op.total, pct);
+    else if (op.out < 0 && op.completed)
+        snprintf(msg, sizeof msg, "Приём №%d  %d%%", op.completed + 1, pct);
+    else
+        snprintf(msg, sizeof msg, "%s  %d%%", op.out < 0 ? "Приём" : "Отправка", pct);
     publish(msg);
 }
 static int op_id(void) {
@@ -79,7 +90,82 @@ static int op_id(void) {
     ob32(op.tx + 4, op.id);
     return 8;
 }
+static const char *op_roots[] = {"/run/internal/", "/run/card/", "/run/phone/"};
+// Recheck every component when its turn arrives, keeping just one file open.
+static int op_next(void) {
+    char path[1100];
+    if (!fgets(path, sizeof path, op.list))
+        return 0;
+    path[strcspn(path, "\n")] = 0;
+
+    int dir = -1;
+    char *s = NULL;
+    for (int j = 0; j < 3; j++) {
+        size_t len = strlen(op_roots[j]);
+        if (!strncmp(path, op_roots[j], len)) {
+            dir = open(op_roots[j], O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+            s = path + len;
+            break;
+        }
+    }
+    if (dir < 0)
+        goto fail;
+    char *part;
+    while ((part = strsep(&s, "/")) != NULL) {
+        if (!ob_name(part) || !strcmp(part, "data") || !strcmp(part, "JavaData")) {
+            close(dir);
+            goto fail;
+        }
+        int next = openat(dir, part,
+                          O_NOFOLLOW | O_RDONLY | O_NONBLOCK | O_CLOEXEC | (s ? O_DIRECTORY : 0));
+        close(dir);
+        dir = next;
+        if (dir < 0)
+            goto fail;
+        if (!s) {
+            strcpy(op.name, part);
+            break;
+        }
+    }
+    struct stat st;
+    if (fstat(dir, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > OPP_MAX) {
+        close(dir);
+        goto fail;
+    }
+    op.out = dir;
+    op.size = st.st_size;
+    op.sent = 0;
+    op.lastpct = -1;
+    return 1;
+fail:
+    return 0;
+}
+static int op_batch(FILE *list) {
+    op.list = list;
+    if (fseek(list, 0, SEEK_SET))
+        return 0;
+    char line[1100];
+    while (fgets(line, sizeof line, list)) {
+        size_t n = strcspn(line, "\n");
+        if (!n || n >= sizeof line - 1 || strchr(line, '\r') || ++op.total > 128)
+            return 0;
+    }
+    if (ferror(list) || !op.total || fseek(list, 0, SEEK_SET))
+        return 0;
+    return op_next();
+}
+static int op_put(void) {
+    int start = op_id();
+    int n = ob_metadata(op.tx + start, op.mtu - start, op.name, op.size);
+    if (n < 0)
+        return 0;
+    op.state = OP_META;
+    op_progress(0);
+    op_queue(2, start + n);
+    return 1;
+}
 static void op_client(void) {
+    char message[80];
     int code = op.rx[0];
     if (op.state == OP_CONNECT) {
         struct obex_headers h;
@@ -90,17 +176,23 @@ static void op_client(void) {
         op.id = h.connection;
         if (ob16(op.rx + 5) < (unsigned)op.mtu)
             op.mtu = ob16(op.rx + 5);
-        int start = op_id();
-        int n = ob_metadata(op.tx + start, op.mtu - start, op.name, op.size);
-        if (n < 0)
+        if (!op_put())
             goto fail;
-        op.state = OP_META;
-        op_queue(2, start + n);
         return;
     }
     if (op.state == OP_FINAL && code == 0xa0) {
+        ++op.completed;
+        if (op.completed < op.total) {
+            close(op.out);
+            op.out = -1;
+            if (!op_next() || !op_put())
+                goto fail;
+            return;
+        }
         op.state = OP_DONE;
-        publish("Файл отправлен");
+        char result[80];
+        snprintf(result, sizeof result, "Отправлено: %d", op.completed);
+        publish(result);
         op_queue(0x81, op_id());
         return;
     }
@@ -108,7 +200,7 @@ static void op_client(void) {
         op_finish(NULL);
         return;
     }
-    if (code != 0x90)
+    if (code != 0x90 || (op.state != OP_META && op.state != OP_DATA))
         goto fail;
     int start = op_id();
     int n = op.mtu - start - 3;
@@ -125,7 +217,8 @@ static void op_client(void) {
     op_queue(last ? 0x82 : 2, start + n + 3);
     return;
 fail:
-    op_finish("Отправка не удалась");
+    snprintf(message, sizeof message, "Ошибка. Отправлено %d/%d", op.completed, op.total);
+    op_finish(message);
 }
 static void op_reject(const char *why) {
     inbox_close(&incoming);
@@ -144,7 +237,7 @@ static void op_server(void) {
         return;
     }
     if (code == 0x81 || code == 0xff) {
-        if (op.state != OP_DONE)
+        if (!op_idle())
             publish("Передача отменена");
         inbox_close(&incoming);
         op.state = OP_DONE;
@@ -160,10 +253,19 @@ static void op_server(void) {
             goto fail;
         op.size = h.length;
         strcpy(op.name, h.name);
-        op.state = OP_OFFER;
-        op_touch();
-        publish("Принять файл?");
-        return;
+        op.lastpct = -1;
+        if (!op.accept_dir || op.completed >= 128) {
+            op.accept_dir = NULL;
+            op.state = OP_OFFER;
+            op_touch();
+            publish("Принять файл?");
+            return;
+        }
+        if (!inbox_begin(&incoming, op.accept_dir, op.name, op.size)) {
+            op_reject("Проверьте память E");
+            return;
+        }
+        op.state = OP_SAVE;
     }
     if ((*h.name && strcmp(h.name, op.name)) || (h.has_size && h.length != op.size))
         goto fail;
@@ -171,8 +273,12 @@ static void op_server(void) {
     if (!inbox_write(&incoming, h.body, h.bytes, last))
         goto fail;
     if (last) {
-        op.state = OP_DONE;
-        publish("Принято в E:/Bluetooth");
+        // PUT completes one object. Keep the same session for another offer.
+        op.state = OP_READY;
+        ++op.completed;
+        char result[96];
+        snprintf(result, sizeof result, "Принято: %d  E:/Bluetooth", op.completed);
+        publish(result);
     } else
         op_progress(incoming.done);
     op_queue(last ? 0xa0 : 0x90, 3);
@@ -188,6 +294,8 @@ static void op_accept_to(int yes, const char *directory) {
     else if (!directory || !inbox_begin(&incoming, directory, op.name, op.size))
         op_reject("Проверьте память E");
     else {
+        if (yes == 2 && op.completed < 128)
+            op.accept_dir = directory;
         op.state = OP_SAVE;
         op_server();
     }
@@ -276,7 +384,7 @@ static void op_event(uint8_t type, uint16_t channel, uint8_t *p, uint16_t n) {
     case RFCOMM_EVENT_CHANNEL_CLOSED:
         if (rfcomm_event_channel_closed_get_rfcomm_cid(p) == op.cid) {
             op.cid = 0;
-            op_finish(op.state == OP_DONE ? NULL : "Соединение прервано");
+            op_finish(op_idle() ? NULL : "Соединение прервано");
             publish(NULL);
         }
         break;
@@ -303,54 +411,16 @@ static void op_send(int i) {
         publish("Сначала сопряжение");
         return;
     }
-    char path[1100];
     FILE *f = fopen("/run/bt-outbox", "r");
     if (!f) {
         publish("Выберите файл");
         return;
     }
-    int ok = fgets(path, sizeof path, f) != NULL;
-    fclose(f);
     unlink("/run/bt-outbox");
-    if (!ok || strpbrk(path, "\r\n"))
-        goto fail;
-    const char *roots[] = {"/run/internal/", "/run/card/", "/run/phone/"};
-    int dir = -1;
-    char *s = NULL;
-    for (int j = 0; j < 3; j++) {
-        size_t len = strlen(roots[j]);
-        if (!strncmp(path, roots[j], len)) {
-            dir = open(roots[j], O_DIRECTORY | O_RDONLY | O_CLOEXEC);
-            s = path + len;
-            break;
-        }
+    if (!op_batch(f)) {
+        op_finish("Файл недоступен");
+        return;
     }
-    if (dir < 0)
-        goto fail;
-    char *part;
-    while ((part = strsep(&s, "/")) != NULL) {
-        if (!ob_name(part) || !strcmp(part, "data") || !strcmp(part, "JavaData")) {
-            close(dir);
-            goto fail;
-        }
-        int next = openat(dir, part,
-                          O_NOFOLLOW | O_RDONLY | O_NONBLOCK | O_CLOEXEC | (s ? O_DIRECTORY : 0));
-        close(dir);
-        dir = next;
-        if (dir < 0)
-            goto fail;
-        if (!s) {
-            strcpy(op.name, part);
-            break;
-        }
-    }
-    struct stat st;
-    if (fstat(dir, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > OPP_MAX) {
-        close(dir);
-        goto fail;
-    }
-    op.out = dir;
-    op.size = st.st_size;
     op.state = OP_FIND;
     memcpy(op.peer, found[i], 6);
     publish("Поиск службы OPP");
@@ -358,9 +428,6 @@ static void op_send(int i) {
     if (sdp_client_query_rfcomm_channel_and_name_for_service_class_uuid(op_service, op.peer,
                                                                         0x1105))
         op_finish("Bluetooth занят");
-    return;
-fail:
-    publish("Файл недоступен");
 }
 #define OPP_CHANNEL 9
 static int op_init(void) {

@@ -1,0 +1,26 @@
+#!/bin/bash
+# Count successful SPI transactions, not Java paint calls or DSI interrupts.
+set -euo pipefail
+adb -s "${ANDROID_SERIAL:-CT07BR01}" shell '
+set -e
+cd /sys/module/mtkfb/parameters
+test -r ct07_frames || { echo "No CT07 panel counters" >&2; exit 1; }
+for n in 0 1 2 3 4 5 6 7 8 9 10; do
+    read t rest </proc/uptime
+    read sent <ct07_frames
+    read drop <ct07_replaced
+    read errors <ct07_errors
+    echo "$t $sent $drop $errors"
+    [ "$n" = 10 ] || sleep 1
+done
+' | tr -d '\r' | awk '
+NF==4 && $1 ~ /^[0-9.]+$/ {
+    if (!n) { start=$1; base=$2; skipped=$3; errors=$4 }
+    else printf "%2d  %5.1f fps   replaced %d   errors %d\n", n, ($2-last)/($1-t), $3-d, $4-e
+    n++; t=$1; last=$2; d=$3; e=$4
+    fflush()
+}
+END {
+    if (n != 11) exit 1
+    printf "SPI: %d frames in %.2fs, %.1f fps, %d replaced, %d errors\n",last-base,t-start,(last-base)/(t-start),d-skipped,e-errors
+}'

@@ -7,16 +7,20 @@ list=/usr/lib/ct07-camera/camera-files.sha256
 grep -qx 'PARTNAME=system' /sys/class/block/mmcblk0p20/uevent
 test -s "$list"
 mkdir -p source libs/system
-mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/mmcblk0p20 source
-trap 'umount source' EXIT
+if [ -f /run/system-ready ]; then
+    root=/ct07-system
+else
+    root=source
+    mount -t ext4 -o ro,noload,nodev,nosuid,noexec /dev/mmcblk0p20 source
+    trap 'umount source' EXIT
+fi
 while read -r hash file; do
     case "$file" in ./lib/*|./vendor/lib/*|./bin/linker) ;; *) exit 2;; esac
-    test -f "source/$file"
-    test ! -L "source/$file"
+    test -f "$root/$file"
+    test ! -L "$root/$file"
     mkdir -p "libs/system/${file%/*}"
-    cp "source/$file" "libs/system/$file"
+    cp "$root/$file" "libs/system/$file"
 done <"$list"
-umount source
-trap - EXIT
+if [ "$root" = source ]; then umount source; trap - EXIT; fi
 (cd libs/system && sha256sum -c "$list" >/dev/null)
 chmod 755 libs/system/bin/linker

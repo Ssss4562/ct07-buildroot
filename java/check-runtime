@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/j/check
+javac --release 8 -cp work/j/me.jar -d work/j/check java/{CheckNetwork,CheckMedia}.java
+run_check() {
+    timeout 20 java -ea -Djava.awt.headless=true -cp work/j/me.jar:work/j/check "$@"
+}
+run_check CheckMedia
+run_check CheckNetwork
+run_check -Dct07.online=true CheckNetwork
+mkdir -p work/j/save-test
+javac --release 8 -cp work/j/me.jar -d work/j/save-test java/CheckSave.java
+sed 's/Keypad/SaveTest/g;s/Keys/CheckSave/g' java/MANIFEST.MF >work/j/save-test.mf
+jar cfm work/j/save-test.jar work/j/save-test.mf -C work/j/save-test .
+timeout 25 python3 - <<'PY'
+from pathlib import Path
+import tempfile, subprocess
+j=Path("work/j").resolve()
+with tempfile.TemporaryDirectory() as home:
+    store=Path(home, "rms/SaveTest/game")
+    store.parent.mkdir(parents=True)
+    store.write_bytes(bytes.fromhex("000100010000"))
+    for launch in range(2):
+        with subprocess.Popen(["java", "-Djava.awt.headless=true", "-cp", j/"me.jar", "CT07", j/"save-test.jar"],
+                cwd=home, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as p:
+            log=[]
+            for line in p.stderr:
+                log.append(line)
+                if b"RMS READY" in line: break
+            _, end=p.communicate(timeout=6)
+            result=b"".join(log)+end
+            assert p.returncode==0 and b"RMS EXIT SAVED" in result, result
+            assert (b"RMS RESTORED" in result) == bool(launch), result
+    print("RMS legacy header, empty records, deletion, exit save and second JVM OK")
+PY
