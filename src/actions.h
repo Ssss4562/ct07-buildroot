@@ -109,7 +109,14 @@ static void remove_record(void) {
 }
 static void set_mp3(void) {
     const char *tmp = "/run/phone/.ring.new";
-    int src = open(selected_ring, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int src = open(selected_ring, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    struct stat st;
+    if (src < 0 || fstat(src, &st) || !S_ISREG(st.st_mode) || st.st_size > (16 << 20)) {
+        if (src >= 0) close(src);
+        back();
+        info("Файл недоступен или больше 16 МБ");
+        return;
+    }
     int dst = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     char b[8192];
     int ok = src >= 0 && dst >= 0;
@@ -133,13 +140,29 @@ static void set_mp3(void) {
             ok = 0;
     }
     back();
-    if (!ok || !written || rename(tmp, clips[3])) {
+    if (ok && written) {
+        pid_t probe = fork();
+        if (!probe) {
+            alarm(3);
+            execl("/usr/bin/chime", "chime", "--probe", tmp, (char *)0);
+            _exit(127);
+        }
+        int status;
+        if (probe < 0 || waitpid(probe, &status, 0) != probe || status) {
+            unlink(tmp);
+            info("Не удалось прочитать MP3");
+            return;
+        }
+    }
+    if (!ok || !written || rename(tmp, clips[3 + import_sms])) {
         unlink(tmp);
         info("Ошибка копирования");
         return;
     }
-    ringtone = 3;
+    if (import_sms) sms_tone = 3;
+    else ringtone = 3;
     save();
-    back();
-    info("Мелодия сохранена");
+    if (kind == 4) back();
+    if (page == RING_LIST || page == SMS_LIST) sel = 3;
+    info(import_sms ? "Сигнал SMS сохранён" : "Мелодия сохранена");
 }

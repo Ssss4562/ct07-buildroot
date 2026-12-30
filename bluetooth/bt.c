@@ -100,22 +100,48 @@ static btstack_timer_source_t timer;
 static btstack_tlv_posix_t tlv;
 static void publish(const char *msg);
 #include "stream.h"
+#include "opp.h"
+static int inbound;
+static void remember_peers(void) {
+    btstack_link_key_iterator_t it;
+    bd_addr_t peer;
+    link_key_t key;
+    link_key_type_t type;
+    if (!gap_link_key_iterator_init(&it))
+        return;
+    while (count < 20 && gap_link_key_iterator_get_next(&it, peer, key, &type)) {
+        int i = 0;
+        while (i < count && memcmp(found[i], peer, 6))
+            i++;
+        if (i == count) {
+            memcpy(found[count], peer, 6);
+            snprintf(labels[count++], 96, "%s", bd_addr_to_str(peer));
+        }
+    }
+    gap_link_key_iterator_done(&it);
+}
 static void publish(const char *msg) {
     if (msg)
         snprintf(status, sizeof status, "%s", msg);
     FILE *f = fopen("/run/bt.new", "w");
     if (!f)
         return;
-    fprintf(f, "%d %d %d %d %d %d\n%s\n", ready, searching, pairing, confirm, visible, stream.live,
-            status);
+    fprintf(f, "%d %d %d %d %d %d %d %u\n%s\n%s\n%s\n", ready, searching, pairing, confirm, visible,
+            stream.live,
+            op.state == OP_OFFER              ? 2
+            : op.state && op.state != OP_DONE ? 1
+                                              : 0,
+            op.size, status, op.name, bd_addr_to_str(op.state ? op.peer : target));
     for (int i = 0; i < count; i++)
-        fprintf(f, "%s\n", labels[i]);
+        fprintf(f, "%d%s\n", known(found[i]), labels[i]);
     fclose(f);
     rename("/run/bt.new", "/run/bt");
 }
 static void hide(btstack_timer_source_t *t) {
     (void)t;
     visible = 0;
+    if (!pairing)
+        gap_set_bondable_mode(0);
     gap_discoverable_control(0);
     gap_connectable_control(0);
     publish(NULL);
@@ -135,6 +161,7 @@ static void handle(uint8_t t, uint16_t ch, uint8_t *p, uint16_t n) {
             const btstack_tlv_t *impl =
                 btstack_tlv_posix_init_instance(&tlv, "/run/phone/.bt-keys");
             hci_set_link_key_db(btstack_link_key_db_tlv_get_instance(impl, &tlv));
+            remember_peers();
             publish("Включён");
         } else if (btstack_event_state_get_state(p) == HCI_STATE_OFF) {
             unlink("/run/bt");
@@ -169,10 +196,15 @@ static void handle(uint8_t t, uint16_t ch, uint8_t *p, uint16_t n) {
         break;
     case GAP_EVENT_INQUIRY_COMPLETE:
         searching = 0;
+        remember_peers();
         publish(count ? "Выбери устройство" : "Ничего не найдено");
         break;
     case HCI_EVENT_USER_CONFIRMATION_REQUEST:
         hci_event_user_confirmation_request_get_bd_addr(p, a);
+        if (!pairing && visible && !op.state && !stream.cid && !searching) {
+            memcpy(target, a, 6);
+            inbound = pairing = 1;
+        }
         if (!pairing || memcmp(target, a, 6)) {
             gap_ssp_confirmation_negative(a);
             break;
@@ -186,6 +218,28 @@ static void handle(uint8_t t, uint16_t ch, uint8_t *p, uint16_t n) {
         snprintf(b, sizeof b, "Код %06u",
                  (unsigned)hci_event_user_passkey_notification_get_numeric_value(p));
         publish(b);
+        break;
+    case HCI_EVENT_SIMPLE_PAIRING_COMPLETE:
+        hci_event_simple_pairing_complete_get_bd_addr(p, a);
+        if (inbound && !memcmp(target, a, 6)) {
+            inbound = pairing = confirm = 0;
+            gap_set_bondable_mode(visible);
+            if (!hci_event_simple_pairing_complete_get_status(p)) {
+                int i = 0;
+                while (i < count && memcmp(found[i], a, 6))
+                    i++;
+                if (i == count && count < 20) {
+                    memcpy(found[count], a, 6);
+                    snprintf(labels[count++], 96, "%s", bd_addr_to_str(a));
+                }
+                publish("Сопряжено");
+            } else
+                publish("Нет сопряжения");
+        }
+        break;
+    case HCI_EVENT_LINK_KEY_NOTIFICATION:
+        remember_peers();
+        publish(NULL);
         break;
     case HCI_EVENT_PIN_CODE_REQUEST:
         hci_event_pin_code_request_get_bd_addr(p, a);
@@ -207,6 +261,8 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
     if (read(ipc, &k, 1) != 1)
         return;
     if (k == 'q') {
+        if (op.state)
+            op_finish(NULL);
         stop_audio();
         unlink("/run/bt");
         alarm(4);
@@ -224,6 +280,14 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         publish(k == 'y' ? "Подтверждение…" : "Отмена");
         return;
     }
+    if (op.state) {
+        if (op.state == OP_OFFER && (k == 'Y' || k == 'N'))
+            op_accept_to(k == 'Y',
+                         access("/run/internal-ready", F_OK) ? NULL : "/run/internal/Bluetooth");
+        else if (k == 'X')
+            op_finish("Отменено");
+        return;
+    }
     if (k == 'x' && stream.cid) {
         audio_failed("Наушники отключены");
         return;
@@ -232,12 +296,17 @@ static void key(btstack_data_source_t *src, btstack_data_source_callback_type_t 
         return;
     if (pairing || searching)
         return;
+    if (k >= 160 && k < 160 + count) {
+        op_send(k - 160);
+        return;
+    }
     if (k == 'v') {
         if (visible) {
             btstack_run_loop_remove_timer(&timer);
             hide(&timer);
         } else {
             visible = 1;
+            gap_set_bondable_mode(1);
             gap_connectable_control(1);
             gap_discoverable_control(1);
             btstack_run_loop_set_timer_handler(&timer, hide);
@@ -320,13 +389,13 @@ int main(int argc, char **argv) {
     btstack_run_loop_init(btstack_run_loop_posix_get_instance());
     hci_init(&transport, NULL);
     l2cap_init();
-    if (audio_init())
+    if (audio_init() || op_init())
         return 8;
     static btstack_packet_callback_registration_t cb;
     cb.callback = handle;
     hci_add_event_handler(&cb);
     gap_set_local_name("Ctyon CT07");
-    gap_set_class_of_device(0x080204);
+    gap_set_class_of_device(0x180204);
     gap_ssp_set_io_capability(SSP_IO_CAPABILITY_DISPLAY_YES_NO);
     gap_ssp_set_auto_accept(0);
     gap_set_bondable_mode(0);

@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/fm
+work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -Os -Wall -Wextra -Werror -s fm/receiver.c -lasound -o work/fm/ct07-fm

@@ -52,7 +52,7 @@ static int usb_can_prompt(void) {
     if (booting || phone_state || alerting || worker || jpid || audio_pid || cam_pid || call_pending)
         return 0;
     switch (page) {
-    case LOCK: case GPS_PANEL: case ADB_TRUST: case ADB_FORGET: case VIEWFINDER: case JAVA: case AUDIO: case DEVICE_ID: case RESTART: case POWER_OFF: case POWER_MENU:
+    case LOCK: case FM_PANEL: case GPS_PANEL: case ADB_TRUST: case ADB_FORGET: case VIEWFINDER: case JAVA: case AUDIO: case DEVICE_ID: case RESTART: case POWER_OFF: case POWER_MENU:
     case REMOVE: case SMS_WAIT: case SMS_CONFIRM: case USSD_WAIT: case USSD_CHECK:
     case DIAL_CONFIRM: case STK_CONFIRM: case STK_MENU: case BT_PAIR:
     case EDITOR: case NUMBER: case SMS_TO:

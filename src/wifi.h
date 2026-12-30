@@ -4,6 +4,26 @@ static void edit(int);
 static char wifi_profiles[32][96], wifi_ssid[32][130], wifi_choice[130];
 static int profile_count, profile_ids[32], wifi_auth[32], wifi_open;
 static int64_t wifi_scanned;
+static pid_t wifi_pid;
+static int wifi_starting, wifi_leaving, wifi_replace = -1;
+static void wifi_run(const char *op, int id) {
+    if (wifi_pid)
+        return;
+    wifi_starting = !strcmp(op, "init");
+    wifi_leaving = !strcmp(op, "off");
+    wifi_pid = fork();
+    if (!wifi_pid) {
+        char n[16], old[16];
+        snprintf(n, sizeof n, "%d", id);
+        snprintf(old, sizeof old, "%d", wifi_replace);
+        execl("/usr/bin/ct07-connect", "ct07-connect", op, id < 0 ? NULL : n, old, (char *)0);
+        _exit(127);
+    }
+    if (wifi_pid < 0) {
+        wifi_pid = 0;
+        info("Ошибка запуска");
+    }
+}
 static int wifi_command(const char *cmd, char *out, size_t size) {
     struct sockaddr_un here = {.sun_family = AF_UNIX}, peer = {.sun_family = AF_UNIX};
     int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
@@ -64,6 +84,13 @@ static void wifi_list(void) {
 }
 static void wifi_scan(void) {
     char reply[64] = {0};
+    if (real && !wifi_command("PING", reply, sizeof reply)) {
+        if (!access("/run/joining", F_OK))
+            wifi_scanned = tick + 1200;
+        else
+            wifi_run("init", -1);
+        return;
+    }
     if (real && (wifi_command("SCAN", reply, sizeof reply) || !strncmp(reply, "FAIL-BUSY", 9)))
         wifi_scanned = tick + 3200;
     else if (real)
@@ -131,12 +158,5 @@ static void wifi_join_new(void) {
         info("Ошибка сети Wi-Fi");
         return;
     }
-    char n[12];
-    snprintf(n, sizeof n, "%d", id);
-    pid_t pid = fork();
-    if (!pid) {
-        execl("/etc/connect", "connect", n, (char *)0);
-        _exit(127);
-    }
-    info(pid < 0 ? "Ошибка запуска" : "Подключение Wi-Fi…");
+    wifi_run("new", id);
 }

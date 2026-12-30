@@ -11,5 +11,5 @@ fi
 cd work/bt
 "$root"/work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$root/bluetooth" -Isrc -Iplatform/posix -Iplatform/embedded -I3rd-party/rijndael -s "$root"/bluetooth/bt.c src/{btstack_memory,btstack_memory_pool,btstack_run_loop,btstack_run_loop_base,btstack_linked_list,btstack_util,btstack_tlv,hci,hci_cmd,hci_dump,ad_parser,l2cap,l2cap_signaling}.c src/classic/btstack_link_key_db_tlv.c platform/posix/{btstack_run_loop_posix,btstack_tlv_posix}.c \
   -I3rd-party/bluedroid/{encoder,decoder}/include \
-  src/classic/{sdp_client,sdp_server,sdp_util,avdtp_util,avdtp,avdtp_initiator,avdtp_acceptor,avdtp_source,a2dp,a2dp_source,btstack_sbc_bluedroid}.c \
+  src/classic/{rfcomm,sdp_client_rfcomm,sdp_client,sdp_server,sdp_util,avdtp_util,avdtp,avdtp_initiator,avdtp_acceptor,avdtp_source,a2dp,a2dp_source,btstack_sbc_bluedroid}.c \
   3rd-party/bluedroid/encoder/srce/*.c src/btstack_ring_buffer.c -o ../ctbt

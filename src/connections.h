@@ -35,38 +35,62 @@ static void wifi_action(int action) {
         sel = 2;
         return;
     }
-    int id = action >= 3 && action - 3 < profile_count ? profile_ids[action - 3] : -1;
-    if (action >= 3 && action - 3 < profile_count && id < 0) {
-        int i = action - 3;
-        if (wifi_auth[i] == 2) { info("Тип защиты не поддерживается"); return; }
-        strcpy(wifi_choice, wifi_ssid[i]);
-        wifi_open = !wifi_auth[i];
-        if (wifi_open) wifi_join_new();
-        else { edit(5); mode = 2; }
+    if (wifi_pid)
         return;
-    }
-    pid_t p = fork();
-    if (p < 0) {
-        info("Ошибка запуска");
-        return;
-    }
-    if (!p) {
-        if (!action && wifi) {
-            system("wpa_cli -i wlan0 disconnect >/dev/null && ip addr flush dev wlan0");
-            _exit(0);
-        }
-        if (id >= 0) {
-            char cmd[96];
-            snprintf(cmd, sizeof cmd, "wpa_cli -i wlan0 select_network %d >/dev/null", id);
-            if (system(cmd))
-                _exit(1);
+    if (action == 0) {
+        if (wifi)
+            wifi_run("off", -1);
+        else if (!profile_count || profile_ids[0] < 0) {
+            if (profile_count)
+                sel = 3;
+            else
+                wifi_scan();
+            info("Выберите сеть из списка");
         } else
-            system("wpa_cli -i wlan0 enable_network all >/dev/null 2>&1; wpa_cli -i wlan0 "
-                   "reconnect >/dev/null 2>&1");
-        execl("/etc/connect", "connect", (char *)0);
-        _exit(127);
+            wifi_run("auto", -1);
+        return;
     }
-    info(!action && wifi ? "Отключение Wi-Fi…" : "Подключение Wi-Fi…");
+    int i = action - 3;
+    if (i < 0 || i >= profile_count)
+        return;
+    if (profile_ids[i] >= 0) {
+        wifi_run("saved", profile_ids[i]);
+        return;
+    }
+    if (wifi_auth[i] == 2) {
+        info("Тип защиты не поддерживается");
+        return;
+    }
+    strcpy(wifi_choice, wifi_ssid[i]);
+    wifi_replace = -1;
+    wifi_open = !wifi_auth[i];
+    if (wifi_open)
+        wifi_join_new();
+    else {
+        edit(5);
+        mode = 2;
+    }
+}
+static void wifi_done(int code) {
+    wifi_pid = 0;
+    stats();
+    if (page != WIFI_PANEL)
+        return;
+    wifi_list();
+    if (sel >= profile_count + 3)
+        sel = 2;
+    if (code) {
+        info(code == 4   ? "Нет соединения. Проверьте пароль и сигнал."
+             : code == 5 ? "Сеть не выдала IP"
+             : code == 3 ? "Выберите сеть из списка"
+             : code == 6 ? "Идёт подключение"
+                         : "Ошибка Wi-Fi");
+    } else if (wifi_starting)
+        wifi_scan();
+    else if (wifi_leaving)
+        info("Wi-Fi отключён");
+    else
+        wifi_details();
 }
 static void slot_info(int slot) {
     if (real)
@@ -77,7 +101,9 @@ static void slot_info(int slot) {
         snprintf(signal, sizeof signal, "Сигнал %d dBm", s->csq * 2 - 113);
     char detail[240];
     snprintf(detail, sizeof detail, "SIM%d  %s\n%s\n%s\n%s", slot, card_name(s->card),
-             s->reg == 1 ? "Домашняя сеть" : s->reg == 5 ? "Роуминг" : s->network,
+             s->reg == 1   ? "Домашняя сеть"
+             : s->reg == 5 ? "Роуминг"
+                           : s->network,
              s->online ? s->network : "", signal);
     info(detail);
 }

@@ -20,7 +20,8 @@ static void finish(int sig) {
 int main(int argc, char **argv) {
     if (argc != 3 || access("/etc/ct07-buildroot", F_OK))
         return 2;
-    int level = atoi(argv[1]);
+    int probe = !strcmp(argv[1], "--probe");
+    int level = probe ? 1 : atoi(argv[1]);
     if (level < 1 || level > 5)
         return 2;
     signal(SIGTERM, finish);
@@ -50,6 +51,13 @@ int main(int argc, char **argv) {
         format != MPG123_ENC_SIGNED_16 || channels < 1 || channels > 2 || rate < 8000 ||
         rate > 48000)
         goto done;
+    if (probe) {
+        short buffer[1024];
+        size_t bytes = 0;
+        int r = mpg123_read(dec, (unsigned char *)buffer, sizeof buffer, &bytes);
+        rc = !bytes || (r != MPG123_OK && r != MPG123_DONE);
+        goto done;
+    }
     if (stop || snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0)
         goto done;
     if (media_volume(level))
@@ -57,6 +65,8 @@ int main(int argc, char **argv) {
     if (snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, channels,
                            rate, 1, 100000) < 0)
         goto done;
+    // Bound a custom notification even if the user picks a whole song.
+    long remaining = !strcmp(argv[2], "/run/phone/.sms.mp3") ? 5 * rate : -1;
     while (!stop) {
         short buffer[1024];
         size_t bytes = 0;
@@ -70,6 +80,10 @@ int main(int argc, char **argv) {
             }
         }
         int left = bytes / (2 * channels);
+        if (remaining >= 0) {
+            if (left > remaining) left = remaining;
+            remaining -= left;
+        }
         short *p = buffer;
         while (left > 0 && !stop) {
             int n = snd_pcm_writei(pcm, p, left);
@@ -81,7 +95,7 @@ int main(int argc, char **argv) {
             left -= n;
             played = 1;
         }
-        if (r == MPG123_DONE) {
+        if (r == MPG123_DONE || remaining == 0) {
             rc = !played;
             break;
         }

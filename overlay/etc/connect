@@ -1,65 +1,89 @@
 #!/bin/sh
-# Read only the saved WPA configuration from the installed v3 on request.
+# One owner per connection attempt and one DHCP lease manager for wlan0.
 set -eu
 umask 077
-mkdir /run/joining || exit 1
+mkdir /run/joining || exit 6
 exec >/run/wifi.log 2>&1
 trap 'rmdir /run/joining' EXIT
-mkdir -p /run/ct07-wifi /run/v3 /run/wpa_supplicant
+mkdir -p /run/ct07-wifi /run/wpa_supplicant
 cd /run/ct07-wifi
-if [ -e /run/persistent ];then
- cp /run/installed/opt/ct07-desktop/wifi/wifi.conf wifi.conf
- chmod 600 wifi.conf
-elif [ ! -s wifi.conf ]; then
- test ! -e /etc/ct07-volumes
- grep -q '^PARTNAME=userdata$' /sys/class/block/mmcblk0p22/uevent
- mount -t ext4 -o ro,noload,noexec,nosuid,nodev /dev/mmcblk0p22 /run/v3
- trap 'umount /run/v3; rmdir /run/joining' EXIT
- test -f /run/v3/etc/ct07-root
- cp /run/v3/opt/ct07-desktop/wifi/wifi.conf wifi.conf
- chmod 600 wifi.conf
- umount /run/v3
- trap 'rmdir /run/joining' EXIT
+saved=/run/installed/opt/ct07-desktop/wifi/wifi.conf
+mode=${1:-auto}
+id=${2:-}
+old=${3:--1}
+wpa() { wpa_cli -i wlan0 "$@"; }
+stop_dhcp() {
+    # Older builds could leave several clients, only the last has a pidfile.
+    for p in $(pidof udhcpc || :); do
+        case "$(tr '\000' ' ' < /proc/"$p"/cmdline 2>/dev/null || :)" in
+            *" -i wlan0 "*) kill "$p" 2>/dev/null || :;;
+        esac
+    done
+    ip addr flush dev wlan0
+}
+if [ "$mode" = off ]; then
+    wpa disconnect | grep -qx OK
+    stop_dhcp
+    exit 0
 fi
 if [ ! -e /sys/class/net/wlan0 ]; then
- cp -R /opt/wmt/* .
- sh /etc/wmt-start
- printf 1 >/dev/wmtWifi
+    if ! pidof launcher >/dev/null; then
+        cp -R /opt/wmt/* .
+        sh /etc/wmt-start
+    fi
+    printf 1 >/dev/wmtWifi
 fi
 for i in $(seq 1 15); do [ ! -e /sys/class/net/wlan0 ] || break; sleep 1; done
 ip link set wlan0 up
-if ! pidof wpa_supplicant;then
- sed -i '/^update_config=/d' wifi.conf
- echo 'update_config=1' >>wifi.conf
- wpa_supplicant -B -i wlan0 -D nl80211 -c /run/ct07-wifi/wifi.conf
+if ! wpa ping 2>/dev/null | grep -qx PONG; then
+    if [ -e /run/persistent ] && [ -s "$saved" ]; then
+        cp "$saved" wifi.conf
+    elif [ ! -s wifi.conf ]; then
+        echo 'ctrl_interface=/run/wpa_supplicant' >wifi.conf
+    fi
+    chmod 600 wifi.conf
+    sed -i '/^update_config=/d' wifi.conf
+    echo 'update_config=1' >>wifi.conf
+    wpa_supplicant -B -i wlan0 -D nl80211 -c /run/ct07-wifi/wifi.conf
 fi
-if [ "$#" = 1 ]; then
- case "$1" in ''|*[!0-9]*) exit 2;; esac
- wpa_cli -i wlan0 select_network "$1" |grep -qx OK
-fi
-for i in $(seq 1 45);do
- if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED$'; then
-   if [ "$#" = 1 ]; then
-     wpa_cli -i wlan0 status |grep -qx "id=$1" || { sleep 1; continue; }
-     wpa_cli -i wlan0 enable_network all >/dev/null
-     if wpa_cli -i wlan0 save_config | grep -qx OK && [ -f /run/persistent ]; then
-        saved=/run/installed/opt/ct07-desktop/wifi/wifi.conf
-        cp wifi.conf "$saved.new"
-        chmod 600 "$saved.new"
-        mv "$saved.new" "$saved"
-     fi
-   fi
-   umask 022
-   udhcpc -i wlan0 -p /run/dhcp.pid -n -t 5
-   chmod 644 /run/resolv.conf
-   echo 'Wi-Fi ready'
-   exit 0
- fi
- sleep 1
+case "$mode" in
+    init) exit 0;;
+    new|saved)
+        case "$id" in ''|*[!0-9]*) exit 2;; esac
+        wpa select_network "$id" | grep -qx OK;;
+    auto)
+        wpa list_networks | grep -q '^[0-9]' || exit 3
+        wpa enable_network all >/dev/null
+        wpa reconnect >/dev/null;;
+    *) exit 2;;
+esac
+stop_dhcp
+for i in $(seq 1 22); do
+    status=$(wpa status)
+    if echo "$status" | grep -qx 'wpa_state=COMPLETED' &&
+       { [ -z "$id" ] || echo "$status" | grep -qx "id=$id"; }; then
+        if [ "$mode" = new ]; then
+            if [ "$old" != -1 ]; then wpa remove_network "$old" |grep -qx OK; fi
+            wpa enable_network all >/dev/null
+            if [ -e /run/persistent ]; then
+                wpa save_config | grep -qx OK
+                mkdir -p "$(dirname "$saved")"
+                cp wifi.conf "$saved.new"
+                chmod 600 "$saved.new"
+                mv "$saved.new" "$saved"
+            fi
+        fi
+        umask 022
+        udhcpc -i wlan0 -p /run/dhcp.pid -n -t 5 || exit 5
+        chmod 644 /run/resolv.conf
+        echo 'Wi-Fi ready'
+        exit 0
+    fi
+    if [ -n "$id" ] && wpa list_networks | grep "^$id[[:space:]]" | grep -q TEMP-DISABLED; then break; fi
+    sleep 1
 done
-if [ "$#" = 1 ]; then
- wpa_cli -i wlan0 remove_network "$1" >/dev/null
- wpa_cli -i wlan0 enable_network all >/dev/null
- wpa_cli -i wlan0 reconnect >/dev/null
-fi
-exit 1
+if [ "$mode" = new ]; then wpa remove_network "$id" >/dev/null; fi
+wpa disconnect >/dev/null
+wpa enable_network all >/dev/null
+wpa disconnect >/dev/null
+exit 4

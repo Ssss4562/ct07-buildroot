@@ -10,4 +10,5 @@ cc=$o/host/bin/aarch64-linux-gcc
 "$cc" -Os -Wall -s camera/trace.c -o work/camtrace
 ./bluetooth/build
 ./gps/build
+./fm/build
 "$cc" -Os -Wall -Wextra -s src/chime.c -lmpg123 -lasound -o work/chime

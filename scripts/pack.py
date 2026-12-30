@@ -32,6 +32,8 @@ files=set(subprocess.check_output(['cpio','--quiet','-it'],input=raw).splitlines
 if public:
     blocked={b'etc/ct07-volumes', b'root/.ssh/authorized_keys', b'etc/ct07-uuid', b'etc/ct07-adb.pem', b'etc/wifi.conf'}
     for path in files:
+        if path.startswith(b'usr/share/ct07/fm/') and path.endswith(b'.bin'):
+            raise ValueError('FM firmware belongs on the handset')
         if path in blocked or path.endswith(b'/.adb-trusted') or path.startswith((b'opt/wmt/fw/', b'userdata/')):
             raise ValueError(f'Unexpected private file {path!r}')
     if b'ssh-ed25519 AAAA' in raw or re.search(rb'-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9/+]{36}',raw):

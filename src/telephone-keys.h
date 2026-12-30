@@ -39,6 +39,7 @@ static void check_call(void) {
     }
     if (st || phone_state || call_pending) {
         if (st) {
+            if (fm_fd >= 0) fm_stop();
             if (!phone_state) {
                 call_type = st == INCOMING ? 0 : 2;
                 ring_at = 0;
@@ -60,7 +61,7 @@ static void check_call(void) {
                     vibrate(450);
                     ring_at = tick + 1700;
                 }
-                if (!tone_pid && !audio_pid && tick >= ring_next) {
+                if (!tone_pid && !audio_pid && !fm_pid && tick >= ring_next) {
                     tone(ringtone, 0);
                     ring_next = tick + 2000;
                 }

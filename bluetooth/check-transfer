@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"/..
+gcc -Ibluetooth -Iwork/bt/src -O1 -g -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -fsanitize=address,undefined bluetooth/check-transfer.c -o work/test-opp
+./work/test-opp

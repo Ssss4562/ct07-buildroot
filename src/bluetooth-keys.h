@@ -1,4 +1,11 @@
 static void bt_input(char k, int delta) {
+    if (bt_job) {
+        if (k == 'o' && bt_job == 2)
+            bt_send('Y');
+        else if (k == 'r' || k == 'e')
+            bt_send(bt_job == 2 ? 'N' : 'X');
+        return;
+    }
     if (bt_confirm) {
         if (k == 'o')
             bt_send('y');
@@ -17,8 +24,26 @@ static void bt_input(char k, int delta) {
     if (page == BT_PAIR) {
         if ((k == 'o' || k == 'l') && physical_key) {
             back();
-            if (sel >= 4 && sel - 4 < bt_count)
-                bt_send((k == 'o' ? 'A' : 128) + sel - 4);
+            int i = sel - 4;
+            if (i < 0 || i >= bt_count)
+                return;
+            if (bt_sending() && bt_saved[i]) {
+                if (k != 'o')
+                    return;
+                FILE *f = fopen("/run/bt-outbox", "w");
+                if (!f) {
+                    info("Ошибка передачи");
+                    return;
+                }
+                int ok = fputs(bt_out, f) >= 0;
+                if (fclose(f) || !ok) {
+                    info("Ошибка передачи");
+                    return;
+                }
+                *bt_out = 0;
+                bt_send(160 + i);
+            } else
+                bt_send((k == 'l' ? 'A' : 128) + i);
         }
         return;
     }

@@ -17,6 +17,7 @@ static int clock_tick(void) {
         due = 1;
     }
     if (due) {
+        if (fm_fd >= 0) fm_stop();
         alerting = due;
         alert_until = tick + 60000;
         alert_next = 0;
@@ -38,7 +39,7 @@ static int clock_tick(void) {
     last_input = tick;
     if (tick >= alert_next) {
         vibrate(420);
-        if (!audio_pid && !tone_pid)
+        if (!audio_pid && !tone_pid && !fm_pid)
             tone(ringtone, 0);
         alert_next = tick + 1800;
     }

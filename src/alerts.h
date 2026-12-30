@@ -1,5 +1,6 @@
 #pragma once
 #include <sys/statvfs.h>
+static int menu_sound=1;
 static int profile, level = 3, ringtone, sms_tone = 2, vibration = 1;
 static int lock_seconds = 30, screen_time = 45, alarm_time = 420, alarm_enabled, alerting;
 static int64_t timer_end, alarm_again, alert_until, alert_next, ring_next;
@@ -8,7 +9,7 @@ static char typed_time[5], sound_rows[8][80], alarm_label[64], timer_label[64];
 static const char *profiles[] = {"Обычный", "Вибрация", "Без звука"};
 static const char *melodies[] = {"Искра", "Трель", "Капля", "Мой MP3"};
 static const char *clips[] = {"/usr/share/ct07/Spark.mp3", "/usr/share/ct07/Trill.mp3",
-                              "/usr/share/ct07/Drop.mp3", "/run/phone/.ring.mp3"};
+                              "/usr/share/ct07/Drop.mp3", "/run/phone/.ring.mp3", "/run/phone/.sms.mp3"};
 static const char *backgrounds[] = {"Океан", "Лагуна", "Сирень", "Северное сияние"};
 static pid_t tone_pid;
 static void tone_stop(void) {
@@ -29,11 +30,11 @@ static void vibrate(int duration) {
     }
 }
 static void tone(int which, int preview) {
-    if (!real || (!preview && profile) || which < 0 || which > 3)
+    if (!real || (!preview && profile) || which < 0 || which > 4)
         return;
     tone_stop();
-    if (which == 3 && access(clips[3], R_OK))
-        which = 0;
+    if (which >= 3 && access(clips[which], R_OK))
+        which = which == 4 ? 2 : 0;
     pid_t p = fork();
     if (!p) {
         char gain[2] = {'0' + level, 0};
@@ -50,7 +51,7 @@ static void alert_save(FILE *f) {
 static void alert_load(const char *b) {
     int p, l, r, s, v, w, t, k, m, a;
     if (sscanf(b, "%d%d%d%d%d%d%d%d%d%d", &p, &l, &r, &s, &v, &w, &t, &k, &m, &a) == 10 &&
-        (unsigned)p < 3 && l >= 1 && l <= 5 && (unsigned)r < 4 && (unsigned)s < 3 &&
+        (unsigned)p < 3 && l >= 1 && l <= 5 && (unsigned)r < 4 && (unsigned)s < 4 &&
         (unsigned)v < 2 && w >= -1 && w < 4 && t >= 15 && t <= 120 && (unsigned)k <= 120 &&
         (unsigned)m < 1440 && (unsigned)a < 2) {
         profile = p;

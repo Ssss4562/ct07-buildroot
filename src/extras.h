@@ -144,7 +144,7 @@ static void midlet(int fd) {
         launch_vm(0);
 }
 static char rows[1500][160], urls[192][1024], history[10][1024];
-static int links[1500], nr, nu, hist, loading;
+static int links[1500], nr, nu, hist;
 static void lines(char *s, int id) {
     while (*s && nr < 1500) {
         const char *b = s, *p = s, *space = NULL;
@@ -171,74 +171,12 @@ static void lines(char *s, int id) {
             s++;
     }
 }
-static void readpage(FILE *f, int html) {
-    nr = nu = 0;
-    char b[2048];
-    while (f && nr < 1499 && fgets(b, sizeof b, f)) {
-        b[strcspn(b, "\r\n")] = 0;
-        char *u = html ? strchr(b, '\t') : NULL;
-        int id = -1;
-        if (u) {
-            *u++ = 0;
-            if (nu < 192 && strlen(u) < 1024) {
-                id = nu;
-                strcpy(urls[nu++], u);
-            }
-        }
-        lines(b, id);
-    }
-    if (!nr)
-        lines("Пустая страница", -1);
-    if (f)
-        fclose(f);
-    sel = 0;
-}
-static void cancelweb(void) {
-    if (worker > 0) {
-        kill(worker, SIGKILL);
-        waitpid(worker, NULL, 0);
-        worker = 0;
-    }
-    loading = 0;
-}
-static void visit(const char *url, int remember) {
-    if (!real)
-        return;
-    char target[1024];
-    snprintf(target, sizeof target, "%s%s", strstr(url, "://") ? "" : "https://", url);
-    cancelweb();
-    if (remember) {
-        if (hist == 10) {
-            memmove(history, history + 1, 9 * sizeof *history);
-            hist--;
-        }
-        strcpy(history[hist++], target);
-    }
-    if (page != READER)
-        go(READER);
-    sel = 0;
-    loading = 1;
-    nr = 0;
-    worker = fork();
-    if (!worker) {
-        int fd = open("/run/web.tmp", O_WRONLY | O_TRUNC | O_CREAT | O_NOFOLLOW, 0600);
-        if (fd < 0)
-            _exit(1);
-        dup2(fd, 1);
-        close(fd);
-        execl("/usr/bin/fetch", "fetch", target, (char *)0);
-        _exit(1);
-    }
-    if (worker < 0) {
-        loading = 0;
-        lines("Не удалось открыть", -1);
-    }
-}
+#include "browser.h"
 static void reader(void) {
-    header(hist ? "Интернет" : reader_sms ? "Сообщение" : ussd_read ? "Ответ USSD" : "Документ", 0);
+    if(hist){web_reader();return;}
+    header(reader_sms ? "Сообщение" : ussd_read ? "Ответ USSD" : "Документ", 0);
     box(2, 51, 236, 237, 0xf5fcff, 248);
-    if (loading)
-        center(120, 156, 2, INK, "Загрузка…");
+
     int start = sel < 10 ? 0 : sel - 9;
     for (int i = start; i < nr && i < start + 11; i++) {
         int y = 69 + (i - start) * 21;
@@ -251,7 +189,7 @@ static void reader(void) {
     soft(hist         ? "Адрес"
          : reader_sms ? "Ещё"
                       : "",
-         !loading && nr && links[sel] >= 0 ? "Открыть" : "", "Назад");
+         nr && links[sel] >= 0 ? "Открыть" : "", "Назад");
 }
 static char path[768], files[128][256];
 static int folder[128], nf, rootlen, kind;
@@ -284,9 +222,10 @@ static int adjacent_media(int from, int direction, int wrap) {
     return -1;
 }
 static int photo(const char *s) {
-    return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
+    return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp") || ends(s, ".gif");
 }
 static const char *files_root(void) {
+    if (kind == 9) return web_downloads();
     if (kind == 8)
         return !access("/run/internal-ready", F_OK) ? "/run/internal/Videos" :
                !access("/run/card-ready", F_OK) ? "/run/card/Videos" : "/run/phone/Videos";
@@ -307,7 +246,7 @@ static const char *files_root(void) {
 static void scan(void) {
     nf = 0;
     sel = 0;
-    if (kind!=6 && !strcmp(path, files_root())) {
+    if (kind!=6 && kind!=9 && !strcmp(path, files_root())) {
         if (!access("/run/internal-ready", F_OK)) {
             strcpy(files[nf], "E: Накопитель");
             folder[nf++] = 3;
@@ -372,6 +311,7 @@ static void drawfiles(void) {
            : kind == 6                ? "Записи диктофона"
            : kind == 7                ? "MRE"
            : kind == 8                ? "Видео"
+           : kind == 9                ? "Загрузки"
                                       : "Файлы",
            nf ? sel + 1 : 0);
     if (!nf)
@@ -500,37 +440,11 @@ static void openfile(void) {
     close(fd);
 }
 static void address(void) {
+    web_search = 0;
     edit(4);
     mode = 2;
 }
-static void webkey(char k, int ok, int delta) {
-    if (k == 'r') {
-        cancelweb();
-        if (hist > 1) {
-            hist--;
-            visit(history[hist - 1], 0);
-        } else
-            back();
-        return;
-    }
-    if (k == 'l' && hist) {
-        cancelweb();
-        back();
-        address();
-        return;
-    }
-    if (loading || !nr)
-        return;
-    if (ok && links[sel] >= 0) {
-        visit(urls[links[sel]], 1);
-        return;
-    }
-    sel += delta * ((k == 'R' || k == 'L') ? 10 : 1);
-    if (sel < 0)
-        sel = 0;
-    if (sel >= nr)
-        sel = nr - 1;
-}
+#include "browser-keys.h"
 static void visuals(void) {
     if (booting) {
         int t = (int)(tick - boot_time);

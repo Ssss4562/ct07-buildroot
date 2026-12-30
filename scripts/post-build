@@ -9,6 +9,10 @@ install -d "$r/usr/lib/ct07-gps"
 install -m755 work/gps/mnld gps/run "$r/usr/lib/ct07-gps/"
 install -m644 work/gps/gnss.conf "$r/usr/lib/ct07-gps/"
 install -Dm644 "${MTKOSS:-$p/mtk-oss}/LICENSE" "$r/usr/share/licenses/ct07-gps/LICENSE"
+install -m755 work/fm/ct07-fm "$r/usr/bin/"
+install -Dm755 fm/start "$r/usr/share/ct07/fm/start"
+install -m644 fm/{firmware.sha256,fm.conf} "$r/usr/share/ct07/fm/"
+install -m755 overlay/etc/connect "$r/usr/bin/ct07-connect"
 install -m755 scripts/ct07-time "$r/usr/bin/ct07-time"
 install -m755 bluetooth/start "$r/usr/bin/ctbt-start"
 install -Dm644 work/bt/LICENSE "$r/usr/share/licenses/ctbt/LICENSE"
@@ -30,7 +34,7 @@ install -d "$r/usr/share/ct07"
 install -m 644 sounds/*.mp3 "$r/usr/share/ct07/"
 install -d -m 700 "$r/root/.ssh" "$r/opt/wmt/fw"
 # Buildroot reuses target/ between builds. Explicitly prune personal inputs.
-for file in "$r/etc/ct07-volumes" "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_keys" "$r"/opt/wmt/fw/*; do
+for file in "$r"/usr/share/ct07/fm/mt6627_fm_v1_*.bin "$r/etc/ct07-volumes" "$r/etc/ct07-uuid" "$r/root/.ssh/authorized_keys" "$r"/opt/wmt/fw/*; do
     if [ -f "$file" ]; then unlink "$file"; fi
 done
 install -m755 "$wifi/"{launcher,wmt_loader} "$r/opt/wmt"
@@ -54,6 +58,10 @@ else
     install -m600 "$p/live/private/ct07.pub" "$r/root/.ssh/authorized_keys"
     install -m644 "$wifi/fw/"{WIFI_RAM_CODE_6735,WMT_SOC.cfg,ROMv2_lm_patch_1_0_hdr.bin,ROMv2_lm_patch_1_1_hdr.bin} "$r/opt/wmt/fw"
     install -m755 "$wifi/start" "$r/etc/wmt-start"
+    for bin in mt6627_fm_v1_{patch,coeff}.bin; do
+        debugfs -R "dump etc/firmware/mt6627/$bin $r/usr/share/ct07/fm/$bin" "$HOME/ctyon/system.img"
+    done
+    (cd "$r/usr/share/ct07/fm" && sha256sum -c firmware.sha256)
 fi
 install -Dm 644 audio/capture.conf "$r/usr/share/ct07/capture.conf"
 install -m 644 audio/asound.conf "$r/etc/asound.conf"
