@@ -1,0 +1,21 @@
+[package]
+name = "ct07-mre"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "ct07-mre"
+path = "main.rs"
+
+[dependencies]
+vxpemu-core = { path = "../vxp/crates/vxpemu-core" }
+libc = "0.2"
+crc32fast = "1"
+
+[profile.release]
+opt-level = 2
+strip = true
+panic = "abort"
+codegen-units = 8

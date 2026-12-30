@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+out=$PWD/work/mre
+mkdir -p "$out/frontend"
+ref=db7a2abb238120bfcf805835d5d77ead366432d9
+if [[ ! -d $out/vxp/.git ]]; then
+    git init -q "$out/vxp"
+    git -C "$out/vxp" fetch --depth 1 https://github.com/AloysHF/VxpEmu.git "$ref"
+    git -C "$out/vxp" checkout --detach "$ref"
+fi
+test "$(git -C "$out/vxp" rev-parse HEAD)" = "$ref"
+git -C "$out/vxp" diff --quiet "$ref" -- crates/vxpemu-core Cargo.toml
+if [[ -x $out/cargo/bin/cargo ]]; then
+    export CARGO_HOME=$out/cargo RUSTUP_HOME=$out/rustup PATH="$out/cargo/bin:$PATH"
+fi
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$root/work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc"
+./mre/demo
+git -C "$out/vxp" apply "$root/mre/gcc.patch"
+trap 'git -C "$out/vxp" apply -R "$root/mre/gcc.patch"' EXIT
+cp mre/{Cargo.toml,Cargo.lock,main.rs} "$out/frontend/"
+cd "$out/frontend"
+cargo build --locked --target aarch64-unknown-linux-musl --release -j3
+cp target/aarch64-unknown-linux-musl/release/ct07-mre "$out/"
+file "$out/ct07-mre"

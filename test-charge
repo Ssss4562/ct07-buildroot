@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+. overlay/etc/charge-mode
+for mode in 8 9; do offline_charge "$mode" ''; done
+for mode in 0 1 2 3 4 5 6 7 10; do
+    if offline_charge "$mode" 'androidboot.mode=charger'; then exit 1; fi
+done
+offline_charge '' 'console=tty0 androidboot.mode=charger'
+offline_charge '?' 'bootmode=9'
+if offline_charge '' 'bootmode=98 androidboot.mode=charger2'; then exit 1; fi
+mkdir -p work/charge
+for level in -1 0 10 54 100; do
+    work/preview --charge-preview "$level" 70 >"work/charge/$level.ppm"
+    test "$(wc -c <"work/charge/$level.ppm")" -eq 230415
+done
+echo 'Mode selection and framebuffer previews OK'
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+log=work/charge/kpoc.log
+qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+    -nic none -kernel "$kernel" -initrd work/buildroot-2026.02.3/output/images/rootfs.cpio.gz \
+    -append 'console=ttyAMA0 rdinit=/init ct07.test=virt androidboot.mode=charger loglevel=4' >"$log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for n in {1..60}; do
+    if grep -q 'CT07 KPOC' "$log"; then
+        sleep 6
+        kill -0 "$pid"
+        if grep -Eq 'UI OK|CT07-QEMU ready|dropbear|Kernel panic' "$log"; then exit 1; fi
+        echo 'QEMU power-off charging branch OK'
+        exit 0
+    fi
+    sleep 1
+done
+exit 1

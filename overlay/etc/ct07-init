@@ -9,6 +9,17 @@ mount -t devpts -o mode=620,gid=5 devpts /dev/pts
 ln -sf /proc/self/fd /dev/fd
 hostname ct07-br
 echo 1 >/proc/sys/kernel/printk
+# Only the kernel and charging screen run during power-off charging.
+. /etc/charge-mode
+mode=$(cat /sys/class/BOOT/BOOT/boot/boot_mode 2>/dev/null)
+if offline_charge "$mode" "$(cat /proc/cmdline)"; then
+ echo "CT07 KPOC" >/dev/console
+ chvt 1
+ while :; do
+  /usr/bin/ct07 --offline-charge </dev/null >/dev/null 2>&1
+  sleep 1
+ done
+fi
 ip link set lo up
 echo "172.16.42.2 ct07-usb-host" >>/etc/hosts
 test "$(date +%s)" -ge "$(cat /etc/epoch)" || date -u -s "@$(cat /etc/epoch)"

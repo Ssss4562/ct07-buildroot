@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work/mre
+clang --target=arm-none-eabi -march=armv5te -marm -fpie -ffreestanding -fno-stack-protector \
+    -Os -Wall -Wextra -Werror -fuse-ld=lld -nostdlib -Wl,-T,mre/pixel.ld,-z,max-page-size=4096 \
+    -o work/mre/Pixel.vxp mre/pixel.c
+python3 - <<'PY'
+from pathlib import Path
+import struct
+p=Path("work/mre/Pixel.vxp")
+end=p.stat().st_size
+with p.open("ab") as f:
+    f.write(struct.pack("<II6s",4,6,b"Pixel\0"))
+    f.write(struct.pack("<III",15,4,2048))
+    f.write(struct.pack("<II",0,0))
+    f.write(struct.pack("<I8s",end,b"VDE10"))
+PY

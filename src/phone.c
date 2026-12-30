@@ -491,9 +491,10 @@ static void items(void) {
         ITEM("Камера");
         ITEM("Связь");
         ITEM("Галерея");
-        if (!real || !access("/ct07-system/ct07-art/launch", X_OK)) {
+        ITEM("MRE");
+        if (!access("/ct07-system/ct07-art/launch", X_OK)) {
             ITEM("Android APK");
-            if (!real || !access("/ct07-system/ct07-art/notpipe/launch", X_OK))
+            if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK))
                 ITEM("notPipe");
         }
         break;
@@ -621,7 +622,7 @@ static void menu(void) {
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
-                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 20}[i]
+                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 14, 20}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -1250,7 +1251,7 @@ static void extras_render(void) {
         if (page == JAVA && android_app) mouse_draw();
     } else
         center(120, 144, 2, WHITE, android_app == 2 ? "Запуск notPipe…" :
-               android_app ? "Запуск Android…" : "Запуск Java…");
+               android_app ? "Запуск Android…" : mre_app ? "Запуск MRE…" : "Запуск Java…");
 }
 #include "actions.h"
 #include "usb.h"
@@ -1436,12 +1437,14 @@ static void selectitem(void) {
         go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET, GPS_PANEL}[sel]);
         break;
     case APPS:
-        if (sel == 9 || sel == 10) {
+        if (sel == 9)
+            browse(7);
+        else if (sel == 10 || sel == 11) {
             if (real && physical_key) {
-                if (sel == 10 && audio_pid)
+                if (sel == 11 && audio_pid)
                     info("Остановите музыку");
                 else
-                    launch_vm(sel == 10 ? 2 : 1);
+                    launch_vm(sel == 11 ? 2 : 1);
             }
         } else if (sel == 4 || sel == 5)
             browse(sel == 4 ? 2 : 0);
@@ -2156,6 +2159,7 @@ static void flush(unsigned char *mem, struct fb_fix_screeninfo *f, struct fb_var
         }
     }
 }
+#include "charging.h"
 static volatile sig_atomic_t reload;
 static void request_reload(int sig) {
     (void)sig;
@@ -2163,7 +2167,14 @@ static void request_reload(int sig) {
 }
 int main(int argc, char **argv) {
     tick = last_input = now();
-    stats();
+    int offline = argc == 2 && !strcmp(argv[1], "--offline-charge");
+    if (argc == 4 && !strcmp(argv[1], "--charge-preview")) {
+        int capacity = atoi(argv[2]);
+        charge_draw(capacity, capacity != 100, capacity == 100, atoi(argv[3]));
+        ppm(stdout);
+        return 0;
+    }
+    if (!offline) stats();
     if (argc == 3 && !strcmp(argv[1], "--preview")) {
         wallpaper();
         for (const char *s = argv[2]; *s; s++) {
@@ -2174,7 +2185,7 @@ int main(int argc, char **argv) {
         ppm(stdout);
         return 0;
     }
-    if (argc != 1 || access("/etc/ct07-buildroot", F_OK))
+    if ((!offline && argc != 1) || access("/etc/ct07-buildroot", F_OK))
         return 64;
     real = 1;
     brightness = 70;
@@ -2200,12 +2211,13 @@ int main(int argc, char **argv) {
         return 3;
     }
     int keys = keypad();
-    if (keys < 0) {
+    if (keys < 0 && !offline) {
         perror("keypad");
         return 4;
     }
     if (tty >= 0)
         ioctl(tty, KDSETMODE, KD_GRAPHICS);
+    if (offline) return charge_loop(mem, &f, &v, keys);
     fprintf(stderr, "fb0 %ux%u stride %u RGB %u/%u/%u\n", v.xres, v.yres, f.line_length,
             v.red.offset, v.green.offset, v.blue.offset);
     umask(077);
@@ -2388,12 +2400,13 @@ int main(int argc, char **argv) {
             unread = has_sms;
             if (clock_tick() || (timer_end && (page == TIMER_SET || page == ORG)))
                 dirty = 1;
-            if (android_app && page == JAVA &&
+            if ((android_app || mre_app) && page == JAVA &&
                 (phone_state || alerting || (!have_frame && tick - app_start > 15000))) {
+                int was_mre = mre_app;
                 endjava();
                 back();
                 if (!phone_state && !alerting)
-                    info("Тайм-аут Android");
+                    info(was_mre ? "Тайм-аут MRE" : "Тайм-аут Android");
                 dirty = 1;
             }
             if (gps_poll()) dirty = 1;
@@ -2549,13 +2562,15 @@ int main(int argc, char **argv) {
                 stopped(status);
                 dirty = 1;
             } else if (p == jpid) {
-                int was_android = android_app;
+                int was_android = android_app, was_mre = mre_app;
                 jpid = 0;
                 endjava();
                 back();
                 if (status) {
                     int code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-                    info(was_android ? "Ошибка запуска APK" :
+                    info(was_mre ? (code == 51 ? "Формат VXP не поддержан" :
+                                    code == 53 ? "Ошибка запуска MRE" : "Ошибка приложения MRE") :
+                         was_android ? "Ошибка запуска APK" :
                          code == 41 ? "Скопируйте ct07-java.tgz в корень карты памяти" :
                          code == 42 ? "Проверьте файл ct07-java.tgz" :
                          code == 43 ? "Мало памяти для Java" :

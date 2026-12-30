@@ -41,7 +41,7 @@ static int fd_app = -1;
 static pid_t worker = 0, jpid = 0;
 static unsigned char rgb[H * W * 3], pending[H * W * 3];
 #define ART_LAUNCH "/ct07-system/ct07-art/launch"
-static int have_frame, got, android_app;
+static int have_frame, got, android_app, mre_app;
 static int64_t app_start;
 static void picture(void) {
     const unsigned char *p = rgb;
@@ -59,9 +59,9 @@ static void endjava(void) {
         close(fd_app);
     fd_app = -1;
     have_frame = got = 0;
-    if (!android_app)
+    if (!android_app && !mre_app)
         unlink("/run/ct07.jar");
-    android_app = 0;
+    android_app = mre_app = 0;
 }
 static void java_key(int k, int up) {
     if (fd_app < 0)
@@ -70,7 +70,8 @@ static void java_key(int k, int up) {
     send(fd_app, &data, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
 }
 #include "keymouse.h"
-static void launch_vm(int android) {
+#define MRE_LAUNCH "/ct07-system/ct07-mre/ct07-mre"
+static void launch_app(int android, int vxp) {
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
         info("Нет памяти");
@@ -83,6 +84,12 @@ static void launch_vm(int android) {
         dup2(pair[1], 0);
         dup2(pair[1], 1);
         close(pair[1]);
+        if (vxp >= 0) {
+            if (dup2(vxp, 3) < 0 || fcntl(3, F_SETFD, 0)) _exit(53);
+            for (int i = 4; i < 4096; i++) close(i);
+            execl(MRE_LAUNCH, "ct07-mre", (char *)0);
+            _exit(53);
+        }
         if (android) {
             int nullfd = open("/dev/null", O_WRONLY);
             if (nullfd < 0 || dup2(nullfd, 2) < 0) _exit(125);
@@ -113,8 +120,12 @@ static void launch_vm(int android) {
     have_frame = got = 0;
     mouse_reset();
     android_app = android;
+    mre_app = vxp >= 0;
     app_start = tick;
     go(JAVA);
+}
+static void launch_vm(int android) {
+    launch_app(android, -1);
 }
 static void midlet(int fd) {
     int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
@@ -252,6 +263,8 @@ static int photo(const char *s) {
     return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
 }
 static const char *files_root(void) {
+    if (kind == 7 && !access("/run/internal-ready", F_OK))
+        return "/run/internal/MRE";
     if (kind==6) {
         const char *recordings=recordings_path();
         return recordings ? recordings : "/run/internal/Recordings";
@@ -294,6 +307,7 @@ static void scan(void) {
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              (kind == 3 && !ends(s, ".mp3") && !ends(s, ".wav")) ||
              (kind == 5 && !ends(s, ".nth")) ||
+             (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
             continue;
         int i = nf++;
@@ -329,6 +343,7 @@ static void drawfiles(void) {
            : kind == 4                ? "Выбрать MP3"
            : kind == 5                ? "Темы Nokia"
            : kind == 6                ? "Записи диктофона"
+           : kind == 7                ? "MRE"
                                       : "Файлы",
            nf ? sel + 1 : 0);
     if (!nf)
@@ -340,6 +355,7 @@ static void drawfiles(void) {
             selection(1, y, 237, 38, 0);
         icon(folder[i]                ? 11
              : photo(files[i])        ? 4
+             : ends(files[i], ".vxp") ? 14
              : ends(files[i], ".jar") ? 7
                                       : 13,
              20, y + 18, 28);
@@ -433,6 +449,11 @@ static void openfile(void) {
                 fclose(pic);
         } else
             info("Ошибка изображения");
+    } else if (ends(name, ".vxp")) {
+        if (access(MRE_LAUNCH, X_OK))
+            info("MRE не установлен");
+        else
+            launch_app(0, fd);
     } else if (ends(name, ".jar"))
         midlet(fd);
     else if (ends(name, ".txt") || ends(name, ".log") || ends(name, ".md")) {

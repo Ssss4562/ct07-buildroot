@@ -1,0 +1,30 @@
+diff --git a/crates/vxpemu-core/src/emulator.rs b/crates/vxpemu-core/src/emulator.rs
+index 78d26b6..58344c7 100644
+--- a/crates/vxpemu-core/src/emulator.rs
++++ b/crates/vxpemu-core/src/emulator.rs
+@@ -262,6 +262,12 @@ fn apply_dynamic_relocations(
+         if symbol.defined || thunks.contains_key(&symbol.name) {
+             continue;
+         }
++        // The GCC MRE startup code checks these optional weak references
++        // for NULL. There is no finalizer array in this case.
++        if matches!(symbol.name.as_str(), "__fini_array_start" | "__fini_array_end" | "__libc_fini") {
++            thunks.insert(symbol.name.clone(), 0);
++            continue;
++        }
+         if !NOOP_DYNAMIC_IMPORTS.contains(&symbol.name.as_str()) {
+             return Err(VxpError::UnsupportedDynamicSymbol(symbol.name.clone()));
+         }
+diff --git a/crates/vxpemu-core/src/loader.rs b/crates/vxpemu-core/src/loader.rs
+index 5473c07..284286f 100644
+--- a/crates/vxpemu-core/src/loader.rs
++++ b/crates/vxpemu-core/src/loader.rs
+@@ -835,6 +835,8 @@ fn parse_relocations(
+             other => return Err(VxpError::UnsupportedRelocation(other, entry.target)),
+         };
+         let addend = match entry.addend {
++            // ARM JUMP_SLOT writes S. The old PLT slot points to the resolver.
++            _ if kind == RelocationKind::JumpSlot => 0,
+             Some(addend) => addend,
+             None => {
+                 let target_offset = vaddr_to_offset(segments, entry.target, 4)?;

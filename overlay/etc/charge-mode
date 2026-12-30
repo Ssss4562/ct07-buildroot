@@ -1,0 +1,11 @@
+# Sourced by the initramfs before the first disk mount.
+offline_charge() {
+    case "$1" in
+        8|9) return 0 ;;
+        0|1|2|3|4|5|6|7|10) return 1 ;;
+    esac
+    case " $2 " in
+        *" androidboot.mode=charger "*|*" androidboot.mode=kpoc "*|*" bootmode=8 "*|*" bootmode=9 "*) return 0 ;;
+    esac
+    return 1
+}

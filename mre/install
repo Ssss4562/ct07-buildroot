@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../work/mre
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+files=(ct07-mre Pixel.vxp)
+if [[ ${1:-} == --calculator ]]; then
+    echo 'a768d24c21f06964d75879d3744e298a6855bebd98583c40b6979435c16d2f30  Calculator.vxp
+2b48e0697e62a53b2b647441a2ed08702b190846cf2ae3c884d82c144516465c  Calculator.LICENSE' | sha256sum -c -
+    files+=(Calculator.vxp Calculator.LICENSE)
+fi
+sha256sum "${files[@]}" >mre.sha256
+stage=$("${adb[@]}" shell 'test -f /run/system-ready && test -f /run/internal-ready && test -f /etc/ct07-buildroot && mktemp -d /run/mre.XXXXXX' | tr -d '\r')
+[[ $stage =~ ^/run/mre\.[a-zA-Z0-9]{6}$ ]]
+for f in "${files[@]}" mre.sha256; do "${adb[@]}" push "$f" "$stage/$f"; done
+"${adb[@]}" shell "cd $stage && sh -c '"'
+set -eu
+umask 077
+sha256sum -c mre.sha256
+app=/ct07-system/ct07-mre
+data=/run/internal/MRE
+test ! -L "$app" && test ! -L "$data" || exit 1
+mkdir -p "$app" "$data"
+test ! -L "$app/saves"
+mkdir -p "$app/saves"
+chmod 700 "$app" "$app/saves"
+chown 11004:11004 "$app/saves"
+for file in *.vxp Calculator.LICENSE; do
+    test -f "$file" || continue
+    dest="$data/$file"
+    test ! -L "$dest"
+    if test ! -e "$dest"; then cp "$file" "$dest"; fi
+    cmp "$file" "$dest"
+done
+cp ct07-mre "$app/ct07-mre.new"
+chmod 755 "$app/ct07-mre.new"
+cmp ct07-mre "$app/ct07-mre.new"
+mv "$app/ct07-mre.new" "$app/ct07-mre"
+sync
+for file in ct07-mre *.vxp Calculator.LICENSE mre.sha256; do
+    if test -f "$file"; then unlink "$file"; fi
+done
+dir=$PWD
+cd /
+rmdir "$dir"
+echo MRE-installed
+'"'" | tr -d '\r' | tee install.log
+grep -qx MRE-installed install.log

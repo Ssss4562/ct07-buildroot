@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+out=work/mre
+if [[ ${1:-} == --device ]]; then
+    adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+    work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -Os -Iwork mre/check.c \
+        -s -ljpeg -lasound -o "$out/check"
+    "${adb[@]}" push "$out/check" /run/mre-check
+    "${adb[@]}" shell 'chmod 755 /run/mre-check && /run/mre-check; unlink /run/mre-check' \
+        | tr -d '\r' | tee "$out/device.log"
+    grep -qx MRE-browser-OK "$out/device.log"
+    exit
+fi
+cd "$out"
+if timeout 6 qemu-aarch64 ./ct07-mre --check 3</dev/null </dev/null >invalid.rgb 2>invalid.log; then
+    exit 1
+else
+    test "$?" -eq 51
+fi
+(sleep 1; printf 'o\357R\322'; sleep 1) | timeout 10 qemu-aarch64 ./ct07-mre --check 3<Pixel.vxp >test.rgb
+python3 - <<'PY'
+from pathlib import Path
+data = Path('test.rgb').read_bytes()
+size = 240 * 320 * 3
+assert len(data) >= size * 2 and len(data) % size == 0
+assert data[:size] != data[-size:] and any(data[-size:])
+print('Invalid file, Pixel launch, keypad and RGB output OK')
+PY
