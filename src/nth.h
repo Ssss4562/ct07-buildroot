@@ -76,8 +76,87 @@ static unsigned char *member(const char *name, int max, int *n) {
     }
     return NULL;
 }
-static int theme_image(xmlNode *node, unsigned char *dst) {
-    xmlChar *name = xmlGetProp(node, BAD_CAST "src");
+#include "nth-format.h"
+static struct nth_style style;
+static xmlNode *child(xmlNode *parent, const char *tag) {
+    for (xmlNode *p = parent ? parent->children : NULL; p; p = p->next) {
+        if (p->type != XML_ELEMENT_NODE || xmlStrcasecmp(p->name, BAD_CAST tag))
+            continue;
+        xmlChar *display = xmlGetProp(p, BAD_CAST "display");
+        int primary = !display || !xmlStrcasecmp(display, BAD_CAST "main");
+        xmlFree(display);
+        if (primary)
+            return p;
+    }
+    return NULL;
+}
+static unsigned color(xmlNode *p, unsigned fallback) {
+    xmlChar *a = p ? xmlGetProp(p, BAD_CAST "color") : NULL;
+    if (!a)
+        return fallback;
+    char *s = (char *)a;
+    if (*s == '#')
+        s++;
+    else if (!strncasecmp(s, "0x", 2))
+        s += 2;
+    if (strlen(s) == 6 && strspn(s, "0123456789abcdefABCDEF") == 6)
+        fallback = strtoul(s, NULL, 16);
+    xmlFree(a);
+    return fallback;
+}
+// Read a full-size embedded JPEG, never execute a Flash movie or any scripts.
+static unsigned char *swf_still(unsigned char *buf, int len, int *w, int *h) {
+    if (len < 10 || (memcmp(buf, "CWS", 3) && memcmp(buf, "FWS", 3)))
+        return NULL;
+    unsigned size = le32(buf + 4);
+    if (size < 14 || size > (8u << 20))
+        return NULL;
+    size -= 8;
+    unsigned char *data = buf + 8, *expanded = NULL, *img = NULL;
+    if (*buf == 'C') {
+        expanded = malloc(size);
+        if (!expanded ||
+            stbi_zlib_decode_buffer((char *)expanded, size, (char *)data, len - 8) != (int)size) {
+            free(expanded);
+            return NULL;
+        }
+        data = expanded;
+    } else if (size > (unsigned)len - 8)
+        return NULL;
+    size_t pos = (5 + 4 * (data[0] >> 3) + 7) / 8 + 4;
+    for (int i = 0; i < 4096 && pos + 2 <= size; i++) {
+        unsigned head = le16(data + pos), tag = head >> 6, n = head & 63;
+        pos += 2;
+        if (!tag)
+            break;
+        if (n == 63) {
+            if (pos + 4 > size)
+                break;
+            n = le32(data + pos);
+            pos += 4;
+        }
+        if (n > size - pos)
+            break;
+        if ((tag == 6 || tag == 21) && n >= 6 && data[pos + 2] == 255 && data[pos + 3] == 216) {
+            int c;
+            if (stbi_info_from_memory(data + pos + 2, n - 2, w, h, &c) && *w >= 176 && *h >= 208 &&
+                *w <= 1024 && *h <= 1280 && *h > *w) {
+                img = stbi_load_from_memory(data + pos + 2, n - 2, w, h, &c, 3);
+                if (img)
+                    break;
+            }
+        }
+        pos += n;
+    }
+    free(expanded);
+    return img;
+}
+static int theme_image(xmlNode *node, unsigned char *dst, int icon) {
+    if (!node)
+        return 0;
+    xmlChar *name = xmlGetProp(node, BAD_CAST "source");
+    if (!name)
+        name = xmlGetProp(node, BAD_CAST "src");
     if (!name)
         name = xmlGetProp(node, BAD_CAST "src_main");
     if (!name)
@@ -85,20 +164,40 @@ static int theme_image(xmlNode *node, unsigned char *dst) {
     for (char *s = (char *)name; *s; s++)
         if (*s == '\\')
             *s = '/';
-    int len, w, h, c;
+    int len, w, h, c, channels = icon ? 4 : 3;
     unsigned char *buf = member((char *)name, 6 << 20, &len);
     xmlFree(name);
     if (!buf)
         return 0;
-    unsigned char *img = stbi_load_from_memory(buf, len, &w, &h, &c, 3);
+    unsigned char *img = stbi_load_from_memory(buf, len, &w, &h, &c, channels);
+    if (!img && !icon)
+        img = swf_still(buf, len, &w, &h);
     free(buf);
     if (!img)
         return 0;
-    for (int y = 0; y < 320; y++)
-        for (int x = 0; x < 240; x++)
-            memcpy(dst + 3 * (y * 240 + x), img + 3 * ((y * h / 320) * w + x * w / 240), 3);
+    int width = icon ? 50 : 240, height = icon ? 50 : 320;
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+            memcpy(dst + channels * (y * width + x),
+                   img + channels * ((y * h / height) * w + x * w / width), channels);
     stbi_image_free(img);
     return 1;
+}
+static void read_icons(xmlNode *grid) {
+    const char *ids[] = {"messages", "contacts",  "callregister", "settings", "gallery",
+                         "media",    "organizer", "applications", "services"};
+    for (xmlNode *p = grid ? grid->children : NULL; p; p = p->next) {
+        if (p->type != XML_ELEMENT_NODE || xmlStrcasecmp(p->name, BAD_CAST "grid-icon"))
+            continue;
+        xmlChar *id = xmlGetProp(p, BAD_CAST "id");
+        if (!id)
+            continue;
+        for (int i = 0; i < 9; i++)
+            if (!(style.mask & (1u << i)) && !strcasecmp((char *)id, ids[i]) &&
+                theme_image(p, (unsigned char *)style.icons[i], 1))
+                style.mask |= 1u << i;
+        xmlFree(id);
+    }
 }
 static int nth(void) {
     if (!zip_open())
@@ -114,27 +213,40 @@ static int nth(void) {
                       XML_PARSE_NONET | XML_PARSE_NO_XXE | XML_PARSE_NOERROR | XML_PARSE_NOWARNING);
     free(buf);
     xmlNode *root = doc ? xmlDocGetRootElement(doc) : NULL;
-    if (!root || doc->intSubset || doc->extSubset || xmlStrcasecmp(root->name, BAD_CAST "theme"))
+    // Series 40 names xml30.dtd. Never load a DTD or allow internal entity definitions.
+    if (!root || doc->extSubset || (doc->intSubset && doc->intSubset->children) ||
+        xmlStrcasecmp(root->name, BAD_CAST "theme")) {
+        xmlFreeDoc(doc);
+        free(zipbuf);
         return 1;
+    }
     static unsigned char wall[320 * 240 * 3], menu[sizeof wall];
     unsigned accent = 0x92e9ff;
     int home = 0, back = 0;
-    for (xmlNode *p = root->children; p; p = p->next) {
-        if (p->type != XML_ELEMENT_NODE)
-            continue;
-        const char *tag = (char *)p->name;
-        if (!strcasecmp(tag, "wallpaper") && !home)
-            home = theme_image(p, wall);
-        if ((!strcasecmp(tag, "background") || !strcasecmp(tag, "menu_background")) && !back)
-            back = theme_image(p, menu);
-        if (!strcasecmp(tag, "colorscheme") || !strcasecmp(tag, "colour_scheme")) {
-            xmlChar *a = xmlGetProp(p, BAD_CAST "color");
-            if (a && strlen((char *)a) == 7 && *a == '#' &&
-                strspn((char *)a + 1, "0123456789abcdefABCDEF") == 6)
-                accent = strtoul((char *)a + 1, NULL, 16);
-            xmlFree(a);
-        }
+    xmlNode *descriptor = child(root, "descriptor");
+    xmlNode *screens = child(descriptor, "screens"), *idle = child(screens, "idle");
+    xmlNode *app = child(screens, "menu-app"), *grid = child(child(app, "menu"), "grid-menu");
+    if (screens) {
+        home = theme_image(child(child(idle, "wallpaper"), "image"), wall, 0);
+        if (!home)
+            home = theme_image(child(child(idle, "screensaver"), "image"), wall, 0);
+        back = theme_image(child(grid, "background"), menu, 0);
+        if (!back)
+            back = theme_image(child(child(child(descriptor, "toolbox"), "list"), "background"),
+                               menu, 0);
+        style.magic = NTH_V3_MAGIC;
+        style.ink = color(child(child(grid, "unselected"), "font"), 0xffffff);
+        style.title = color(child(child(app, "header"), "font"), style.ink);
+        accent = color(child(child(grid, "selected"), "background"), style.title);
+        read_icons(grid);
     }
+    if (!home)
+        home = theme_image(child(root, "wallpaper"), wall, 0);
+    if (!back)
+        back = theme_image(child(root, "background"), menu, 0);
+    if (!back)
+        back = theme_image(child(root, "menu_background"), menu, 0);
+    accent = color(child(root, "colorscheme"), color(child(root, "colour_scheme"), accent));
     xmlFreeDoc(doc);
     free(zipbuf);
     if (!home && !back)
@@ -144,7 +256,8 @@ static int nth(void) {
     if (!back)
         memcpy(menu, wall, sizeof menu);
     if (fwrite(&accent, 4, 1, stdout) != 1 || fwrite(wall, sizeof wall, 1, stdout) != 1 ||
-        fwrite(menu, sizeof menu, 1, stdout) != 1 || fflush(stdout))
+        fwrite(menu, sizeof menu, 1, stdout) != 1 ||
+        (style.magic && fwrite(&style, sizeof style, 1, stdout) != 1) || fflush(stdout))
         return 1;
     return 0;
 }

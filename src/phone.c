@@ -166,6 +166,11 @@ static void stats(void) {
     wifi = readnum("/sys/class/net/wlan0/carrier", 0);
 }
 static void header(const char *title, int index) {
+    if (nth_v3()) {
+        if (page==HOME || page==LOCK) {
+            for(int y=0;y<108;y++) box(0,y,240,1,0x020910,155-y*145/108);
+        } else box(0,0,240,48,mix(nth.title,0,112),225);
+    }
     if (SE)
         box(0, 0, 240, 21, 0x040a15, 245);
     for (int i = 0; i < 2; i++) {
@@ -211,7 +216,7 @@ static void header(const char *title, int index) {
     if (page == LOCK)
         text(145, 17, 0, WHITE, "Блок.");
     if (page != HOME && page != LOCK)
-        right(238, 18, 2, INK, clocktext);
+        right(238, 18, 2, nth_v3()?WHITE:INK, clocktext);
     if (title) {
         text(3, 43, 2, WHITE, title);
         if (index > 0) {
@@ -286,6 +291,7 @@ static const char *usb_names[] = {"mtp", "net", "adb", "charge"};
 static void info(const char *s);
 #include "sim-menu.h"
 #include "connections.h"
+#include "nth-menu.h"
 static void items(void) {
     count = 0;
     title = "";
@@ -448,7 +454,7 @@ static void items(void) {
         ITEM("Изображения");
         ITEM("Все файлы");
         ITEM("Фоновые рисунки");
-        ITEM("Запись диктофона");
+        ITEM("Записи диктофона");
         ITEM("Камера");
         break;
     case PHOTO:
@@ -459,7 +465,7 @@ static void items(void) {
         break;
     case MEDIA:
         ITEM("Диктофон");
-        ITEM("Воспроизвести запись");
+        ITEM("Записи диктофона");
         ITEM("Музыка");
         ITEM("Звуки");
         ITEM("Галерея");
@@ -534,6 +540,7 @@ static void items(void) {
         for (int i = 0; i < 4; i++)
             ITEM(themes[i]);
         if (real && !access(NTH_FILE, R_OK)) ITEM("Моя тема NTH");
+        for (int i=0;i<nth_count;i++) ITEM(nth_labels[i]);
         ITEM("Открыть .nth");
         break;
     case NOTEBOOK:
@@ -575,7 +582,7 @@ static void menu(void) {
             int x = 39 + i % 3 * 79, y = 50 + i / 3 * 79;
             if (i == sel)
                 selection(x - 38, y, 77, 79, 1);
-            icon(i, x, y + 29 - (i == sel ? rise : 0), i == sel ? 64 : 54);
+            menu_icon(i, x, y + 29 - (i == sel ? rise : 0), i == sel ? 64 : 54);
             int f = 0;
             const char *name = apps[i];
             if (i == MEDIA - MSG)
@@ -584,7 +591,7 @@ static void menu(void) {
                 name = "Органайз.";
             if (i == APPS - MSG)
                 name = "Прилож.";
-            center(x, y + 74, f, i == sel ? INK : WHITE, name);
+            center(x, y + 74, f, i == sel ? INK : nth_v3() ? nth.ink : WHITE, name);
         }
     } else {
         int first = sel < 5 ? 0 : sel - 4;
@@ -615,7 +622,8 @@ static void menu(void) {
                       : page == RING_LIST || page == SMS_LIST ? 18
                                                               : -1;
             if (idx >= 0) {
-                icon(idx, 21, y + 23, 28);
+                if (page==MENU) menu_icon(idx, 21, y + 23, 28);
+                else icon(idx, 21, y + 23, 28);
                 x = 40;
             }
             const char *s = labels[i];
@@ -682,7 +690,8 @@ static void calendar(void) {
 #include "bluetooth.h"
 #include "adb-pair.h"
 static void render(void) {
-    memcpy(fb, theme==4 && page!=HOME && page!=LOCK ? nth_menu : paper, sizeof fb);
+    memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
+           theme==4 && page!=HOME && page!=LOCK ? nth_menu : paper, sizeof fb);
     char b[256];
     if (alerting && !phone_state && page != SMS_WAIT) {
         alert_screen();
@@ -920,6 +929,7 @@ static void render(void) {
     }
 }
 static void go(int target) {
+    if (target == THEME) nth_list();
     if (depth >= 16) {
         memmove(stack + 1, stack + 2, 14 * sizeof stack[0]);
         depth = 15;
@@ -1134,53 +1144,60 @@ static void tapkey(int d) {
     deadline = tick + 700;
 }
 static pid_t audio_pid;
+#include "recorder.h"
+static void browse(int type);
 static void sound(int kind) {
     if (!real) {
         info("Только на CT07");
         return;
     }
-    if (kind == 2 && access("/run/phone/voice.wav", F_OK)) {
-        info("Записей нет");
-        return;
-    }
-    tone_stop();
     if (audio_pid) {
         info("Диктофон занят");
         return;
     }
-    pid_t p = fork();
+    int dir=prepare_recordings();
+    if (dir<0) {
+        info("Нет доступа к записям");
+        return;
+    }
+    if (kind==2) {
+        close(dir);
+        browse(6);
+        return;
+    }
+    if (!recording_begin(dir,time(NULL))) {
+        info("Нет места для записи");
+        return;
+    }
+    tone_stop();
+    pid_t p=fork();
     if (!p) {
-        if (kind == 1)
-            execlp("arecord", "arecord", "-q", "-d", "30", "-r", "16000", "-f", "S16_LE", "-c", "1",
-                   "/run/phone/.voice.wav", (char *)0);
-        else
-            execlp("aplay", "aplay", "-q", "/run/phone/voice.wav", (char *)0);
+        if (dup2(voice.fd,STDOUT_FILENO)<0) _exit(127);
+        execlp("arecord","arecord","-q","-d","30","-r","16000","-f","S16_LE","-c","1",
+               "-t","raw",(char *)0);
         _exit(127);
     }
-    if (p < 0) {
+    if (p<0) {
+        recording_finish(0);
         info("Ошибка запуска");
         return;
     }
-    busy_audio_stop = 0;
-    audio_pid = p;
-    job = kind;
+    busy_audio_stop=0;
+    audio_pid=p;
+    job=kind;
     go(AUDIO);
 }
 static void stopped(int status) {
-    if (job == 1) {
-        struct stat st;
-        if (!stat("/run/phone/.voice.wav", &st) && st.st_size > 44)
-            rename("/run/phone/.voice.wav", "/run/phone/voice.wav");
-    }
-    audio_pid = 0;
-    if (page == AUDIO) {
+    int ok=!status || busy_audio_stop;
+    if (job==1) ok=recording_finish(ok);
+    audio_pid=0;
+    if (page==AUDIO) {
         back();
-        if (status && !busy_audio_stop)
-            info("Ошибка аудио");
-        else if (job == 1)
-            info("Запись сохранена");
+        if (!ok) info("Ошибка аудио");
+        else if (job==1) info(access("/run/internal-ready",F_OK) ?
+                              "Запись сохранена" : "Сохранено в E:/Recordings");
     }
-    job = 0;
+    job=0;
 }
 static void play_file(int fd, int mp3) {
     tone_stop();
@@ -1481,7 +1498,12 @@ static void selectitem(void) {
         break;
     case THEME:
         if (sel >= 4 && (sel > 4 || !real || access(NTH_FILE,R_OK))) {
-            browse(5);
+            int index=sel-4-(!access(NTH_FILE,R_OK));
+            if (index >= 0 && index < nth_count) {
+                int fd=nth_open(index);
+                if (fd<0) info("Тема недоступна");
+                else {import_nth(fd); close(fd);}
+            } else browse(5);
             break;
         }
         theme = sel;
@@ -2149,6 +2171,12 @@ int main(int argc, char **argv) {
     umask(077);
     mkdir("/run/phone", 0700);
     load();
+    // An ADB install can stage an already decoded theme for the next safe UI reload.
+    if (!access(NTH_FILE, R_OK) && !unlink(NTH_FILE ".apply")) {
+        theme=4;
+        background=-1;
+        grid=1;
+    }
     media_volume(level);
     struct stat unread_stat = {0};
     unread = !stat("/run/phone/.sms/.unread", &unread_stat);

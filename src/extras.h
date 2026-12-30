@@ -231,6 +231,10 @@ static int photo(const char *s) {
     return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp");
 }
 static const char *files_root(void) {
+    if (kind==6) {
+        const char *recordings=recordings_path();
+        return recordings ? recordings : "/run/internal/Recordings";
+    }
     if (kind == 1)
         return "/run/phone/Pictures";
     if (kind == 2)
@@ -242,7 +246,7 @@ static const char *files_root(void) {
 static void scan(void) {
     nf = 0;
     sel = 0;
-    if (!strcmp(path, files_root())) {
+    if (kind!=6 && !strcmp(path, files_root())) {
         if (!access("/run/internal-ready", F_OK)) {
             strcpy(files[nf], "E: Накопитель");
             folder[nf++] = 3;
@@ -264,6 +268,7 @@ static void scan(void) {
         struct stat st;
         if (fstatat(dirfd(dir), s, &st, AT_SYMLINK_NOFOLLOW))
             continue;
+        if (kind==6 && (!S_ISREG(st.st_mode) || !ends(s,".wav"))) continue;
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              (kind == 3 && !ends(s, ".mp3") && !ends(s, ".wav")) ||
@@ -271,7 +276,8 @@ static void scan(void) {
              (kind == 4 && !ends(s, ".mp3"))))
             continue;
         int i = nf++;
-        while (i > first && strcasecmp(s, files[i - 1]) < 0) {
+        while (i > first && (kind==6 ? strcasecmp(s,files[i-1])>0 :
+                                           strcasecmp(s,files[i-1])<0)) {
             memcpy(files[i], files[i - 1], 256);
             folder[i] = folder[i - 1];
             i--;
@@ -301,6 +307,7 @@ static void drawfiles(void) {
            : kind == 3                ? "Музыка"
            : kind == 4                ? "Выбрать MP3"
            : kind == 5                ? "Темы Nokia"
+           : kind == 6                ? "Записи диктофона"
                                       : "Файлы",
            nf ? sel + 1 : 0);
     if (!nf)
@@ -333,7 +340,7 @@ static void import_nth(int fd) {
     int status;
     struct stat st;
     int ok=pid>0 && waitpid(pid,&status,0)==pid && !status && !fstat(out,&st) &&
-           st.st_size==4+2*W*H*3 && !fsync(out);
+           (st.st_size==NTH_BASE_BYTES || st.st_size==NTH_BASE_BYTES+sizeof nth) && !fsync(out);
     close(out);
     if (!ok || rename(tmp,NTH_FILE)) {
         unlink(tmp);
@@ -341,6 +348,7 @@ static void import_nth(int fd) {
         return;
     }
     theme=4;
+    grid=1;
     background=-1;
     wallpaper();
     save();

@@ -30,5 +30,33 @@ for mode in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
     with open('test.nth','r+b') as f:
         f.truncate(150)
         assert subprocess.run(['./picture','--nth'],stdin=f).returncode==1
-print('MJPEG, PCM, stored/deflated NTH and invalid archive OK')
+descriptor = """<?xml version="1.0"?>
+<!DOCTYPE theme SYSTEM "xml30.dtd">
+<theme><descriptor xml-version="3.0"><screens>
+<idle><wallpaper><image display="second" source="wrong.png"/>
+<image display="main" source="home.png"/></wallpaper></idle>
+<menu-app><header><font color="0x339900"/></header><menu><grid-menu>
+<background source="menu.png"/>
+<grid-icon id="messages" source="icon.png"/>
+<unselected><font color="0xccddff"/></unselected>
+<selected><background color="0x334411"/></selected>
+</grid-menu></menu></menu-app></screens></descriptor></theme>"""
+with zipfile.ZipFile("test.nth","w",zipfile.ZIP_DEFLATED) as z:
+    z.writestr("theme.xml",descriptor)
+    for n,c in (("home","red"),("menu","blue"),("icon","white")):
+        b=io.BytesIO()
+        Image.new("RGBA",(40,40),c).save(b,"PNG")
+        z.writestr(n+".png",b.getvalue())
+with open("test.nth","rb") as f:
+    b=subprocess.check_output(["./picture","--nth"],stdin=f)
+    assert len(b)==550820 and b[:4]==bytes.fromhex("11443300")
+    assert b[4:7]==bytes([255,0,0]) and b[460801:460804]==bytes([0,0,255])
+    assert b[460804:460820]==bytes.fromhex("4e544833 ffddcc00 00993300 01000000")
+    assert b[460820:460824]==b"\xff"*4
+with zipfile.ZipFile("test.nth","w") as z:
+    z.writestr("theme.xml", descriptor.replace('SYSTEM "xml30.dtd"','[<!ENTITY extra "abc">]'))
+    z.writestr("home.png", b"")
+with open("test.nth","rb") as f:
+    assert subprocess.run(["./picture","--nth"],stdin=f).returncode==1
+print('MJPEG, PCM, stored/deflated NTH, Series 40 v3 icons and invalid archive OK')
 PY

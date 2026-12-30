@@ -46,11 +46,18 @@ static void box(int x, int y, int w, int h, unsigned c, int a) {
         for (int i = 0; i < w; i++)
             dot(x + i, y + j, c, a);
 }
+#include "nth-format.h"
+#ifndef NTH_FILE
 #define NTH_FILE "/run/phone/.theme.rgb"
+#endif
+static struct nth_style nth;
+static unsigned nth_grid[H][W];
+static int nth_v3(void) {return theme == 4 && nth.magic == NTH_V3_MAGIC;}
 static unsigned nth_menu[H][W], nth_accent;
 static int load_nth(void) {
     FILE *f=fopen(NTH_FILE,"rb");
     if (!f) return 0;
+    memset(&nth,0,sizeof nth);
     unsigned char row[W*3];
     int ok=fread(&nth_accent,sizeof nth_accent,1,f)==1;
     for (int i=0;i<2 && ok;i++)
@@ -58,10 +65,11 @@ static int load_nth(void) {
             if (fread(row,sizeof row,1,f)!=1) { ok=0; break; }
             for (int x=0;x<W;x++) {
                 unsigned c=(row[3*x]<<16)|(row[3*x+1]<<8)|row[3*x+2];
-                if (i) nth_menu[y][x]=mix(c,0,85);
+                if (i) {nth_grid[y][x]=c; nth_menu[y][x]=mix(c,0,100);}
                 else paper[y][x]=c;
             }
         }
+    if (ok && fread(&nth,sizeof nth,1,f)!=1) memset(&nth,0,sizeof nth);
     fclose(f);
     return ok;
 }
@@ -108,6 +116,11 @@ static void selection(int x, int y, int w, int h, int grid) {
             int dx = i < w / 2 ? i : w - 1 - i, dy = j < h / 2 ? j : h - 1 - j;
             if (dx < 4 && dy < 4 && (4 - dx) * (4 - dx) + (4 - dy) * (4 - dy) > 18)
                 continue;
+            if (grid && nth_v3()) {
+                unsigned c=mix(nth_accent,WHITE,190-j*80/h);
+                dot(x+i,y+j,dx<2||dy<2 ? nth_accent : c,240);
+                continue;
+            }
             unsigned c = mix(0xf6ffff, theme==4 ? mix(nth_accent, WHITE, 130) : 0x92e9ff, j*255/h);
             dot(x + i, y + j, c, !dx || !dy ? 223 : (grid ? 140 : 230) - i * 64 / w);
         }
@@ -118,6 +131,17 @@ static void icon(int idx, int cx, int cy, int n) {
         for (int x = 0; x < n; x++, s += 4)
             if (s[3])
                 dot(cx + x - n / 2, cy + y - n / 2, (s[0] << 16) | (s[1] << 8) | s[2], s[3]);
+}
+static void menu_icon(int idx,int cx,int cy,int n) {
+    if (!nth_v3() || idx<0 || idx>=9 || !(nth.mask & (1u<<idx))) {
+        icon(idx,cx,cy,n);
+        return;
+    }
+    int size=n==64?56:n==54?50:n;
+    for(int y=0;y<size;y++) for(int x=0;x<size;x++) {
+        const unsigned char *p=nth.icons[idx][y*50/size][x*50/size];
+        if(p[3]) dot(cx+x-size/2,cy+y-size/2,(p[0]<<16)|(p[1]<<8)|p[2],p[3]);
+    }
 }
 static const struct glyph *glyph(int f, const char **pp) {
     const unsigned char *s = (const unsigned char *)*pp;
@@ -173,6 +197,14 @@ static void soft(const char *l, const char *ok, const char *r) {
         text(4, 312, 1, 0xe0f3ff, l);
         center(120, 312, 1, WHITE, ok);
         right(236, 312, 1, 0xe0f3ff, r);
+        return;
+    }
+    if (nth_v3()) {
+        box(0,290,240,30,mix(nth.title,0,105),245);
+        box(0,290,240,1,WHITE,120);
+        text(4,312,1,WHITE,l);
+        center(120,312,1,WHITE,ok);
+        right(236,312,1,WHITE,r);
         return;
     }
     if (theme==4) box(0,291,240,29,mix(nth_accent,WHITE,180),245);
