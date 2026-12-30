@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+cd "$(dirname "$0")"/..
+root=$PWD
+out=$PWD/work/art6
+sdk=${ANDROID_HOME:-$HOME/android-toolchain}
+tools=${BUILD_TOOLS:-$sdk/build-tools}
+ndk=${ANDROID_NDK_HOME:-$sdk/ndk}
+export PATH="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}/bin:$tools:$PATH"
+mkdir -p "$out"
+cd "$out"
+api=${ANDROID_JAR:-$out/android.jar}
+if [[ ! -s $api ]]; then api=$sdk/platforms/android-23/android.jar; fi
+test -s "$api" || { echo "Set ANDROID_JAR to API 23 android.jar" >&2; exit 1; }
+img=${SYSTEM_IMG:-$HOME/ctyon/system.img}
+expected=851c82110d04258b3e88cfd713b991c8ff10e27ccb12004d8403242396e9ab81
+[[ $(sha256sum "$img" | cut -d' ' -f1) == "$expected" ]] || {
+    echo "Expected the original CT07 Android 6.0 system.img" >&2
+    exit 1
+}
+temp=$(mktemp -d "$out/build.XXXXXX")
+trap 'rm -rf "$temp"' EXIT
+cd "$temp"
+umask 022
+python3 "$root/art/stock.py" "$img"
+for part in bridge demo; do
+    mkdir -p "$temp/$part" "$temp/dex-$part"
+    javac -encoding UTF-8 --release 8 -cp "$api" -d "$temp/$part" "$root/art/$part/"*.java
+    jar cf "$temp/$part.jar" -C "$temp/$part" .
+    d8 --min-api 23 --lib "$api" --output "$temp/dex-$part" "$temp/$part.jar"
+done
+jar cf system/bridge.jar -C "$temp/dex-bridge" classes.dex
+aapt package -f -M "$root/art/demo/AndroidManifest.xml" -I "$api" -F "$temp/unsigned.apk"
+zip -qj "$temp/unsigned.apk" "$temp/dex-demo/classes.dex"
+zipalign -f 4 "$temp/unsigned.apk" "$temp/aligned.apk"
+# Disposable demo certificate, never used as a trust anchor.
+keytool -genkeypair -alias demo -keyalg RSA -keysize 2048 -validity 3650 -dname CN=CT07-Demo \
+    -keystore "$temp/demo.p12" -storepass changeit -keypass changeit
+apksigner sign --ks "$temp/demo.p12" --ks-pass pass:changeit --out demo.apk "$temp/aligned.apk"
+apksigner verify --min-sdk-version 23 demo.apk
+"$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi23-clang++" \
+    -Os -Wall -Werror -shared -fPIC -nostdlib++ -o system/lib/libct07.so \
+    "$root/art/bridge/graphics.cpp" -Lsystem/lib -landroid_runtime -ljnigraphics
+"$root"/work/buildroot-*/output/host/bin/aarch64-linux-gcc -static -Os -Wall -Wextra -Werror \
+    -s "$root/art/launch.c" -o launch
+# Everything under system/ stays local, including all factory components.
+tar --sort=name --owner=0 --group=0 -cf - launch demo.apk system | gzip -1 > runtime.tgz
+mv runtime.tgz demo.apk "$out/"
+cp system/bridge.jar "$out/bridge.jar"

@@ -1,0 +1,24 @@
+#!/bin/bash
+# First-time installation on a two-volume CT07. Never replaces an existing runtime.
+set -euo pipefail
+cd "$(dirname "$0")"/../work/art6
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+dir=/ct07-system/ct07-art
+remote() { "${adb[@]}" shell "$1" | tr -d '\r'; }
+test -s runtime.tgz
+remote "test -e /etc/ct07-buildroot && test -e /run/system-ready &&
+        test -f /ct07-system/.ct07-system-v1 && test ! -e $dir &&
+        grep -q '^0 ' /run/call && echo READY" | grep -qx READY ||
+    { echo "Need idle CT07 with two-volume layout and no existing ct07-art" >&2; exit 1; }
+avail=$(remote 'df -k /ct07-system' | awk 'END {print $4}')
+[[ $avail =~ ^[0-9]+$ && $avail -ge 290000 ]] || { echo "Not enough space" >&2; exit 1; }
+stage=$(remote 'mktemp -d /ct07-system/.art.XXXXXX')
+[[ $stage =~ ^/ct07-system/\.art\.[[:alnum:]]{6}$ ]]
+trap 'remote "rm -rf $stage" >/dev/null || true' EXIT
+"${adb[@]}" push runtime.tgz "$stage/runtime.tgz"
+remote "cd $stage && chmod 700 . && echo '$(sha256sum runtime.tgz)' | sha256sum -c - &&
+        gzip -dc runtime.tgz | tar xf - && test -x launch && test -s system/bridge.jar &&
+        test -s demo.apk && rm runtime.tgz && test ! -e $dir && mv $stage $dir && echo INSTALLED" |
+    grep -qx INSTALLED
+trap - EXIT
+echo "CT07 ART installed"

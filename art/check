@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+[[ -s work/art6/demo.apk ]]
+hash=$(sha256sum work/art6/demo.apk | cut -d' ' -f1)
+"${adb[@]}" shell "cd /ct07-system/ct07-art && echo '$hash  demo.apk' | sha256sum -c - &&
+                    grep -q '^0 ' /run/call && echo READY" | tr -d '\r' | grep -qx READY
+work/buildroot-*/output/host/bin/aarch64-linux-gcc -Os -Iwork -std=gnu11 -Wall -Wextra -s \
+    art/check.c -o work/art6/check -ljpeg -lasound
+"${adb[@]}" push work/art6/check /run/ct07-art-check
+trap '"${adb[@]}" shell "rm -f /run/ct07-art-check /run/art-check.ppm"' EXIT
+"${adb[@]}" shell 'chmod 755 /run/ct07-art-check && /run/ct07-art-check && echo PASS' |
+    tr -d '\r' | tee work/art6/check.log | grep -qx PASS
+"${adb[@]}" pull /run/art-check.ppm work/art6/
+cat work/art6/check.log

@@ -491,6 +491,8 @@ static void items(void) {
         ITEM("Камера");
         ITEM("Связь");
         ITEM("Галерея");
+        if (!real || !access("/ct07-system/ct07-art/launch", X_OK))
+            ITEM("Android APK");
         break;
     case WIFI_PANEL:
         title = "Wi-Fi";
@@ -616,7 +618,7 @@ static void menu(void) {
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
-                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4}[i]
+                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -1240,10 +1242,11 @@ static void extras_render(void) {
         drawfiles();
     else if (page == READER)
         reader();
-    else if (page == IMAGE || have_frame)
+    else if (page == IMAGE || have_frame) {
         picture();
-    else
-        center(120, 144, 2, WHITE, "Запуск Java…");
+        if (page == JAVA && android_app) mouse_draw();
+    } else
+        center(120, 144, 2, WHITE, android_app ? "Запуск Android…" : "Запуск Java…");
 }
 #include "actions.h"
 #include "usb.h"
@@ -1429,7 +1432,10 @@ static void selectitem(void) {
         go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET, GPS_PANEL}[sel]);
         break;
     case APPS:
-        if (sel == 4 || sel == 5)
+        if (sel == 9) {
+            if (real && physical_key)
+                launch_vm(1);
+        } else if (sel == 4 || sel == 5)
             browse(sel == 4 ? 2 : 0);
         else
             go((int[]){CALC, WATCH, NOTEBOOK, ABOUT, 0, 0, CAMERA, RADIO, GALLERY}[sel]);
@@ -1821,7 +1827,9 @@ static void press(char k) {
         if (k == 'e') {
             endjava();
             back();
-        } else
+        } else if (android_app)
+            android_key(k, 0);
+        else
             java_key(k, 0);
         return;
     }
@@ -2064,7 +2072,7 @@ static void press(char k) {
     if (page == MENU && grid && (k == 'U' || k == 'D'))
         delta *= 3;
     sel = (sel + count + delta) % count;
-    if (d == 0 && (page == QUICK || page == SETTINGS))
+    if (d == 0 && (page == QUICK || page == SETTINGS || page == APPS))
         d = 10;
     if (d > 0 && d <= count) {
         sel = d - 1;
@@ -2229,6 +2237,7 @@ int main(int argc, char **argv) {
         }
         input[2].fd = fd_app;
         int r = poll(input, 3,
+                     android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
                      : sleeping == 1                                         ? 80
@@ -2253,6 +2262,12 @@ int main(int argc, char **argv) {
             while (read(keys, &ev, sizeof ev) == sizeof ev) {
                 if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
                     held = 0;
+                    if (android_app) {
+                        if (mouse.five || (mouse.visible && mouse.ok == OK_LONG))
+                            touch_at(3, mouse.x, mouse.y);
+                        mouse_reset();
+                        dirty = 1;
+                    }
                     power_since = 0;
                 }
                 if (ev.type != EV_KEY)
@@ -2268,8 +2283,13 @@ int main(int argc, char **argv) {
                     power_since = ev.code == KEY_POWER && !sleeping && page == HOME && !phone_state && !alerting ? tick : 0;
                 if (!ev.value && k == held)
                     held = 0;
-                if (page == JAVA && k && !ev.value)
-                    java_key(k, 1);
+                if (page == JAVA && !phone_state && !alerting && k && !ev.value) {
+                    if (android_app) {
+                        android_key(k, 1);
+                        dirty = 1;
+                    } else
+                        java_key(k, 1);
+                }
                 if (ev.value != 1)
                     continue;
                 if (ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN) {
@@ -2287,8 +2307,8 @@ int main(int argc, char **argv) {
                 }
                 if (!k)
                     continue;
-                held = strchr("UDLR", k) ? k : 0;
-                repeat = tick + 400;
+                held = strchr("UDLR", k) && !(android_app && mouse.visible) ? k : 0;
+                repeat = tick + (android_app ? 320 : 400);
                 physical_key = 1;
                 press(k);
                 physical_key = 0;
@@ -2313,9 +2333,11 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        if (android_app && page == JAVA && !phone_state && !alerting)
+            dirty |= mouse_update();
         if (held && tick >= repeat) {
             press(held);
-            repeat = tick + 130;
+            repeat = tick + (android_app ? 95 : 130);
             dirty = 1;
         }
         if (wifi_scanned && tick >= wifi_scanned) {
@@ -2358,6 +2380,14 @@ int main(int argc, char **argv) {
             unread = has_sms;
             if (clock_tick() || (timer_end && (page == TIMER_SET || page == ORG)))
                 dirty = 1;
+            if (android_app && page == JAVA &&
+                (phone_state || alerting || (!have_frame && tick - app_start > 15000))) {
+                endjava();
+                back();
+                if (!phone_state && !alerting)
+                    info("Тайм-аут Android");
+                dirty = 1;
+            }
             if (gps_poll()) dirty = 1;
             if (lock_if_idle())
                 dirty = 1;
@@ -2511,12 +2541,14 @@ int main(int argc, char **argv) {
                 stopped(status);
                 dirty = 1;
             } else if (p == jpid) {
+                int was_android = android_app;
                 jpid = 0;
                 endjava();
                 back();
                 if (status) {
                     int code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-                    info(code == 41 ? "Скопируйте ct07-java.tgz в корень карты памяти" :
+                    info(was_android ? "Ошибка запуска APK" :
+                         code == 41 ? "Скопируйте ct07-java.tgz в корень карты памяти" :
                          code == 42 ? "Проверьте файл ct07-java.tgz" :
                          code == 43 ? "Мало памяти для Java" :
                          code == 44 ? "Java ещё загружается" : "Ошибка запуска Java");

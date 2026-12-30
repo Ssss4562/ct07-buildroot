@@ -1,0 +1,27 @@
+#!/bin/bash
+# Replace the one APK slot with a trusted, locally built API 23 application.
+set -euo pipefail
+[[ $# == 1 && -f $1 ]] || { echo "Usage: $0 trusted.apk" >&2; exit 1; }
+tools=${BUILD_TOOLS:-${ANDROID_HOME:-$HOME/android-toolchain}/build-tools}
+export PATH="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}/bin:$tools:$PATH"
+app=$(realpath "$1")
+apksigner verify --min-sdk-version 23 "$app"
+meta=$(aapt dump badging "$app")
+grep -q "^launchable-activity:" <<<"$meta"
+min=$(awk -F"'" '/^sdkVersion:/ {print $2}' <<<"$meta")
+[[ $min =~ ^[0-9]+$ && $min -le 23 ]] || { echo "Unsupported Android API" >&2; exit 1; }
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+dir=/ct07-system/ct07-art
+remote() { "${adb[@]}" shell "$1" | tr -d '\r'; }
+remote "test -e /run/system-ready && test -x $dir/launch && grep -q '^0 ' /run/call &&
+        ! pidof dalvikvm32 >/dev/null && echo READY" | grep -qx READY ||
+    { echo "Need idle CT07 with ART. Close the running app first." >&2; exit 1; }
+temp=$(remote "mktemp $dir/.apk.XXXXXX")
+[[ $temp =~ ^/ct07-system/ct07-art/\.apk\.[[:alnum:]]{6}$ ]]
+trap 'remote "rm -f $temp" >/dev/null || true' EXIT
+"${adb[@]}" push "$app" "$temp"
+sum=$(sha256sum <"$app" | cut -d' ' -f1)
+remote "echo '$sum  $temp' | sha256sum -c - && chmod 644 $temp &&
+        mv $temp $dir/demo.apk && echo LOADED" | grep -qx LOADED
+trap - EXIT
+echo "Open Android APK in Applications"

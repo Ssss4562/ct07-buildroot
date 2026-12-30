@@ -40,7 +40,9 @@ static void reboot_phone(int shutdown) {
 static int fd_app = -1;
 static pid_t worker = 0, jpid = 0;
 static unsigned char rgb[H * W * 3], pending[H * W * 3];
-static int have_frame, got;
+#define ART_LAUNCH "/ct07-system/ct07-art/launch"
+static int have_frame, got, android_app;
+static int64_t app_start;
 static void picture(void) {
     const unsigned char *p = rgb;
     for (int y = 0; y < H; y++)
@@ -57,7 +59,9 @@ static void endjava(void) {
         close(fd_app);
     fd_app = -1;
     have_frame = got = 0;
-    unlink("/run/ct07.jar");
+    if (!android_app)
+        unlink("/run/ct07.jar");
+    android_app = 0;
 }
 static void java_key(int k, int up) {
     if (fd_app < 0)
@@ -65,20 +69,11 @@ static void java_key(int k, int up) {
     unsigned char data = k | (up ? 128 : 0);
     send(fd_app, &data, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
 }
-static void midlet(int fd) {
-    int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
-    if (out < 0)
-        return;
-    char buf[8192];
-    ssize_t n;
-    while ((n = read(fd, buf, sizeof buf)) > 0)
-        if (write(out, buf, n) != n)
-            break;
-    fchmod(out, 0644);
-    close(out);
+#include "keymouse.h"
+static void launch_vm(int android) {
     int pair[2];
-    if (n || socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
-        info("Ошибка чтения JAR");
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
+        info("Нет памяти");
         return;
     }
     pid_t p = fork();
@@ -88,6 +83,12 @@ static void midlet(int fd) {
         dup2(pair[1], 0);
         dup2(pair[1], 1);
         close(pair[1]);
+        if (android) {
+            int nullfd = open("/dev/null", O_WRONLY);
+            if (nullfd < 0 || dup2(nullfd, 2) < 0) _exit(125);
+            execl(ART_LAUNCH, "launch", (char *)0);
+            _exit(127);
+        }
         if (access("/opt/jvm/me.jar", R_OK)) {
             int rc = system("/etc/jvm-live </dev/null >/run/jvm-live.log 2>&1");
             if (rc) _exit(WIFEXITED(rc) ? WEXITSTATUS(rc) : 125);
@@ -109,7 +110,26 @@ static void midlet(int fd) {
     fd_app = pair[0];
     jpid = p;
     have_frame = got = 0;
+    mouse_reset();
+    android_app = android;
+    app_start = tick;
     go(JAVA);
+}
+static void midlet(int fd) {
+    int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
+    if (out < 0)
+        return;
+    char buf[8192];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof buf)) > 0)
+        if (write(out, buf, n) != n)
+            break;
+    fchmod(out, 0644);
+    close(out);
+    if (n)
+        info("Ошибка чтения JAR");
+    else
+        launch_vm(0);
 }
 static char rows[1500][160], urls[192][1024], history[10][1024];
 static int links[1500], nr, nu, hist, loading;

@@ -9,7 +9,73 @@ static void keys(const char *s) {
         render();
     }
 }
+static void keymouse_test(void) {
+    int pair[2];
+    unsigned char b[80];
+    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
+    fd_app = pair[0];
+    android_app = 1;
+    mouse_reset();
+    tick = 1000;
+    android_key('o', 1);  // release from opening the application
+    android_key('o', 0);
+    android_key('o', 1);
+    tick += 249;
+    assert(!mouse_update());
+    assert(recv(pair[1], b, sizeof b, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+    tick++;
+    assert(mouse_update());
+    assert(read(pair[1], b, sizeof b) == 2 && b[0] == 'o' && b[1] == ('o' | 128));
+    for (int i = 0; i < 2; i++) {
+        tick += 100;
+        android_key('o', 0);
+        android_key('o', 1);
+    }
+    assert(mouse.visible && !mouse.directions);
+    assert(recv(pair[1], b, sizeof b, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+    android_key('R', 0);
+    assert(mouse.x == 123);
+    for (int i = 0; i < 80; i++) {
+        tick += 20;
+        mouse_update();
+    }
+    assert(mouse.x == W - 1);
+    android_key('R', 1);
+    android_key('5', 0);
+    android_key('5', 1);
+    assert(read(pair[1], b, sizeof b) == 10 && b[0] == 255 && b[1] == 0 &&
+           b[2] == 239 && b[4] == 160 && b[6] == 1);
+    android_key('o', 0);
+    android_key('D', 0);
+    for (int i = 0; i < 80; i++) {
+        tick += 20;
+        mouse_update();
+    }
+    android_key('D', 1);
+    android_key('o', 1);
+    assert(mouse.y == H - 1 && !mouse.directions);
+    mouse_draw();
+    int n = recv(pair[1], b, sizeof b, MSG_DONTWAIT);
+    assert(n >= 15 && b[1] == 0 && b[6] == 2);
+    while (n == sizeof b) n = recv(pair[1], b, sizeof b, MSG_DONTWAIT);
+    assert(n >= 5 && b[n-4] == 1 && b[n-2] == 1 && b[n-1] == 63);
+    android_key('8', 0);
+    android_key('8', 1);
+    assert(read(pair[1], b, sizeof b) == 25 && b[1] == 0 && b[21] == 1);
+    for (int i = 0; i < 2; i++) {
+        tick += 100;
+        android_key('o', 0);
+        android_key('o', 1);
+    }
+    assert(!mouse.visible && recv(pair[1], b, sizeof b, MSG_DONTWAIT) < 0);
+    close(pair[1]);
+    endjava();
+    mouse_reset();
+    tick = 0;
+    puts("Android OK timing, double tap, pointer, acceleration, drag and swipe OK");
+}
 int main(void) {
+    keymouse_test();
     stats();
     wallpaper();
     FILE *fixture = tmpfile();
@@ -19,6 +85,12 @@ int main(void) {
     slot_read(0, fixture);
     slot_read(1, fixture);
     assert(slots[0].online && slots[1].online && !strcmp(slots[1].network, "Билайн"));
+    go(APPS);
+    keys("U");
+    assert(page == APPS && count == 10 && sel == 9 && !strcmp(labels[9], "Android APK"));
+    keys("0");
+    assert(page == APPS && !jpid && !android_app);
+    keys("r");
     keys("o77");
     assert(page == GPS_PANEL);
     keys("o");
