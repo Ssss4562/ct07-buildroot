@@ -10,6 +10,24 @@ static void keys(const char *s) {
         render();
     }
 }
+static void jack_test(void) {
+    assert(accdet_empty(5, 0xff) && accdet_empty(5, 0x70fc));
+    assert(!accdet_empty(4, 0xff)); // comparator powered down
+    assert(!accdet_empty(5, 0xc0) && !accdet_empty(5, 0x0c));
+    assert(!accdet_empty(5, 0x55) && !accdet_empty(5, 0));
+    assert(!accdet_empty(-1, -1) && !accdet_empty(5, -1));
+    struct jack_watch w = {0};
+    jack_sample(&w, 0, 1);
+    jack_sample(&w, 300, 1);
+    assert(!w.released);
+    jack_sample(&w, 600, 0);
+    assert(!w.released && !w.samples);
+    for (int i = 0; i < 3; i++) jack_sample(&w, 1600 + i * 300, 1);
+    assert(w.released);
+    jack_sample(&w, 2800, 0);
+    assert(!w.released && !w.samples);
+    puts("ACCDET stale h2w, debounce, powered-down comparator and replug OK");
+}
 static void keymouse_test(void) {
     int pair[2];
     unsigned char b[80];
@@ -192,6 +210,7 @@ static void notice_test(void) {
     puts("SMS desktop, multipart preview, lock privacy, live refresh and dismiss OK");
 }
 int main(void) {
+    jack_test();
     keymouse_test();
     int channel[2];
     assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, channel));

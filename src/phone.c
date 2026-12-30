@@ -165,6 +165,7 @@ static void led(int level) {
 }
 #include "slots.h"
 #include "headset.h"
+#include "accdet.h"
 static void info(const char *s);
 #include "torch.h"
 static int bt_ready;
@@ -2680,7 +2681,8 @@ int main(int argc, char **argv) {
     mkfifo("/run/keys", 0600);
     int inject = open("/run/keys", O_RDWR | O_NONBLOCK | O_CLOEXEC);
     fm_load();
-    wired_headphones = jack_type();
+    unlink(JACK_RELEASED);
+    wired_headphones = jack_refresh(tick);
     if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
                              {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
@@ -2875,7 +2877,7 @@ int main(int argc, char **argv) {
         if (tick >= call_poll) {
             int prev = phone_state, old = pdp;
             check_call();
-            int jack = jack_type();
+            int jack = jack_refresh(tick);
             if (jack >= 0 && jack != wired_headphones) {
                 wired_headphones = jack;
                 if (fm_fd>=0) fm_stop();
