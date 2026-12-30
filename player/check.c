@@ -129,6 +129,7 @@ int main(void) {
     printf("ACCDET ready, wired %d\n", wired_headphones);
     background = -1;
     wallpaper();
+    check_file("test.mid", 20000, 0);
     check_file("test.mp3", 33000, 0);
     check_file("test.wav", 105000, 0);
     check_file("camera.avi", 2100, 1);

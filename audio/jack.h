@@ -3,7 +3,8 @@
 #include <unistd.h>
 
 // MediaTek ACCDET reports 1 with a microphone, 2 without one.
-static int jack_connected(void) {
+enum { JACK_NONE, JACK_HEADSET, JACK_HEADPHONES };
+static int jack_type(void) {
     char value;
     int fd = open("/sys/class/switch/h2w/state", O_RDONLY | O_CLOEXEC);
     if (fd < 0)
@@ -12,5 +13,10 @@ static int jack_connected(void) {
     close(fd);
     if (n != 1)
         return -1;
-    return value == '1' || value == '2';
+    return value >= '0' && value <= '2' ? value - '0' : -1;
+}
+
+static inline int jack_connected(void) {
+    int type = jack_type();
+    return type < 0 ? -1 : type != JACK_NONE;
 }

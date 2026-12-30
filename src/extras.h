@@ -266,7 +266,8 @@ static int video_file(const char *s) {
 }
 static int music_file(const char *s) {
     return ends(s, ".mp3") || ends(s, ".wav") || ends(s, ".flac") || ends(s, ".ogg") ||
-           ends(s, ".opus") || ends(s, ".m4a") || ends(s, ".aac") || ends(s, ".amr");
+           ends(s, ".opus") || ends(s, ".m4a") || ends(s, ".aac") || ends(s, ".amr") ||
+           ends(s, ".mid") || ends(s, ".midi");
 }
 // Match the current folder's visible sort order, without crossing into other media.
 static int adjacent_media(int from, int direction, int wrap) {

@@ -8,5 +8,9 @@ if [[ ! -f $out/ready || player/ffmpeg -nt $out/ready ]]; then
     ./player/ffmpeg
     touch "$out/ready"
 fi
-"$cc" -Os -Wall -Wextra -Werror -s -I"$ff" player/play.c -o "$out/ct07-play" \
+if [[ ! -s "$out/tsf.h" ]]; then
+    curl -fsSL --retry 2 -o "$out/tsf.h" https://raw.githubusercontent.com/schellingb/TinySoundFont/a3621a19c6504885cd9583e6e26c35bc954fc8ec/tsf.h
+fi
+echo "70d55963c98f60ebb81518eaa1f25d46888d5180eb5f5289fd6b74ffc177d197  $out/tsf.h" |sha256sum -c -
+"$cc" -isystem "$out" -Os -Wall -Wextra -Werror -s -I"$ff" player/play.c -o "$out/ct07-play" \
     "$ff"/{libavformat/libavformat,libavcodec/libavcodec,libswscale/libswscale,libswresample/libswresample,libavutil/libavutil}.a -lasound -lm -pthread

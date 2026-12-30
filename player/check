@@ -4,6 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 out=work/player
 mkdir -p "$out"
+gcc -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -isystem "$out" player/test-midi.c -lm -o "$out/test-midi"
+"$out/test-midi" "${CT07_SF2:-$out/TimGM6mb.sf2}"
+if [[ ${1:-} == --host ]]; then exit 0; fi
 gcc -Iwork -O0 camera/capture/test-video.c -o "$out/movie" -ljpeg -lasound
 work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -Os -Iwork player/check.c \
     -s -ljpeg -lasound -o "$out/check"
@@ -16,10 +19,12 @@ ffmpeg -v error -f lavfi -i testsrc2=s=320x240:r=15 -f lavfi -i anullsrc=r=44100
     -c:v libx264 -preset ultrafast -g 45 -c:a aac -t 25 test.mp4
 ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 33 -c:a libmp3lame test.mp3
 ffmpeg -v error -f lavfi -i anullsrc=r=44100:cl=stereo -t 105 test.wav
+# Silent SMF format 0, 100 ticks per quarter, 4000 ticks.
+printf 'MThd\x00\x00\x00\x06\x00\x00\x00\x01\x00\x64MTrk\x00\x00\x00\x05\x9f\x20\xff\x2f\x00' >test.mid
 cp ../check .
 stage=$("${adb[@]}" shell 'test -f /run/system-ready && test -x /ct07-system/ct07-player/ct07-play && mktemp -d /run/player.XXXXXX'|tr -d '\r')
 [[ $stage =~ ^/run/player\.[a-zA-Z0-9]{6}$ ]]
-files=(test.mp3 test.wav test.mp4 camera.avi check)
+files=(test.mp3 test.wav test.mid test.mp4 camera.avi check)
 sha256sum "${files[@]}" >tests.sha256
 for f in "${files[@]}" tests.sha256; do "${adb[@]}" push "$f" "$stage/$f"; done
 "${adb[@]}" shell "set -e; cd $stage; sha256sum -c tests.sha256; chmod 755 check
@@ -28,7 +33,7 @@ for f in "${files[@]}" tests.sha256; do "${adb[@]}" push "$f" "$stage/$f"; done
     ./check" | tr -d '\r' | tee ../device.log
 grep -qx Player-OK ../device.log
 for f in video.ppm music.ppm; do "${adb[@]}" pull "$stage/$f" "../$f"; done
-"${adb[@]}" shell "cd $stage && for f in test.mp3 test.wav test.mp4 camera.avi check tests.sha256 video.ppm music.ppm; do unlink \"\$f\"; done; cd /; rmdir $stage"
+"${adb[@]}" shell "cd $stage && for f in test.mp3 test.wav test.mid test.mp4 camera.avi check tests.sha256 video.ppm music.ppm; do unlink \"\$f\"; done; cd /; rmdir $stage"
 for f in "${files[@]}" tests.sha256; do unlink "$f"; done
 cd ..
 rmdir "$dir"

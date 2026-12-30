@@ -3,6 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
 file=work/player/ct07-play
+bank=${CT07_SF2:-work/player/TimGM6mb.sf2}
+bank_hash=c5378b62028c920cb11e4803327983fee2f2cdff5dc89c708e39da417e51c854
+copy_bank=0
+if [[ -f $bank || -n ${CT07_SF2:-} ]]; then
+    echo "$bank_hash  $bank" |sha256sum -c -
+    "${adb[@]}" push "$bank" /run/ct07-bank.new
+    copy_bank=1
+else
+    echo 'TimGM6mb.sf2 absent. MIDI requires a sound bank on the phone.' >&2
+fi
 config=$(sha256sum audio/wired.conf |cut -d' ' -f1)
 "${adb[@]}" push audio/wired.conf /run/ct07-wired.new
 hash=$(sha256sum "$file" |cut -d' ' -f1)
@@ -15,6 +25,13 @@ echo '$hash  /run/ct07-play.new' |sha256sum -c -
 test ! -L /ct07-system/ct07-player
 mkdir -p /ct07-system/ct07-player
 cd /ct07-system/ct07-player
+if test '$copy_bank' = 1; then
+    echo '$bank_hash  /run/ct07-bank.new' |sha256sum -c -
+    cp /run/ct07-bank.new TimGM6mb.sf2.new
+    cmp /run/ct07-bank.new TimGM6mb.sf2.new
+    mv TimGM6mb.sf2.new TimGM6mb.sf2
+    unlink /run/ct07-bank.new
+fi
 cp /run/ct07-wired.new wired.conf.new
 cmp /run/ct07-wired.new wired.conf.new
 mv wired.conf.new wired.conf
@@ -27,12 +44,19 @@ sync
 unlink /run/ct07-play.new
 echo installed" |tr -d '\r'|grep -qx installed
 if [[ ${1:-} == --ui ]]; then
+    capture=$(sha256sum audio/capture.conf |cut -d' ' -f1)
+    "${adb[@]}" push audio/capture.conf /run/ct07-capture.new
     hash=$(sha256sum work/ct07 |cut -d' ' -f1)
     "${adb[@]}" push work/ct07 /run/ct07-player-ui
     "${adb[@]}" shell "set -e
     grep -q '^0 ' /run/call
     test -f /run/persistent
     echo '$hash  /run/ct07-player-ui'|sha256sum -c -
+    echo '$capture  /run/ct07-capture.new'|sha256sum -c -
+    cp /run/ct07-capture.new /usr/share/ct07/capture.conf.new
+    cmp /run/ct07-capture.new /usr/share/ct07/capture.conf.new
+    mv /usr/share/ct07/capture.conf.new /usr/share/ct07/capture.conf
+    unlink /run/ct07-capture.new
     cp /run/ct07-player-ui /usr/bin/ct07.new
     chmod 755 /usr/bin/ct07.new
     cmp /run/ct07-player-ui /usr/bin/ct07.new

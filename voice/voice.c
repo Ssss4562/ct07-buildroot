@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "audio_ccci.h"
 #include "settings.h"
+#include "../audio/jack.h"
 static int fd = -1;
 static int command(uint16_t msg, uint16_t arg, uint32_t extra, const unsigned char *p, size_t n,
                    int ack) {
@@ -85,18 +86,16 @@ static void finish(int sig) {
     (void)sig;
     stop = 1;
 }
-static int setup(void) {
+static int setup(int jack) {
     if (say(0x2f04, 0, 0) || say(0x2f10, 16000, 0))
         return -1;
     if (command(0x2f71, 7, 0, speech_custom_default, 1444, 1) ||
         command(0x2f77, 17, 0, speech_hac_param_custom_default, 604, 1) ||
         command(0x2f73, 7, 0, wb_speech_custom_default, 2416, 1))
         return -1;
-    return command(0x2f24, 0xffbf, 0xffffff9e, NULL, 0, 0) || say(0x2f22, 0, 1);
+    return command(0x2f24, 0xffbf, 0xffffff9e, NULL, 0, 0) || say(0x2f22, jack != JACK_NONE, 1);
 }
-static int volume(int db) {
-    return mix(8, db > 18 ? 18 : db) || say(0x2f00, db > 18 ? -4 * (db - 18) : 0, 0);
-}
+#include "route.h"
 int main(int argc, char **argv) {
     if (argc != 2)
         return 2;
@@ -127,23 +126,31 @@ int main(int argc, char **argv) {
     fprintf(stderr, "Voice_MD1 init=%d pcm=%d %s\n", init, err, snd_strerror(err));
     if (!init && !err && !stop) {
         err = snd_ctl_open(&ctl, "hw:0", 0);
+        int jack = live ? jack_type() : JACK_NONE;
+        if (jack < 0) jack = JACK_NONE;
         if (!err && live) {
-            // CT07 audio_device.xml builtin_Mic_SingleMic. Stock call gain 144 -> 6dB + 16dB.
+            // Stock call gain 144 -> 6dB + 16dB.
             err = mix(55, 1) || mix(32, 1) || mix(33, 1) || mix(24, 1) || mix(25, 1) ||
-                  mix(28, 0) || mix(15, 1) || mix(19, 1) || mix(38, 1);
+                  mic_on(jack);
         }
         if (!err)
-            err = setup();
+            err = setup(jack);
         if (!err && live && !stop) {
             int db = 18, muted = 0;
-            err = say(0x2f20, 0, 1) || volume(db) || say(0x2f05, 0, 0) || say(0x2f01, 64, 0) ||
-                  say(0x2f04, 0, 0) || say(0x2f02, 0, 0) || mix(3, 1);
+            err = say(0x2f20, 0, 1) || volume(jack, db) || say(0x2f05, 0, 0) || say(0x2f01, 64, 0) ||
+                  say(0x2f04, 0, 0) || say(0x2f02, 0, 0) || output_on(jack);
             if (!err)
                 puts("voice ready");
             fflush(stdout);
             struct pollfd in = {0, POLLIN, 0};
             while (!err && !stop) {
-                if (poll(&in, 1, 250) <= 0)
+                int next = jack_type();
+                if (next >= 0 && next != jack) {
+                    err = switch_route(jack, next, db, muted);
+                    if (err) break;
+                    jack = next;
+                }
+                if (poll(&in, 1, 120) <= 0)
                     continue;
                 char k;
                 if (read(0, &k, 1) != 1 || k == 'q')
@@ -153,16 +160,15 @@ int main(int argc, char **argv) {
                     say(0x2f02, muted, 0);
                 }
                 if (k == '+' && db > 8)
-                    volume(db -= 2);
+                    volume(jack, db -= 2);
                 if (k == '-' && db < 38)
-                    volume(db += 2);
+                    volume(jack, db += 2);
             }
-            if (changed[3])
-                mix(3, 0);
+            output_off();
             say(0x2f21, 0, 1);
         }
         if (ctl) {
-            int order[] = {3, 38, 19, 15, 28, 25, 24, 33, 32, 55, 8};
+            int order[] = {3, 1, 2, 38, 19, 16, 15, 28, 25, 24, 33, 32, 55, 8, 6, 7, 12};
             for (unsigned i = 0; i < sizeof order / sizeof *order; i++) {
                 int id = order[i];
                 if (changed[id])

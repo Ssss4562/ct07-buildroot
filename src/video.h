@@ -183,7 +183,7 @@ static void movie_start(void) {
     movie.dir = dir;
     movie.count = movie.frames = 0;
     snd_pcm_t *mic = NULL;
-    if (snd_pcm_open(&mic, "default", SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) >= 0) {
+    if (snd_pcm_open(&mic, capture_pcm(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK) >= 0) {
         if (snd_pcm_set_params(mic, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 1, 16000,
                                1, 400000) < 0 ||
             snd_pcm_start(mic) < 0)

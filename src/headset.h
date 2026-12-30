@@ -1,6 +1,14 @@
 #include "../audio/jack.h"
+#include "../modem/control.h"
 static int wired_headphones;
-static int64_t headset_tap;
+static int64_t headset_tap, headset_down;
+static int headset_second, headset_context;
+
+static void headset_reset(void) { headset_tap = headset_down = headset_second = 0; }
+
+static const char *capture_pcm(void) {
+    return jack_type() == JACK_HEADSET ? "ct07_hs_mic" : "default";
+}
 
 static void headset_icon(int x) {
     if (!wired_headphones)
@@ -12,6 +20,10 @@ static void headset_icon(int x) {
     box(x + 11, 7, 2, 6, WHITE, 255);
     box(x, 11, 4, 6, WHITE, 255);
     box(x + 10, 11, 4, 6, WHITE, 255);
+    if (wired_headphones == JACK_HEADSET) {
+        box(x + 6, 16, 5, 1, WHITE, 255);
+        box(x + 5, 15, 3, 3, WHITE, 255);
+    }
 }
 
 static int headset_input(void) {
@@ -28,23 +40,63 @@ static int headset_input(void) {
     return -1;
 }
 
-static char headset_key(int code, int64_t t) {
-    switch (code) {
-    case KEY_PLAYPAUSE:
-        if (headset_tap && t <= headset_tap) {
-            headset_tap = 0;
-            return '#';
-        }
-        headset_tap = t + 350;
-        return 0;
-    case KEY_VOLUMEUP:
-        return 'U';
-    case KEY_VOLUMEDOWN:
-        return 'D';
-    case KEY_NEXTSONG:
-        return '#';
-    case KEY_PREVIOUSSONG:
-        return '*';
+// Some remotes report the same KEY_PLAYPAUSE and ADC level for all three buttons.
+// A release must match a press in the same context before it can affect a call.
+static char headset_key(int code, int value, int64_t t, int call) {
+    if (headset_context != call) {
+        headset_reset();
+        headset_context = call;
     }
+    if (value != 0 && value != 1)
+        return 0;
+    if (code != KEY_PLAYPAUSE) {
+        if (!value || (call && call != ACTIVE))
+            return 0;
+        if (code == KEY_VOLUMEUP)
+            return 'U';
+        if (code == KEY_VOLUMEDOWN)
+            return 'D';
+        if (!call && code == KEY_NEXTSONG)
+            return '#';
+        if (!call && code == KEY_PREVIOUSSONG)
+            return '*';
+        return 0;
+    }
+    if (value) {
+        headset_down = t;
+        headset_second = headset_tap && t <= headset_tap;
+        headset_tap = 0;
+        return 0;
+    }
+    if (!headset_down)
+        return 0;
+    int64_t duration = t - headset_down;
+    headset_down = 0;
+    if (duration < 0 || duration > 10000)
+        return 0;
+    if (call) {
+        if (duration >= 700) {
+            if (call == INCOMING)
+                return 'g';
+            if (call == ACTIVE || call == HELD || call == DIALING || call == ALERTING)
+                return 'e';
+        }
+        if (call != ACTIVE)
+            return 0;
+    } else if (duration >= 550) {
+        return headset_second ? 'D' : 'U';
+    }
+    if (headset_second)
+        return call ? 'D' : '#';
+    headset_tap = t + 350;
     return 0;
+}
+
+static char headset_timeout(int64_t t, int call) {
+    if (headset_context != call)
+        headset_reset();
+    if (!headset_tap || t <= headset_tap)
+        return 0;
+    headset_tap = 0;
+    return call == ACTIVE ? 'U' : 'o';
 }

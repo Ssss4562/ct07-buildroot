@@ -9,3 +9,5 @@ gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test-recei
 ./work/test-receive
 gcc -O1 -g -fsanitize=address,undefined player/aligned-test.c -o work/test-dl1
 ./work/test-dl1
+gcc -O1 -Wall -Wextra -Werror voice/test-route.c -o work/test-route
+./work/test-route

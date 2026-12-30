@@ -73,9 +73,12 @@ static void draw_call(void) {
     }
     center(120, 239, 1, WHITE,
            problem                   ? "Ошибка звука"
+           : phone_state == INCOMING && wired_headphones == JACK_HEADSET ? "Удержать: ответ"
            : phone_state == INCOMING ? "Зелёная: ответ"
            : !phone_state            ? "Зелёная кнопка"
            : muted                   ? "Микрофон выкл."
+           : wired_headphones == JACK_HEADSET && phone_state == ACTIVE ? "Удержать: отбой"
+           : wired_headphones == JACK_HEADPHONES ? "Наушники"
                                      : "");
     soft(phone_state == ACTIVE                     ? (muted ? "Вкл." : "Без зв.")
          : phone_state == INCOMING && !ring_silent ? "Тихо"

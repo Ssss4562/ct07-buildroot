@@ -231,7 +231,7 @@ static int control(int64_t due) {
             int next = av_clip64((int64_t)pos + (key == 'R' ? 10000 : -10000), 0,
                                  state.length ? FFMAX(0, state.length - 500) : INT32_MAX);
             int64_t stamp = first_time + 1000LL * next;
-            if (av_seek_frame(fmt, -1, stamp, AVSEEK_FLAG_BACKWARD) < 0) {
+            if (fmt && av_seek_frame(fmt, -1, stamp, AVSEEK_FLAG_BACKWARD) < 0) {
                 state.seek_failed = 1;
                 report(0, 0);
                 continue;
@@ -253,6 +253,7 @@ static int control(int64_t due) {
         }
     }
 }
+#include "midi.h"
 static int video_frame(AVFrame *fr) {
     int w = fr->width, h = fr->height;
     if (w <= 0 || h <= 0 || w > 1280 || h > 1280)
@@ -423,6 +424,11 @@ int main(int argc, char **argv) {
         close(pair[1]);
         speaker = pair[0];
     }
+    // Open only the fixed, installed sound bank before entering the empty root.
+    unsigned char magic[4];
+    int midi = pread(3, magic, 4, 0) == 4 && !memcmp(magic, "MThd", 4);
+    int bank = midi ? open("/ct07-system/ct07-player/TimGM6mb.sf2",
+                           O_RDONLY | O_CLOEXEC | O_NOFOLLOW) : -1;
     struct rlimit mem = {224 << 20, 224 << 20};
     if (!geteuid()) {
         if ((mkdir("/run/ct07-play-empty", 0700) && errno != EEXIST) ||
@@ -433,7 +439,8 @@ int main(int argc, char **argv) {
     }
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent)
         return 4;
-    int rc = play();
+    int rc = midi ? midi_play(bank, st.st_size) : play();
+    if (bank >= 0) close(bank);
     if (sink_pid > 0) {
         if (speaker < 0)
             rc = 3;

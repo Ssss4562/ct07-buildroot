@@ -940,7 +940,7 @@ static void render(void) {
         header(job == 3 ? "Музыка" : "Диктофон", 0);
         icon(5, 120, 120, 64);
         center(120, 183, 2, WHITE, job == 1 ? "Идёт запись…" : "Воспроизведение");
-        center(120, 215, 1, WHITE, job == 3 ? "MP3 / WAV" : "До 30 секунд");
+        center(120, 215, 1, WHITE, job == 3 ? "Аудио" : wired_headphones == JACK_HEADSET ? "Микр. гарнитуры" : "До 30 секунд");
         if (job != 1) {
             snprintf(b, sizeof b, "←  Громкость %d / 5  →", level);
             center(120, 253, 1, WHITE, b);
@@ -1198,7 +1198,7 @@ static void sound(int kind) {
     pid_t p=fork();
     if (!p) {
         if (dup2(voice.fd,STDOUT_FILENO)<0) _exit(127);
-        execlp("arecord","arecord","-q","-d","30","-r","16000","-f","S16_LE","-c","1",
+        execlp("arecord","arecord","-q","-D",capture_pcm(),"-d","30","-r","16000","-f","S16_LE","-c","1",
                "-t","raw",(char *)0);
         _exit(127);
     }
@@ -1217,7 +1217,7 @@ static void openfile(void);
 static void stopped(int status) {
     int requested = requested_track;
     requested_track = -1;
-    headset_tap = 0;
+    headset_reset();
     int ok=!status || busy_audio_stop;
     if (job==1) ok=recording_finish(ok);
     int was_player = play_fd >= 0;
@@ -2231,6 +2231,15 @@ static void request_reload(int sig) {
     (void)sig;
     reload = 1;
 }
+static void headset_dispatch(char key) {
+    if (phone_state) {
+        physical_key = 1;
+        call_keys(key);
+        physical_key = 0;
+    } else if (page == AUDIO && play_fd >= 0 && !busy_audio_stop && !alerting)
+        press(key);
+}
+
 int main(int argc, char **argv) {
     tick = last_input = now();
     int offline = argc == 2 && !strcmp(argv[1], "--offline-charge");
@@ -2253,6 +2262,8 @@ int main(int argc, char **argv) {
     }
     if ((!offline && argc != 1) || access("/etc/ct07-buildroot", F_OK))
         return 64;
+    if (!access("/usr/share/ct07/capture.conf", R_OK))
+        setenv("ALSA_CONFIG_PATH", "/usr/share/alsa/alsa.conf:/usr/share/ct07/capture.conf", 1);
     real = 1;
     brightness = 70;
     signal(SIGUSR1, request_reload);
@@ -2303,7 +2314,8 @@ int main(int argc, char **argv) {
     led(brightness);
     mkfifo("/run/keys", 0600);
     int inject = open("/run/keys", O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    wired_headphones = jack_connected() > 0;
+    wired_headphones = jack_type();
+    if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
                              {headset_input(), POLLIN, 0}};
     int dirty = 1;
@@ -2352,21 +2364,25 @@ int main(int argc, char **argv) {
             close(input[3].fd);
             input[3].fd = -1;
         }
-        if (play_fd < 0 || phone_state || alerting || busy_audio_stop || !wired_headphones)
-            headset_tap = 0;
+        if (input[3].fd < 0 || wired_headphones != JACK_HEADSET ||
+            (!phone_state && (alerting || page != AUDIO || play_fd < 0 || busy_audio_stop)))
+            headset_reset();
         if (headset_tap && tick > headset_tap) {
-            headset_tap = 0;
-            if (jack_connected() > 0) press('o');
+            char k = headset_timeout(tick, phone_state);
+            if (k && jack_type() == JACK_HEADSET)
+                headset_dispatch(k);
             dirty = 1;
         }
         if (input[3].revents & POLLIN) {
             struct input_event ev;
-            while (read(input[3].fd,&ev,sizeof ev) == sizeof ev) {
-                if (ev.type != EV_KEY || ev.value != 1 || phone_state || alerting ||
-                    page != AUDIO || play_fd < 0 || busy_audio_stop || jack_connected() <= 0)
+            while (read(input[3].fd, &ev, sizeof ev) == sizeof ev) {
+                if (ev.type == EV_SYN && ev.code == SYN_DROPPED) headset_reset();
+                if (ev.type != EV_KEY || jack_type() != JACK_HEADSET)
                     continue;
-                char k = headset_key(ev.code, tick);
-                if (k) press(k);
+                if (!phone_state && (alerting || page != AUDIO || play_fd < 0 || busy_audio_stop))
+                    continue;
+                char k = headset_key(ev.code, ev.value, tick, phone_state);
+                if (k) headset_dispatch(k);
                 dirty = 1;
             }
         }
@@ -2465,10 +2481,10 @@ int main(int argc, char **argv) {
         if (tick >= call_poll) {
             int prev = phone_state, old = pdp;
             check_call();
-            int jack = jack_connected();
+            int jack = jack_type();
             if (jack >= 0 && jack != wired_headphones) {
                 wired_headphones = jack;
-                headset_tap = 0;
+                headset_reset();
                 show_controls = tick + 3000;
                 dirty = 1;
             }
