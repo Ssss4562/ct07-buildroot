@@ -86,7 +86,8 @@ static void launch_vm(int android) {
         if (android) {
             int nullfd = open("/dev/null", O_WRONLY);
             if (nullfd < 0 || dup2(nullfd, 2) < 0) _exit(125);
-            execl(ART_LAUNCH, "launch", (char *)0);
+            execl(android == 2 ? "/ct07-system/ct07-art/notpipe/launch" : ART_LAUNCH,
+                  "launch", (char *)0);
             _exit(127);
         }
         if (access("/opt/jvm/me.jar", R_OK)) {

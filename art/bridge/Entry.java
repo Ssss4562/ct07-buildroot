@@ -173,6 +173,12 @@ public final class Entry {
             return KeyEvent.KEYCODE_UNKNOWN;
         }
     }
+    private static volatile Runnable repaint;
+    public static void redraw() {
+        Runnable callback = repaint;
+        if (callback != null)
+            callback.run();
+    }
     public static void main(String[] args) throws Exception {
         System.loadLibrary("ct07");
         if (!init() || Build.VERSION.SDK_INT != 23)
@@ -184,9 +190,14 @@ public final class Entry {
         View root = attach(app, new Base(name.getPackageName(), assets), name).content;
         Bitmap image = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
-        root.draw(canvas);
-        if (!frame(image))
-            throw new IllegalStateException("frame output");
+        repaint = new Runnable() {
+            public synchronized void run() {
+                root.draw(canvas);
+                if (!frame(image))
+                    throw new IllegalStateException("frame output");
+            }
+        };
+        redraw();
         DataInputStream input = new DataInputStream(System.in);
         long downTime = 0;
         for (int c; (c = input.read()) >= 0;) {
@@ -212,11 +223,8 @@ public final class Entry {
                 int action = (c & 128) != 0 ? KeyEvent.ACTION_UP : KeyEvent.ACTION_DOWN;
                 changed = app.dispatchKeyEvent(new KeyEvent(action, code));
             }
-            if (changed) {
-                root.draw(canvas);
-                if (!frame(image))
-                    break;
-            }
+            if (changed)
+                redraw();
         }
     }
 }

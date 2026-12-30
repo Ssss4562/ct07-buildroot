@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../work/notpipe
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+remote() { "${adb[@]}" shell "$1" | tr -d '\r'; }
+dir=/ct07-system/ct07-art
+remote "test -x $dir/launch && test -e /run/system-ready && grep -q '^0 ' /run/call && echo READY" | grep -qx READY
+stage=$(remote "mktemp -d $dir/.pipe.XXXXXX")
+[[ $stage =~ ^/ct07-system/ct07-art/\.pipe\.[[:alnum:]]{6}$ ]]
+sha256sum notpipe.apk bridge.jar media launch > manifest.sha256
+"${adb[@]}" push notpipe.apk bridge.jar media launch manifest.sha256 "$stage/"
+remote "cd $stage && sha256sum -c manifest.sha256 && chmod 755 launch media &&
+        chmod 644 notpipe.apk bridge.jar && mkdir -p $dir/notpipe &&
+        mv media bridge.jar notpipe.apk manifest.sha256 launch $dir/notpipe/ &&
+        cd / && rmdir $stage && echo INSTALLED" | grep -qx INSTALLED
+echo "notPipe CT07 installed"

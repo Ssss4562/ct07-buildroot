@@ -491,8 +491,11 @@ static void items(void) {
         ITEM("Камера");
         ITEM("Связь");
         ITEM("Галерея");
-        if (!real || !access("/ct07-system/ct07-art/launch", X_OK))
+        if (!real || !access("/ct07-system/ct07-art/launch", X_OK)) {
             ITEM("Android APK");
+            if (!real || !access("/ct07-system/ct07-art/notpipe/launch", X_OK))
+                ITEM("notPipe");
+        }
         break;
     case WIFI_PANEL:
         title = "Wi-Fi";
@@ -618,7 +621,7 @@ static void menu(void) {
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9}[i]
-                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14}[i]
+                      : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 20}[i]
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -1246,7 +1249,8 @@ static void extras_render(void) {
         picture();
         if (page == JAVA && android_app) mouse_draw();
     } else
-        center(120, 144, 2, WHITE, android_app ? "Запуск Android…" : "Запуск Java…");
+        center(120, 144, 2, WHITE, android_app == 2 ? "Запуск notPipe…" :
+               android_app ? "Запуск Android…" : "Запуск Java…");
 }
 #include "actions.h"
 #include "usb.h"
@@ -1432,9 +1436,13 @@ static void selectitem(void) {
         go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET, GPS_PANEL}[sel]);
         break;
     case APPS:
-        if (sel == 9) {
-            if (real && physical_key)
-                launch_vm(1);
+        if (sel == 9 || sel == 10) {
+            if (real && physical_key) {
+                if (sel == 10 && audio_pid)
+                    info("Остановите музыку");
+                else
+                    launch_vm(sel == 10 ? 2 : 1);
+            }
         } else if (sel == 4 || sel == 5)
             browse(sel == 4 ? 2 : 0);
         else

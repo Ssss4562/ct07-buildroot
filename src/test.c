@@ -87,7 +87,9 @@ int main(void) {
     assert(slots[0].online && slots[1].online && !strcmp(slots[1].network, "Билайн"));
     go(APPS);
     keys("U");
-    assert(page == APPS && count == 10 && sel == 9 && !strcmp(labels[9], "Android APK"));
+    assert(page == APPS && count == 11 && sel == 10 && !strcmp(labels[10], "notPipe"));
+    keys("oU");
+    assert(page == APPS && count == 11 && sel == 9 && !strcmp(labels[9], "Android APK"));
     keys("0");
     assert(page == APPS && !jpid && !android_app);
     keys("r");

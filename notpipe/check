@@ -1,0 +1,25 @@
+#!/bin/bash
+# Test keypad, layout and clear locally. No network request or physical input.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+adb=(adb -s "${ANDROID_SERIAL:-CT07BR01}")
+dir=/ct07-system/ct07-art/notpipe
+dst=work/notpipe
+mkdir -p "$dst"
+remote() { "${adb[@]}" shell "$1" | tr -d '\r'; }
+testfile=$(remote 'mktemp /run/np-check.XXXXXX')
+[[ $testfile =~ ^/run/np-check\.[[:alnum:]]{6}$ ]]
+trap 'remote "rm -f $testfile" >/dev/null || true' EXIT
+remote "cd $dir && sha256sum -c manifest.sha256 &&
+        printf '#222888*##' | ./launch silent >$testfile && echo PASS" | grep -qx PASS
+"${adb[@]}" pull "$testfile" "$dst/keys.rgb"
+python3 - "$dst/keys.rgb" <<'PY'
+from pathlib import Path
+import sys
+n = 240 * 320 * 3
+data = Path(sys.argv[1]).read_bytes()
+assert len(data)==11*n, len(data)
+assert data[:n] == data[-n:]
+assert len(set(data[i*n:(i+1)*n] for i in range(8)))==8
+print("notPipe CT07 keypad, mode switching, multi-tap and reset OK")
+PY

@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+root=$PWD
+br="$root/work/buildroot-2026.02.3"
+mkdir -p work/notpipe
+cd work/notpipe
+file=ffmpeg-6.1.5.tar.xz
+test -s "$file" || curl -fL --retry 2 -o "$file" https://ffmpeg.org/releases/$file
+awk '$3=="ffmpeg-6.1.5.tar.xz"{print $2"  "$3}' "$br/package/ffmpeg/ffmpeg.hash" | sha256sum -c -
+test -f ffmpeg-6.1.5/configure || tar xf "$file"
+cd ffmpeg-6.1.5
+./configure --enable-cross-compile --target-os=linux --arch=aarch64 \
+    --cross-prefix="$br/output/host/bin/aarch64-linux-" --disable-everything \
+    --disable-programs --disable-doc --disable-debug --disable-avdevice --disable-avfilter \
+    --disable-network --disable-autodetect --enable-small --enable-pic --enable-static \
+    --enable-demuxer=mov,matroska,mpegts,aac --enable-parser=h264,aac,vp9,opus \
+    --enable-decoder=h264,aac,vp8,vp9,opus --enable-protocol=file,pipe \
+    --enable-swscale --enable-swresample
+make -j3

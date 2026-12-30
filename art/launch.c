@@ -37,10 +37,19 @@ static void bind_ro(const char *src, const char *dest, int directory) {
         mount(NULL, dest, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV, NULL))
         fail(src);
 }
+#ifdef CT07_NOTPIPE
+#include "../notpipe/launch.h"
+int main(int argc, char **argv) {
+    (void)argv;
+#else
 int main(void) {
+#endif
     pid_t parent = getppid();
     if (access("/etc/ct07-buildroot", F_OK) || chdir(BASE))
         return 70;
+#ifdef CT07_NOTPIPE
+    pipe_service(argc > 1);
+#endif
     struct rlimit core = {0, 0};
     if (setrlimit(RLIMIT_CORE, &core) || unshare(CLONE_NEWNS) ||
         mount(NULL, "/", NULL, MS_PRIVATE | MS_REC, NULL))
@@ -51,7 +60,12 @@ int main(void) {
     if (mount("tmpfs", "root", "tmpfs", MS_NOSUID, "mode=755,size=16m") || chdir("root"))
         fail("tmpfs");
     bind_ro(BASE "/system", "system", 1);
+#ifdef CT07_NOTPIPE
+    bind_ro(BASE "/notpipe/notpipe.apk", "demo.apk", 0);
+    bind_ro(BASE "/notpipe/bridge.jar", "bridge.jar", 0);
+#else
     bind_ro(BASE "/demo.apk", "demo.apk", 0);
+#endif
     dir("dev", 0);
     const char *nodes[] = {"/dev/null",   "/dev/zero",    "/dev/ashmem",
                            "/dev/random", "/dev/urandom", NULL};
@@ -79,8 +93,12 @@ int main(void) {
         prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_PDEATHSIG, SIGKILL) ||
         getppid() != parent)
         fail("isolate");
-    for (int i = 3; i < 4096; i++)
+    for (int i = 3; i < 4096; i++) {
+#ifdef CT07_NOTPIPE
+        if (i == 4) continue;
+#endif
         close(i);
+    }
     // Keep diagnostic output from bionic and the framework out of the RGB stream.
     if (dup2(1, 3) < 0 || dup2(2, 1) < 0)
         fail("frame fd");
@@ -91,7 +109,11 @@ int main(void) {
                     "-Ximage:/system/framework/boot.art",
                     "-Xnodex2oat",
                     "-cp",
+#ifdef CT07_NOTPIPE
+                    "/bridge.jar:/demo.apk",
+#else
                     "/system/bridge.jar:/demo.apk",
+#endif
                     "ct07.Entry",
                     NULL};
     char *env[] = {"ANDROID_ROOT=/system",

@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+sdk=${ANDROID_HOME:-$HOME/android-toolchain}
+tools=${BUILD_TOOLS:-$sdk/build-tools}
+export PATH="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}/bin:$tools:$PATH"
+out=$PWD/work/notpipe
+api=${ANDROID_JAR:-$PWD/work/art6/android.jar}
+[[ -s $api ]] || api=$sdk/platforms/android-23/android.jar
+mkdir -p "$out"
+ref=1cc6d1201c5d977f2e6112f2bcfc6f49768011e0
+if [[ ! -d $out/upstream/.git ]]; then
+    git init -q "$out/upstream"
+    git -C "$out/upstream" fetch --depth 1 https://github.com/gohoski/notPipe.git "$ref"
+    git -C "$out/upstream" checkout --detach "$ref"
+fi
+[[ $(git -C "$out/upstream" rev-parse HEAD) == "$ref" ]]
+git -C "$out/upstream" diff --quiet "$ref" -- app/src/main/java
+src=$out/upstream/app/src/main/java
+base=$src/io/github/gohoski/notpipe
+tmp=$(mktemp -d "$out/build.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp"/{classes,bridge,apk-dex,bridge-dex}
+javac -encoding UTF-8 --release 8 -cp "$api" -d "$tmp/classes" \
+    "$src"/cc/nnproject/json/*.java "$base"/api/{ContentUnavailableException,Invidious,Metadata,VideoStream,ChannelApi,TypeType}.java \
+    "$base"/data/{ChannelInfo,Channel,Comment,Video,VideoInfo}.java "$base"/http/HttpRequest.java notpipe/app/*.java
+javac -encoding UTF-8 --release 8 -cp "$api" -d "$tmp/bridge" art/bridge/*.java
+if [[ ${1:-} == compile ]]; then exit 0; fi
+for part in apk bridge; do
+    classes=$tmp/bridge
+    [[ $part != apk ]] || classes=$tmp/classes
+    jar cf "$tmp/$part.jar" -C "$classes" .
+    d8 --min-api 23 --lib "$api" --output "$tmp/$part-dex" "$tmp/$part.jar"
+done
+jar cf "$out/bridge.jar" -C "$tmp/bridge-dex" classes.dex
+aapt package -f -M notpipe/app/AndroidManifest.xml -I "$api" -F "$tmp/base.apk"
+cp "$out/upstream"/LICENSE{,-NNJSON} "$tmp/"
+zip -qj "$tmp/base.apk" "$tmp/apk-dex/classes.dex" "$tmp"/LICENSE{,-NNJSON}
+zipalign -f 4 "$tmp/base.apk" "$tmp/aligned.apk"
+keytool -genkeypair -alias ct07 -keyalg RSA -keysize 2048 -validity 3650 -dname CN=CT07-notPipe \
+    -keystore "$tmp/dev.p12" -storepass changeit -keypass changeit
+apksigner sign --ks "$tmp/dev.p12" --ks-pass pass:changeit --out "$out/notpipe.apk" "$tmp/aligned.apk"
+apksigner verify --min-sdk-version 23 "$out/notpipe.apk"
+[[ -s $out/ffmpeg-6.1.5/libavcodec/libavcodec.a ]] || ./notpipe/ffmpeg
+./notpipe/native

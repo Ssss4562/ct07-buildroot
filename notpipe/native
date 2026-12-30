@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+out=work/notpipe
+ff=$out/ffmpeg-6.1.5
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+sed 's|^|"https://|;s|$|",|' notpipe/servers >"$out/hosts.inc"
+"$cc" -static -Os -Wall -Wextra -Werror -s -DCT07_NOTPIPE art/launch.c -o "$out/launch"
+"$cc" -Os -Wall -Wextra -Werror -s -I"$ff" -I"$out" notpipe/media.c -o "$out/media" \
+    "$ff"/{libavformat/libavformat,libavcodec/libavcodec,libswscale/libswscale,libswresample/libswresample,libavutil/libavutil}.a -lcurl -lasound -lm -pthread
