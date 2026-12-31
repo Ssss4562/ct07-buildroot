@@ -2,6 +2,18 @@
 
 Сборочные скрипты рассчитаны на Linux x86-64. Сборка не обращается к телефону. Для проверки интерфейса без кросс-компилятора достаточно выполнить `./release/screens` с установленными GCC, libjpeg, заголовками ALSA, Python, Pillow, rsvg-convert и шрифтами DejaVu Sans Condensed.
 
+## Симулятор и генерация графики
+
+Для сборки симулятора под Linux нужны GCC, SDL 1.2 (или sdl12-compat), заголовки libjpeg и ALSA, Python 3, Pillow, DejaVu Sans Condensed и `rsvg-convert` (пакет `librsvg` в Arch Linux или `librsvg2-bin` в Debian/Ubuntu). Запустите `./devices/desktop/build` из корня проекта. Сборка запускает проверку с виртуальным экраном. Для обычного окна выполните `./work/symlinux-desktop`.
+
+Используйте стрелки, Enter, F1/F2, F3, Esc и цифры. Нажмите A для звёздочки и H для решётки. Сотовая связь, аппаратные драйверы и установка обновлений доступны на CT07.
+
+Сборки для ПК и телефона проверяют время изменения генератора и метку в конце `work/art.h`. Если сборка прервалась, после установки зависимостей повторите исходную команду. Удалять заголовок вручную не требуется. После смены шрифта принудительно обновите графику командой `python3 src/assets.py`. Переменная `FONTS` задаёт каталог файлов DejaVu. Проверку восстановления кэша запускает `./scripts/test-assets`.
+
+## Проверка парсеров
+
+Команда `./scripts/test-parsers 25000` запускает 25 000 итераций libFuzzer с AddressSanitizer и UndefinedBehaviorSanitizer. Понадобятся Clang с compiler-rt и libFuzzer, pkg-config и заголовки libxml2. Каждый прогон проверяет экспорт и импорт vCard, разбор полного и обрезанного заголовка OBEX, а также ссылки и изображения в HTML. Тест использует сгенерированные данные в памяти и работает без сети и телефона.
+
 ## Подготовка
 
 - Установите зависимости Buildroot, включая Bash, GNU Make, GCC/G++, binutils, patch, rsync, cpio, wget, curl, Git, CMake, perl, file, tar, gzip, xz, unzip и bc. Для сборки вспомогательных программ нужны также clang, lld, debugfs, readelf, aarch64-linux-gnu-gcc со статической glibc и Python с pyelftools. Для FreeJ2ME нужен JDK с поддержкой javac --release 8.
@@ -222,7 +234,9 @@ release/install/check /path/to/stock/system.img /path/to/virt/Image
 
 После установки актуальных бинарников и двух примеров на устройство с ADB запустите ./ctapp/check. Нужны ffmpeg и ImageMagick. Проверка использует тестовые MP3 с тишиной и режим декодирования без ALSA. Снимки экрана сохраняются в work/ctapp/check.
 
-## Полная сборка 0.5.2
+## Полная сборка из main
+
+Ветка main собирает версию 0.5.4. Для сборки опубликованного выпуска используйте исходники и [инструкцию из тега v0.5.2](https://github.com/Ssss4562/ct07-buildroot/blob/v0.5.2/BUILD.md).
 
 Для [установщика обновлений](ota/README.md) и терминальных программ нужны Go, CMake 3.31, Ninja, tic и доступ к архивам исходников в ветке ota-ct07.
 
@@ -240,7 +254,7 @@ export SYSTEM_IMG="$CT07_STOCK"
 ./scripts/ui
 ./test
 ./release/install/build-full
-(cd dist/v0.5.2 && sha256sum -c SHA256SUMS)
+(cd dist/v0.5.4 && sha256sum -c SHA256SUMS)
 ```
 
 Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Клиенты 4PDA, MAX, Telegram, ICQ и Яндекс Музыки собираются отдельной программой [ct07-clients](clients/README.md). Для неё требуются Go 1.27.5 и Python 3. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
