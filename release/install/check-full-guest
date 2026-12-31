@@ -41,7 +41,7 @@ echo "Mounted both volumes. userdata sectors: $size"
 /etc/jvm
 (cd /ct07-system && sha256sum -c /hardware.sha256 >/dev/null && sha256sum -c /apps.sha256)
 echo 'Firmware OK'
-test "$(cat /ct07-system/.symlinux-ota/version)" = "3 0.5.2"
+test "$(cat /ct07-system/.symlinux-ota/version)" = "4 0.5.3"
 test ! -e /ct07-system/.symlinux-ota/previous
 test ! -e /ct07-system/.symlinux-ota/pending
 rc=0

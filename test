@@ -8,6 +8,10 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 exe="$PWD/work/test-library"
 (cd "$scratch" && "$exe")
+gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test-symlinux.c -ljpeg -lasound -o work/test-symlinux
+exe="$PWD/work/test-symlinux"
+mkdir "$scratch/symlinux"
+(cd "$scratch/symlinux" && "$exe")
 gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test-shell.c -ljpeg -lasound -o work/test-shell
 timeout 15 ./work/test-shell
 gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer modem/test.c -o work/test-sms

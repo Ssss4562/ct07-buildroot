@@ -115,8 +115,11 @@ enum Page {
     CLIENTS, CLIENT_FILE, CHROMIUM,
     CHROME_CONFIRM,
     VNC_PANEL,
-    HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES
+    HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES,
+    TODO_LIST, TODO_DELETE, TODO_CLEAR
 };
+enum { EDIT_TODO = 11 };
+static void todo_screen(void);
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
 static const char *days[] = {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"};
@@ -645,6 +648,7 @@ static void items(void) {
         ITEM(timer_label);
         ITEM("GPS");
         ITEM(torch_label());
+        ITEM("Список дел");
         break;
     case APPS:
         ITEM("Калькулятор");
@@ -820,7 +824,7 @@ static void menu(void) {
             }
             int x = 6;
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
-                      : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17}[i]
+                      : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17, 19}[i]
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12, 8, 1, 3}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5, 4}[i]
@@ -1016,6 +1020,11 @@ static void render(void) {
     case JAVA:
         extras_render();
         break;
+    case TODO_LIST:
+    case TODO_DELETE:
+    case TODO_CLEAR:
+        todo_screen();
+        break;
     case CALENDAR:
         calendar();
         break;
@@ -1110,7 +1119,8 @@ static void render(void) {
             }
             s = hidden;
         }
-        header(edit       ? (editing==10 ? client_data+1
+        header(edit       ? (editing == EDIT_TODO ? "Дело"
+                             : editing==10 ? client_data+1
                              : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?(client_mode=='H'?"Личное QMS":reply_fd>=0?"Ответ + фото":"Ответ в теме"):"Сообщение")
                              : editing == 8 ? "Пароль VNC"
                              : editing == 5   ? "Пароль Wi-Fi"
@@ -1371,6 +1381,7 @@ static void edit(int type) {
     lastkey = -1;
     go(EDITOR);
 }
+#include "checklist.h"
 static void finish(void) {
     if(editing==9 && reply_fd>=0){
         if(real && physical_key && client_fd>=0 && client_id==0 && client_mode=='T')
@@ -1382,6 +1393,7 @@ static void finish(void) {
         back();
         return;
     }
+    if (editing == EDIT_TODO) { todo_finish(); return; }
     if (editing == 5) {
         if (!physical_key || !real) return;
         if (strlen(entry)<8 || strlen(entry)>63) { info("Пароль от 8 до 63 байт"); return; }
@@ -1995,7 +2007,10 @@ static void selectitem(void) {
             go(sel == 3 ? SOUNDS : GALLERY);
         break;
     case ORG:
-        if (sel == 7)
+        if (sel == 8) {
+            if (todo_read()) go(TODO_LIST);
+            else info("Не удалось открыть список");
+        } else if (sel == 7)
             torch_toggle();
         else
             go((int[]){CALENDAR, NOTEBOOK, CALC, WATCH, ALARM_SET, TIMER_SET, GPS_PANEL}[sel]);
@@ -2317,6 +2332,15 @@ static void press(char k) {
     if(client_private() && !physical_key && k!='e')return;
     if(page==ICON_MODES && k=='l')return; // press() has already restarted the preview.
     if(panel_key(&k))return;
+    if (page == TODO_LIST || page == TODO_DELETE || page == TODO_CLEAR) {
+        todo_key(k);
+        return;
+    }
+    if (k == '#' && (page == BOOK || page == MSG || page == NOTEBOOK)) {
+        sel = 0;
+        selectitem();
+        return;
+    }
     if(page==WALL_WAIT){
         if(k=='r'||k=='e'){wall_cancel();if(k=='e')home();else back();}
         return;

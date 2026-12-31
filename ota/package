@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"/..
 seq=${1:?sequence}
 version=${2:?version}
+out=$(realpath -m "${3:-work/symlinux/channel}")
 grep -Fxq "#define SYM_VERSION \"$version\"" src/symlinux.h
 ./clients/build
 ./ota/build
@@ -15,4 +16,4 @@ install -d "$stage/bin/share" "$stage/share"
 install -m755 work/fastfetch/pkg/bin/share/{htop,fastfetch} "$stage/bin/share/"
 cp -a work/fastfetch/pkg/share/{terminfo,licenses} "$stage/share/"
 cd ota
-go run -tags pack . "$seq" "$version" "$stage" ../work/symlinux/channel
+go run -tags pack . "$seq" "$version" "$stage" "$out"

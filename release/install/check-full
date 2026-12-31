@@ -5,7 +5,7 @@ cd "$(dirname "$0")"/../..
 root=$PWD
 d=$(mktemp -d "$root/work/install-release/full.XXXXXX")
 trap 'rm -rf "$d"' EXIT
-(cd dist/v0.5.2;sha256sum -c SHA256SUMS)
+(cd dist/v0.5.3;sha256sum -c SHA256SUMS)
 cp release/install/check-full-guest "$d/check"
 cp work/install-release/{hardware.sha256,initrd.gz} "$d/"
 (cd work/install-release/tree/system && sha256sum os/current/usr/bin/{ct07,picture,cell,ct07-clients,ct07-update,share/htop,share/fastfetch,ct07-vnc,ct07-app,talk,ct07-fm} ct07-player/ct07-play ct07-online/{vpn,chrome,web/webctl} os/current/.build) >"$d/apps.sha256"
@@ -13,8 +13,8 @@ cd "$d"
 chmod +x check
 cp initrd.gz test.gz
 printf '%s\n' check apps.sha256 hardware.sha256 | cpio --quiet -o -H newc --owner=0:0 | gzip -1 >>test.gz
-simg2img "$root/dist/v0.5.2/system.img" system.raw
-simg2img "$root/dist/v0.5.2/userdata.img" userdata.raw
+simg2img "$root/dist/v0.5.3/system.img" system.raw
+simg2img "$root/dist/v0.5.3/userdata.img" userdata.raw
 for v in system userdata;do
     cmp "$v.raw" "../$v.ext4"
     e2fsck -fn "$v.raw"

@@ -285,7 +285,7 @@ int main(void) {
     home();
     booting = torch_on = 0;
     keys("R8");
-    assert(page == ORG && torch_on && count == 8);
+    assert(page == ORG && torch_on && count == 9 && !strcmp(labels[8], "Список дел"));
     keys("elUo");
     assert(page == QUICK && !torch_on && count == 12);
     keys("e");

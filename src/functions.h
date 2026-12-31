@@ -249,6 +249,15 @@ static void app_actions(void) {
             action("Отключить аудио", 'S');
         action(bt_online ? "Выключить" : "Включить", 'P');
         break;
+    case TODO_LIST:
+        action("Добавить  #", '#');
+        if (todos.size) {
+            action(todos.rows[sel].done ? "Снять отметку" : "Выполнено", 'o');
+            action("Изменить", 'E');
+            action("Удалить дело", 'X');
+            if (todo_done()) action("Убрать готовые  0", '0');
+        }
+        break;
     case BOOK:
     case NOTEBOOK:
     case MSG:

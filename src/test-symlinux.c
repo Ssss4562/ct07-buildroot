@@ -21,8 +21,48 @@ static int pair_for(int id,const char *value){
     client_id=id;client_fd=fd[0];go(CLIENTS);
     assert(send(fd[1],value,strlen(value),0)>0);client_update();return fd[1];
 }
+static void checklist_test(void) {
+    send_keys("o1#"); assert(page == EDITOR && editing == 0);
+    send_keys("eo2#"); assert(page == EDITOR && editing == 2);
+    send_keys("eo72#"); assert(page == EDITOR && editing == 1);
+    send_keys("eo79"); assert(page == TODO_LIST && !todos.size);
+    send_keys("o2o"); assert(todos.size == 1 && !strcmp(todos.rows[0].label,"а"));
+    send_keys("#3o"); assert(todos.size == 2 && sel == 1);
+    send_keys("l2"); assert(todo_done() == 1 && todos.rows[1].done);
+    send_keys("l3"); assert(page == EDITOR && !strcmp(entry,"д"));
+    send_keys("2o"); assert(todos.rows[1].done && !strcmp(todos.rows[1].label,"да"));
+    send_keys("0r"); assert(todos.size == 2 && sel == 1);
+    send_keys("l4r"); assert(todos.size == 2 && sel == 1);
+    send_keys("r"); assert(page == ORG && sel == 8);
+    real = 1;
+    send_keys("9#2o#3oo"); assert(todo_done() == 1);
+    send_keys("r"); memset(&todos,0,sizeof todos);
+    send_keys("9"); assert(todos.size == 2 && todos.rows[1].done);
+    send_keys("D0o"); assert(todos.size == 1 && sel == 0 && !todo_done());
+    assert(!strcmp(todos.rows[0].label,"а"));
+    assert(!mkdir(TODO_PATH ".new",0700));
+    send_keys("o"); assert(page == INFO && !todo_done());
+    assert(!rmdir(TODO_PATH ".new"));
+    send_keys("rl4o"); assert(page == TODO_LIST && !todos.size);
+    send_keys("r9"); assert(!todos.size);
+    send_keys("r");
+    FILE *bad = fopen(TODO_PATH, "w"); assert(bad);
+    fputs("1\tpartial",bad); fclose(bad);
+    send_keys("9"); assert(page == INFO && !todos.size);
+    assert(!unlink(TODO_PATH));
+    send_keys("r9"); assert(page == TODO_LIST);
+    real = 0;
+    for (int i = 0; i < TODO_LIMIT; i++) send_keys("#2o");
+    send_keys("#"); assert(page == INFO && todos.size == TODO_LIMIT);
+    send_keys("rR"); assert(sel == TODO_LIMIT-1);
+    send_keys("UL"); assert(sel == TODO_LIMIT-7);
+    send_keys("o0o"); assert(todos.size == TODO_LIMIT-1 && !todo_done());
+    send_keys("e");
+    puts("Checklist, shortcuts, persistence, failed write, deletion and capacity OK");
+}
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
+    checklist_test();
     load_motion("0");assert(icon_mode==MOTION_JUMP);
     load_motion("1");assert(icon_mode==MOTION_JUMP);
     send_keys("o475");
