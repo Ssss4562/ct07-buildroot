@@ -11,7 +11,7 @@ if sys.argv[1:] not in ([], ['--with-firmware'], ['--with-firmware','--online'])
     raise SystemExit('Usage: images.py [--with-firmware [--online]]')
 complete = '--with-firmware' in sys.argv
 online = '--online' in sys.argv
-release = Path('dist/v0.3.0' if online else 'dist/v0.2.1' if complete else 'dist/install')
+release = Path('dist/v0.4.0' if online else 'dist/v0.2.1' if complete else 'dist/install')
 release.mkdir(parents=True,exist_ok=True)
 if stage.exists(): shutil.rmtree(stage)
 system, data = stage/'system', stage/'userdata'
@@ -117,6 +117,7 @@ if online:
     bundle(system)
     assert sha(usr/'bin/ct07')==sha('work/ct07')
     assert sha(usr/'bin/cell')==sha('work/cell')
+    assert sha(usr/'bin/picture')==sha('work/picture')
     assert sha(system/'ct07-player/ct07-play')==sha('work/player/ct07-play')
     assert (usr/'bin/ct07-app').is_file()
     assert (system/'os/current/.build').read_bytes()==subprocess.check_output(

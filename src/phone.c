@@ -109,7 +109,7 @@ enum Page {
     DEVELOPERS,
     SHELL_CONFIRM,
     SHELL,
-    CT_APP,
+    CT_APP, APP_LIBRARY, APP_CATALOG, APP_REMOVE, WALL_WAIT,
     CLIENTS, CLIENT_FILE, CHROMIUM,
     CHROME_CONFIRM,
     VNC_PANEL,
@@ -135,6 +135,7 @@ static void visit(const char *, int);
 static int web_search;
 #include "chromium.h"
 #include "clients.h"
+#include "packages.h"
 static void reboot_phone(int shutdown);
 
 static const char *light = "/sys/class/leds/lcd-backlight/brightness";
@@ -142,6 +143,7 @@ static int page, sel, depth, stack[16][2], grid = 1, brightness = 70, real, unlo
                                            year;
 static int charge, charging, wifi, mode, lastkey = -1, tap, editing, viewtype, chosen, job, dim;
 static int64_t tick, deadline, last_input, started, elapsed;
+#include "wallpaper.h"
 static char clocktext[16], datetext[64], notice[256], entry[400], number[36], tmpname[80];
 static char notes[24][400], drafts[24][400], names[64][80], numbers[64][36];
 static int nn, nd, nc;
@@ -576,6 +578,7 @@ static void items(void) {
         for (int i = 0; i < 4; i++)
             ITEM(backgrounds[i]);
         ITEM("Как в теме");
+        ITEM("Фото или GIF…");
         break;
     case MEDIA:
         ITEM("Диктофон");
@@ -610,12 +613,27 @@ static void items(void) {
         ITEM("Галерея");
         ITEM("MRE");
         ITEM("CT Apps");
-        if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK))
-            ITEM("notPipe (YouTube)");
         if (!access("/ct07-system/ct07-art/launch", X_OK)) ITEM("Android APK");
-        client_first=count;
-        if(!access(CLIENT_BIN,X_OK))
-            for(int i=0;i<CLIENT_COUNT;i++)ITEM(client_names[i]);
+        break;
+    case APP_LIBRARY:
+    case APP_CATALOG:
+        title=page==APP_LIBRARY?"CT Apps":"Установка";
+        for(int i=0;i<PKG_COUNT;i++){
+            if(!access(pkg_source(i),X_OK) && pkg_installed(i)==(page==APP_LIBRARY)){
+                pkg_rows[count]=i;
+                ITEM(pkg_title(i));
+            }
+        }
+        if(page==APP_LIBRARY){
+            ITEM("Java ME");
+            ITEM("Файлы CT Apps");
+            ITEM("Установить…");
+        }else ITEM("Из файла JAR / CT App");
+        break;
+    case APP_REMOVE:
+        title="Удалить приложение?";
+        ITEM(pkg_title(pkg_selected));
+        ITEM("Отмена");
         break;
     case WIFI_PANEL:
         title = "Wi-Fi";
@@ -656,7 +674,7 @@ static void items(void) {
         ITEM("Поиск DuckDuckGo");
         ITEM("Загрузки");
         ITEM(chrome_text || access(CHROME_DIR "/chrome",X_OK) ? "Режим: текстовый" : "Режим: Chromium");
-        if (!access("/ct07-system/ct07-art/notpipe/launch", X_OK)) ITEM("notPipe (YouTube)");
+        if (pkg_installed(PIPE_ID)) ITEM("notPipe (YouTube)");
         break;
     case CAMERA:
         title = "Камера";
@@ -761,6 +779,8 @@ static void menu(void) {
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 7, 14, 20, 10, 0, 0, 18}[i]
+                      : page == APP_LIBRARY || page == APP_CATALOG ?
+                            (i<count-(page==APP_LIBRARY?3:1) ? (int[]){10,0,0,18,0,5}[pkg_rows[i]] : 7)
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12, 17}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -776,7 +796,7 @@ static void menu(void) {
             const char *s = labels[i];
             if ((page == USB_PANEL && i < 4 && usb_modes[i] == usb_mode) || (page == PROFILES && i == profile) || (page == RING_LIST && i == ringtone) ||
                 (page == SMS_LIST && i == sms_tone) ||
-                (page == PHOTO && i == (background < 0 ? 4 : background)) ||
+                (page == PHOTO && i == (background < 0 ? 4 : background==4 ? 5 : background)) ||
                 (page == THEME && i == theme)) {
                 box(206, y + 18, 11, 11, i == sel && !SE ? INK : WHITE, 235);
                 box(208, y + 20, 7, 7, 0x24b884, 255);
@@ -854,7 +874,7 @@ static int editor_secret(void) {
 static void client_confirm_screen(void);
 static void render(void) {
     if(panel_render())return;
-    memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
+    memcpy(fb, (page==HOME || page==LOCK) && wall_count ? wall_pixels : nth_v3() && page==MENU && grid ? nth_grid :
            theme==4 && page!=HOME && page!=LOCK ? nth_menu : paper, sizeof fb);
     char b[256];
     if (alerting && !phone_state && page != SMS_WAIT) {
@@ -915,6 +935,11 @@ static void render(void) {
     switch (page) {
     case MULTITOOL:
         tool_screen();
+        break;
+    case WALL_WAIT:
+        header("Обои",0);
+        center(120,155,1,WHITE,"Подготовка обоев…");
+        soft("","","Отмена");
         break;
     case CLIENT_FILE: client_confirm_screen();break;
     case CLIENTS: client_screen(); break;
@@ -1573,6 +1598,8 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
 #include "extras.h"
 #include "chrome-input.h"
 #include "file-actions.h"
+#include "install-app.h"
+#include "set-wallpaper.h"
 #include "client-files.h"
 #include "client-ui.h"
 #include "playlist.h"
@@ -1897,21 +1924,45 @@ static void selectitem(void) {
         if (sel == 9)
             browse(7);
         else if (sel == 10)
-            browse(11);
-        else if(sel>=client_first && sel<client_first+CLIENT_COUNT)
-            client_start(sel-client_first);
-        else if (sel == 11 || sel == 12) {
-            int youtube = sel == 11 && !access("/ct07-system/ct07-art/notpipe/launch", X_OK);
-            if (real && physical_key) {
-                if (youtube && audio_pid)
-                    info("Остановите музыку");
-                else
-                    launch_vm(youtube ? 2 : 1);
-            }
+            go(APP_LIBRARY);
+        else if(sel==11){
+            if(real && physical_key)launch_vm(1);
         } else if (sel == 4 || sel == 5)
             browse(sel == 4 ? 2 : 0);
         else
             go((int[]){CALC, WATCH, NOTEBOOK, ABOUT, 0, 0, CAMERA, RADIO, GALLERY}[sel]);
+        break;
+    case APP_LIBRARY:
+        if(sel==count-1)go(APP_CATALOG);
+        else if(sel==count-2)browse(11);
+        else if(sel==count-3)browse(2);
+        else if(real && physical_key){
+            int id=pkg_rows[sel];
+            if(!pkg_installed(id))info("Приложение недоступно");
+            else if(id!=PIPE_ID)client_start(id);
+            else if(audio_pid)info("Остановите музыку");
+            else launch_vm(2);
+        }
+        break;
+    case APP_CATALOG:
+        if(sel==count-1)browse(13);
+        else if(real && physical_key){
+            int id=pkg_rows[sel];
+            if(!pkg_install(id))info("Ошибка установки");
+            else{
+                back();items();
+                for(int i=0;i<count-3;i++)if(pkg_rows[i]==id)sel=i;
+                info("Установлено");
+            }
+        }
+        break;
+    case APP_REMOVE:
+        if(sel)back();
+        else if(real && physical_key){
+            int ok=pkg_installed(pkg_selected) && !unlink(pkg_entry(pkg_selected));
+            back();
+            info(ok?"Удалено\nДанные сохранены":"Не удалось удалить");
+        }
         break;
     case VPN_SERVERS: {
         if(!physical_key || !real || vpn_pid)break;
@@ -2019,6 +2070,7 @@ static void selectitem(void) {
         }
         break;
     case PHOTO:
+        if(sel==5){browse(14);break;}
         background = sel == 4 ? -1 : sel;
         wallpaper();
         save();
@@ -2183,6 +2235,10 @@ static void press(char k) {
     }
     if(client_private() && !physical_key && k!='e')return;
     if(panel_key(&k))return;
+    if(page==WALL_WAIT){
+        if(k=='r'||k=='e'){wall_cancel();if(k=='e')home();else back();}
+        return;
+    }
     if(page==CLIENT_FILE){client_confirm_key(k);return;}
     if(page==CLIENTS){client_key(k);return;}
     if(page==MULTITOOL){
@@ -2453,6 +2509,9 @@ static void press(char k) {
         return;
     }
     if (page == FILES) {
+        if(kind==14 && ok && nf && !folder[sel]){wall_set(sel);return;}
+        if(kind==13 && ok && nf && !folder[sel]){install_selected();return;}
+        if((kind==13 || kind==14) && k=='*')return;
         if(kind==12){
             if(k=='*')return;
             if(ok&&nf&&!folder[sel]){
@@ -2932,6 +2991,7 @@ int main(int argc, char **argv) {
             v.red.offset, v.green.offset, v.blue.offset);
     umask(077);
     mkdir("/run/phone", 0700);
+    pkg_init();
     load();
     // An ADB install can stage an already decoded theme for the next safe UI reload.
     if (!access(NTH_FILE, R_OK) && !unlink(NTH_FILE ".apply")) {
@@ -2988,8 +3048,9 @@ int main(int argc, char **argv) {
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
                      : sleeping == 1                                         ? 80
-                                                                             : 220);
+                                                                             : wall_timeout());
         tick = now();
+        if(wall_active() && tick>=wall_due)dirty |= wall_step();
         if (r < 0 && errno != EINTR)
             return 5;
         if(vnc_fd>=0 && input[10].revents){
@@ -3390,7 +3451,8 @@ int main(int argc, char **argv) {
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
-            if(p==vpn_pid){vpn_finished(status);dirty=1;}
+            if(p==wall_pid){wall_done(status);dirty=1;}
+            else if(p==vpn_pid){vpn_finished(status);dirty=1;}
             else if (p == vnc_pid) vnc_pid=0;
             else if (p == client_pid) client_pid=0;
             else if (p == chrome_pid) chrome_pid=0;

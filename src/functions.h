@@ -17,6 +17,11 @@ static void app_actions(void) {
     switch (page) {
     case CLIENTS:
         if(client_detail || !client_mode || strchr("QYVW",client_mode))return;
+        if(client_id==0 && client_mode=='J'){
+            action("Перейти к сообщению в теме",'o');
+            action("К результатам",'r');
+            return;
+        }
         if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action("Найти на странице  2",'2');
         if(client_id==0 && client_mode=='T'){
             action("Ответить в теме  1",'1');
@@ -90,15 +95,30 @@ static void app_actions(void) {
             action("Стереть знак", 'r');
         action("Отмена", '!');
         return;
+    case APP_LIBRARY:
+        items();
+        if(sel<count-3){
+            action("Открыть",'o');
+            action("Удалить приложение",'X');
+        }else action("Выбрать",'o');
+        action("Установить…",'I');
+        action("Назад",'r');
+        return;
     case FILES:
+        if(kind==14){action(nf&&!folder[sel]?"На рабочий стол":"Открыть",'o');action("Назад",'r');return;}
+        if(nf && !marked_count && !folder[sel] && photo(files[sel]))action("На рабочий стол",'W');
+        if(kind==13){action(nf&&!folder[sel]?"Установить":"Открыть",'o');action("Назад",'r');return;}
         if(kind==12){action("Выбрать",'o');action("Назад",'r');return;}
         if (nf && !marked_count)
             action("Открыть", 'o');
         if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
             action("Запуск с интернетом", 'N');
+        if(nf && !marked_count && !folder[sel] && app_file(files[sel]) && strcmp(path,app_dir(files[sel])))
+            action("Установить",'I');
         if (marked_count || (nf && !folder[sel])) {
             action("Отправить по Bluetooth", 'B');
-            action(marked_count ? "Удалить отмеченные" : "Удалить", 'X');
+            action(marked_count ? "Удалить отмеченные" :
+                   app_file(files[sel]) && !strcmp(path,app_dir(files[sel])) ? "Удалить приложение" : "Удалить", 'X');
         }
         if (nf && !folder[sel])
             action(file_mark[sel] ? "Снять метку  *" : "Отметить  *", '*');
@@ -108,6 +128,8 @@ static void app_actions(void) {
             action("На звонок", 'J');
             action("На SMS", 'K');
         }
+        if((kind==2 || kind==11) && !strcmp(path,files_root()) && !marked_count)
+            action("Установить из файла",'A');
         action("Обновить", 'l');
         break;
     case WINAMP:
@@ -144,6 +166,7 @@ static void app_actions(void) {
         action(video_mode ? "Режим фото" : "Режим видео", '0');
         break;
     case IMAGE:
+        action("На рабочий стол",'W');
         action("Следующее", 'R');
         action("Предыдущее", 'L');
         break;
@@ -423,6 +446,16 @@ static int panel_key(char *key) {
         back();
         return 1;
     }
+    if((page==IMAGE || page==FILES) && k=='W'){
+        wall_set(page==IMAGE && depth?stack[depth-1][1]:sel);
+        return 1;
+    }
+    if(page==APP_LIBRARY && k=='I'){go(APP_CATALOG);return 1;}
+    if(page==APP_LIBRARY && k=='X' && sel<count-3){
+        pkg_selected=pkg_rows[sel];go(APP_REMOVE);sel=1;return 1;
+    }
+    if(page==FILES && k=='A'){back();browse(13);return 1;}
+    if(page==FILES && k=='I'){install_selected();return 1;}
     if (page == FILES && k == 'X') {
         begin_file_delete();
         return 1;

@@ -138,3 +138,30 @@ func TestSignedForumSearch(t *testing.T) {
 		t.Fatal(s, e)
 	}
 }
+
+func TestForumMessageHits(t *testing.T) {
+	html := []byte(`<div class="maintitle"><a href="?showtopic=7">CT07</a></div>
+ <span class="normalname"><a href="?showuser=8">Alice</a></span>
+ <div id="post-main-10"><div class="postcolor">First ctyon <a href="?showtopic=8">link</a></div>footer</div>
+ <div class="maintitle"><a href="?showtopic=7">CT07</a></div>
+ <span class="normalname"><a href="?showuser=9">Bob</a></span>
+ <div class="postcolor" id="post-11">Second ctyon</div>
+ <span class="pagelink"><a href="?act=search&amp;st=20">2</a></span>
+ <span class="pagelink"><a href="?act=search&amp;st=20">2</a></span>`)
+	results, e := parsePostResults(board+"?act=search", "ctyon", html)
+	if e != nil || len(results.list.rows) != 3 || results.list.mode != "D" || !strings.HasPrefix(results.list.rows[2].target, "posts:") || strings.Contains(results.list.rows[0].label, "footer") {
+		t.Fatal(results, e)
+	}
+	a := forumClient{posts: results}
+	detail, e := a.open(results.list.rows[1].target)
+	if e != nil || detail.mode != "J" || !strings.Contains(detail.rows[0].label, "Bob") || detail.rows[1].label != "Second ctyon" {
+		t.Fatal(detail, e)
+	}
+	topic, e := parseForum(detail.rows[0].target, html)
+	if e != nil || topic.rows[0].label != "Second ctyon" {
+		t.Fatal(topic, e)
+	}
+	if _, e := a.open("hit:-1"); e == nil {
+		t.Fatal("negative index")
+	}
+}

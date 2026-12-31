@@ -34,6 +34,8 @@ type forumClient struct {
 	topic  string
 	reply  url.Values
 	search string
+	query  string
+	posts  *postResults
 }
 
 func newForum() *forumClient {
@@ -240,6 +242,16 @@ func (a *forumClient) login() error {
 	return nil
 }
 func (a *forumClient) open(path string) (screen, error) {
+	if key, ok := strings.CutPrefix(path, "hit:"); ok {
+		i, e := strconv.Atoi(key)
+		if e != nil || a.posts == nil || i < 0 || i >= len(a.posts.detail) {
+			return screen{}, errors.New("Результат недоступен")
+		}
+		return a.posts.detail[i], nil
+	}
+	if addr, ok := strings.CutPrefix(path, "posts:"); ok {
+		return a.postPage(addr)
+	}
 	switch path {
 	case "login":
 		if e := a.login(); e != nil {
@@ -254,28 +266,45 @@ func (a *forumClient) open(path string) (screen, error) {
 		return a.open("")
 	case "":
 		a.search = ""
-		rows := []row{{"Форум", board}, {"Новости", news}, {"Поиск по форуму", "find"}}
+		a.query = ""
+		a.posts = nil
+		rows := []row{{"Форум", board}, {"Новости", news}, {"Поиск тем", "find"}, {"Поиск сообщений", "messages"}}
 		if a.signed {
 			rows = append(rows, row{"Выйти на CT07", "forget"})
 		} else {
 			rows = append(rows, row{"Войти", "login"})
 		}
 		return screen{"L", "4PDA", rows}, nil
-	case "find":
+	case "find", "messages":
 		if a.search != "" {
+			if path == "messages" {
+				return a.postPage(a.search)
+			}
 			path = a.search
 			break
 		}
-		q, e := prompt("S", "Поиск на 4PDA")
+		messages := path == "messages"
+		title := "Поиск тем"
+		if messages {
+			title = "Поиск сообщений"
+		}
+		q, e := prompt("S", title)
 		if e != nil {
 			return screen{}, e
 		}
-		text, e := pdaText(strings.TrimSpace(q))
+		a.query = strings.TrimSpace(q)
+		if a.query == "" {
+			return screen{}, errors.New("Введите запрос")
+		}
+		text, e := pdaText(a.query)
 		if e != nil {
 			return screen{}, e
 		}
 		path = board + "?act=search&source=all&forums=all&subforums=1&query=" + url.QueryEscape(text)
 		a.search = path
+		if messages {
+			return a.postPage(path)
+		}
 	}
 	b, e := a.read(path, nil)
 	if e != nil {

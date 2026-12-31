@@ -52,7 +52,7 @@ static void alert_load(const char *b) {
     int p, l, r, s, v, w, t, k, m, a;
     if (sscanf(b, "%d%d%d%d%d%d%d%d%d%d", &p, &l, &r, &s, &v, &w, &t, &k, &m, &a) == 10 &&
         (unsigned)p < 3 && l >= 1 && l <= 5 && (unsigned)r < 4 && (unsigned)s < 4 &&
-        (unsigned)v < 2 && w >= -1 && w < 4 && t >= 15 && t <= 120 && (unsigned)k <= 120 &&
+        (unsigned)v < 2 && w >= -1 && w <= 4 && t >= 15 && t <= 120 && (unsigned)k <= 120 &&
         (unsigned)m < 1440 && (unsigned)a < 2) {
         profile = p;
         level = l;

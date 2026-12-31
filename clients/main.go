@@ -233,6 +233,9 @@ func main() {
 				path = stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
 			} else if cmd == 'r' {
+				if p, ok := app.(*forumClient); ok && page.mode == "D" {
+					p.posts = nil
+				}
 				if m, ok := app.(*maxClient); ok && path == "" && page.mode == "L" && m.c != nil {
 					page, e = m.refresh()
 					if e != nil {

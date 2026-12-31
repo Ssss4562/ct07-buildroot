@@ -65,6 +65,7 @@ done:
     return p;
 }
 
+#include "wall-decode.h"
 int main(int argc, char **argv) {
     int w, h;
     struct rlimit mem = {96 << 20, 96 << 20};
@@ -73,6 +74,7 @@ int main(int argc, char **argv) {
     if (!getuid() && (setgroups(0, NULL) || setgid(65534) || setuid(65534)))
         return 1;
     alarm(5);
+    if (argc == 2 && !strcmp(argv[1], "--wallpaper")) return wall_decode();
     if (argc == 2 && !strcmp(argv[1], "--nth"))
         return nth();
     int large = argc == 2 && !strcmp(argv[1], "--large");

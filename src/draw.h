@@ -73,12 +73,12 @@ static int load_nth(void) {
     fclose(f);
     return ok;
 }
-static void wallpaper(void) {
+static void theme_paper(void) {
     if (theme==4) {
         if (!load_nth()) theme=0;
-        else if (background<0) return;
+        else if (background<0 || background==4) return;
     }
-    int color = background < 0 ? theme : background;
+    int color = background < 0 || background==4 ? theme : background;
     if (color == 3) {
         se_paper();
         return;

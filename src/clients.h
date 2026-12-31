@@ -4,9 +4,9 @@
 #include <sys/resource.h>
 #define CLIENT_BIN "/usr/bin/ct07-clients"
 #define CLIENT_STORE "/ct07-system/ct07-accounts"
-static int client_first,client_fd=-1,client_id,client_count,client_sel,client_top,client_detail;
+static int client_fd=-1,client_id,client_count,client_sel,client_top,client_detail;
 static pid_t client_pid;
-static int client_pending;
+static int client_pending, client_hit;
 static const char *const client_names[]={"4PDA","MAX","Telegram","Яндекс Музыка","ICQ · KICQ"};
 static const char *const client_args[]={"4pda","max","telegram","music","icq"};
 enum { CLIENT_COUNT=sizeof client_args/sizeof client_args[0] };
@@ -28,7 +28,7 @@ static void client_close(void){
     client_cleanup();
     if(client_fd>=0)close(client_fd);
     if(client_pid>0)kill(client_pid,SIGKILL);
-    client_pending=client_pid=client_count=client_sel=client_top=client_detail=client_mode=0;
+    client_hit=client_pending=client_pid=client_count=client_sel=client_top=client_detail=client_mode=0;
     client_fd=-1;
     explicit_bzero(client_data,sizeof client_data);
 }

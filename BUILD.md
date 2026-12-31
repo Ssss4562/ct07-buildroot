@@ -222,7 +222,7 @@ release/install/check /path/to/stock/system.img /path/to/virt/Image
 
 После установки актуальных бинарников и двух примеров на устройство с ADB запустите ./ctapp/check. Нужны ffmpeg и ImageMagick. Проверка использует тестовые MP3 с тишиной и режим декодирования без ALSA. Снимки экрана сохраняются в work/ctapp/check.
 
-## Полная сборка 0.3.0
+## Полная сборка 0.4.0
 
 Нужны зависимости полной версии 0.2.1, [Android ART](#android-art), [notPipe](#notpipe) и [сетевых компонентов](online/README.md#сборка). Задайте переменные Android SDK и NDK из раздела ART. Положите проверенный пакет Happ ARM64 4.8.17 в `work/ports/happ.tar.zst`. Контрольная сумма зафиксирована в `release/install/bundle.py`. Сборка читает заводской System в формате raw ext4. Телефон подключать не нужно.
 
@@ -238,9 +238,9 @@ export SYSTEM_IMG="$CT07_STOCK"
 ./scripts/ui
 ./test
 ./release/install/build-full
-(cd dist/v0.3.0 && sha256sum -c SHA256SUMS)
+(cd dist/v0.4.0 && sha256sum -c SHA256SUMS)
 ```
 
-Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Клиенты 4PDA, MAX, Telegram и Яндекс Музыки собираются отдельной программой [ct07-clients](clients/README.md). Для неё требуются Go 1.27.5 и Python 3. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
+Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Клиенты 4PDA, MAX, Telegram, ICQ и Яндекс Музыки собираются отдельной программой [ct07-clients](clients/README.md). Для неё требуются Go 1.27.5 и Python 3. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
 
 Для автономной проверки нужны simg2img, e2fsck, qemu-system-aarch64 и ядро Linux ARM64 с поддержкой virt, virtio-blk, initramfs и ext4. Выполните `./release/install/check-full /путь/к/Image` после сборки. Тест сравнивает распакованные образы с ext4, выполняет две загрузки на каждой разметке и проверяет сохранение данных. Ядро и радиочасть конкретного аппарата этот тест не проверяет.

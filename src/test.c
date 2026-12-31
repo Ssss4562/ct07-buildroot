@@ -405,7 +405,7 @@ int main(void) {
     nf=4;
     strcpy(files[0],"App.JAR");
     app_actions();
-    assert(action_count >= 2 && action_key[0]=='o' && action_key[1]=='N');
+    assert(action_count >= 3 && action_key[0]=='o' && action_key[1]=='N' && action_key[2]=='I');
     folder[0]=1;
     app_actions();
     for (int i=0; i<action_count; i++) assert(action_key[i]!='N');
@@ -458,6 +458,19 @@ int main(void) {
     client_key('D');client_key('o');
     char user_req[32];
     assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==2 && !memcmp(user_req,"o1",2));
+    const char *hits="DResults\nFirst post\nSecond post";
+    const char *hit="JTopic\nAuthor\nSecond post";
+    assert(send(native_test[1],hits,strlen(hits),0)>0);
+    client_update();client_key('D');client_key('o');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==2 && !memcmp(user_req,"o1",2));
+    assert(send(native_test[1],hit,strlen(hit),0)>0);
+    client_update();client_screen();client_key('o');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==2 && !memcmp(user_req,"o0",2));
+    assert(send(native_test[1],hit,strlen(hit),0)>0);
+    client_update();client_key('r');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==1 && *user_req=='b');
+    assert(send(native_test[1],hits,strlen(hits),0)>0);
+    client_update();assert(client_sel==1);
     assert(send(native_test[1],"RNews\nText",10,0)==10);
     client_update();
     client_key('o');client_screen();

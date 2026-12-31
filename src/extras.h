@@ -112,7 +112,7 @@ static void launch_app(int android, int vxp, int online) {
         if (android) {
             int nullfd = open("/dev/null", O_WRONLY);
             if (nullfd < 0 || dup2(nullfd, 2) < 0) _exit(125);
-            execl(android == 2 ? "/ct07-system/ct07-art/notpipe/launch" : ART_LAUNCH,
+            execl(android == 2 ? PIPE_ENTRY : ART_LAUNCH,
                   "launch", (char *)0);
             _exit(127);
         }
@@ -336,9 +336,10 @@ static void scan(void) {
             continue;
         if (kind==6 && (!S_ISREG(st.st_mode) || !ends(s,".wav"))) continue;
         if (!S_ISDIR(st.st_mode) &&
-            (!S_ISREG(st.st_mode) || (kind == 1 && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
+            (!S_ISREG(st.st_mode) || ((kind == 1 || kind == 14) && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              ((kind == 3 || kind == 10) && !music_file(s)) || (kind == 8 && !video_file(s)) ||
              (kind == 5 && !ends(s, ".nth")) ||
+             (kind == 13 && !ends(s,".jar") && !ends(s,".ctapp")) ||
              (kind == 11 && !ends(s, ".ctapp")) ||
              (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
@@ -376,6 +377,8 @@ static void drawfiles(void) {
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
+           : kind == 14               ? "Фото или GIF"
+           : kind == 13               ? "Установка"
            : kind == 11               ? "CT Apps"
            : kind == 10               ? "Winamp"
            : kind == 3                ? "Музыка"
@@ -406,7 +409,7 @@ static void drawfiles(void) {
         if (file_mark[i]) sprite(status_mark,26,y+24,17);
         text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
     }
-    soft("Обнов.", marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
+    soft("Обнов.", kind==13 && nf && !folder[sel] ? "Устан." : kind==14 && nf && !folder[sel] ? "На фон" : marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
 }
 static void import_nth(int fd) {
     char tmp[]="/run/phone/.nth.XXXXXX";

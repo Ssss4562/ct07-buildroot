@@ -19,7 +19,7 @@ static void client_start(int id){
         if(setrlimit(RLIMIT_CORE,&core)||setgroups(0,NULL)||setgid(3003)||setuid(11015)||
            prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent)_exit(1);
         clearenv();setenv("HOME",CLIENT_STORE,1);
-        execl(CLIENT_BIN,"ct07-clients",client_args[id],(char*)NULL);
+        execl(pkg_entry(id),"ct07-clients",client_args[id],(char*)NULL);
         _exit(1);
     }
     close(sv[1]);
@@ -62,6 +62,8 @@ static void client_update(void){
     char *p=client_data+1;
     strsep(&p,"\n");
     while(p&&client_count<160)client_rows[client_count++]=strsep(&p,"\n");
+    if(client_mode=='D' && client_hit<client_count)client_sel=client_hit;
+    if(client_mode=='D'||client_mode=='L')client_hit=0;
     if(client_mode=='B'){
         const char *address=client_data+1;
         if(page==CLIENTS && (client_id==1||client_id==3) && !strncmp(address,"http://127.0.0.1:",17)
@@ -116,11 +118,11 @@ static void client_screen(void){
                 if(client_rows[y][x]=='1')box(off+x*z,49+off+y*z,z,z,0,255);
         }
         ok=client_mode=='W'?"Ввод кода":"";
-    }else if(client_detail||client_mode=='E'||client_mode=='V'){
+    }else if(client_detail||client_mode=='E'||client_mode=='V'||client_mode=='J'){
         selection(4,53,232,230,0);
         int lines=client_lines(1);
         if(lines>10)box(231,55+220*client_top/lines,3,2200/lines+1,0x125d95,255);
-        ok=client_mode=='V'?"":client_mode=='E'?"Назад":"Список";
+        ok=client_mode=='J'?"В тему":client_mode=='V'?"":client_mode=='E'?"Назад":"Список";
     }else{
         int first=client_sel>=5?client_sel-4:0;
         for(int i=first;i<first+5&&i<client_count;i++){
@@ -132,6 +134,7 @@ static void client_screen(void){
         if(!client_count)center(120,153,1,WHITE,"Список пуст");
         if(client_count>5)box(235,51+231*client_sel/client_count,3,6,WHITE,255);
         if(client_mode=='M')ok="Выбор";
+        if(client_mode=='D' && client_count && strncmp(client_rows[client_sel],"Стр. ",8))ok="Читать";
         if(client_mode=='H'||client_mode=='R'||client_mode=='T')ok="Читать";
     }
     soft("",ok,"Назад");
@@ -153,7 +156,11 @@ static void client_key(char k){
         if(k=='r'||k=='o')client_request('b',"");
         return;
     }
-    if(client_detail){
+    if(client_mode=='J'||client_detail){
+        if(client_mode=='J' && (k=='o'||k=='r')){
+            if(k=='o')client_request('o',"0");else client_request('b',"");
+            return;
+        }
         if(k=='r'||k=='o'){client_detail=client_top=0;return;}
         int max=client_lines(0)-10;
         int next=client_top+(k=='D'?1:k=='U'?-1:k=='R'?9:k=='L'?-9:0);
@@ -180,6 +187,7 @@ static void client_key(char k){
         if(client_mode=='H'||client_mode=='R'||(client_mode=='T'&&strncmp(client_rows[client_sel],"Стр. ",8))){
             client_detail=1;return;
         }
+        if(client_mode=='D' && strncmp(client_rows[client_sel],"Стр. ",8))client_hit=client_sel;
         char num[12];snprintf(num,sizeof num,"%d",client_sel);client_request('o',num);return;
     }
     if(k=='U'||k=='D')client_sel=(client_sel+client_count+(k=='D'?1:-1))%client_count;

@@ -99,11 +99,14 @@ func content(n *html.Node) string {
 	walk(n)
 	return clean(b.String(), 12000)
 }
-func parseForum(path string, b []byte) (screen, error) {
+func forumDocument(b []byte) (*html.Node, error) {
 	if bytes.Contains(bytes.ToLower(b[:min(len(b), 4096)]), []byte("windows-1251")) {
 		b, _ = charmap.Windows1251.NewDecoder().Bytes(b)
 	}
-	doc, e := html.Parse(bytes.NewReader(b))
+	return html.Parse(bytes.NewReader(b))
+}
+func parseForum(path string, b []byte) (screen, error) {
+	doc, e := forumDocument(b)
 	if e != nil {
 		return screen{}, e
 	}
@@ -114,6 +117,8 @@ func parseForum(path string, b []byte) (screen, error) {
 	out := screen{mode: "L", title: "4PDA"}
 	var pages []row
 	var files []row
+	var focus *row
+	post := base.Query().Get("p")
 	search := base.Query().Get("act") == "search"
 	if topic || article {
 		out.mode = "R"
@@ -145,6 +150,10 @@ func parseForum(path string, b []byte) (screen, error) {
 				})
 			}
 			if text := content(n); text != "" {
+				if topic && forumID(post) && forumPostID(n) == post {
+					focus = &row{label: text}
+					return
+				}
 				out.rows = append(out.rows, row{label: text})
 				return
 			}
@@ -219,7 +228,7 @@ func parseForum(path string, b []byte) (screen, error) {
 			matches := func(i int) bool { return strings.Contains(strings.ToLower(out.rows[i].label), q) }
 			sort.SliceStable(out.rows, func(i, j int) bool { return matches(i) && !matches(j) })
 		}
-	} else if len(out.rows) == 0 {
+	} else if len(out.rows) == 0 && focus == nil {
 		return screen{}, errors.New("Нет открытых записей")
 	}
 	if len(pages) > 0 && !article {
@@ -231,6 +240,9 @@ func parseForum(path string, b []byte) (screen, error) {
 		} else {
 			out.rows = append(pages, out.rows...)
 		}
+	}
+	if focus != nil {
+		out.rows = append([]row{*focus}, out.rows...)
 	}
 	return out, nil
 }
