@@ -615,7 +615,7 @@ static void items(void) {
         if (!access("/ct07-system/ct07-art/launch", X_OK)) ITEM("Android APK");
         client_first=count;
         if(!access(CLIENT_BIN,X_OK))
-            for(int i=0;i<4;i++)ITEM(client_names[i]);
+            for(int i=0;i<CLIENT_COUNT;i++)ITEM(client_names[i]);
         break;
     case WIFI_PANEL:
         title = "Wi-Fi";
@@ -1898,7 +1898,7 @@ static void selectitem(void) {
             browse(7);
         else if (sel == 10)
             browse(11);
-        else if(sel>=client_first && sel<client_first+4)
+        else if(sel>=client_first && sel<client_first+CLIENT_COUNT)
             client_start(sel-client_first);
         else if (sel == 11 || sel == 12) {
             int youtube = sel == 11 && !access("/ct07-system/ct07-art/notpipe/launch", X_OK);
@@ -3017,6 +3017,11 @@ int main(int argc, char **argv) {
             dirty=1;
         }
         if (client_fd>=0 && input[11].revents){client_update();dirty=1;}
+        if(client_pending && client_id==4 && page==CLIENTS && panel_owner<0 && !client_detail &&
+           !client_sel && (client_mode=='L'||client_mode=='H')){
+            client_pending=0;
+            client_request('r',"");
+        }
         if (chrome_fd>=0 && input[9].revents) {chrome_update();dirty=1;}
         if (cta_fd >= 0 && input[8].revents) { cta_receive(); dirty=1; }
         if (shell_fd >= 0 && input[7].revents) dirty |= shell_poll();

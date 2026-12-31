@@ -145,6 +145,11 @@ func main() {
 		app = reader{music}
 	case "telegram":
 		app = &telegramClient{}
+	case "icq":
+		app = &icqClient{notify: func() {
+			// One packet tells the shell to refresh when it is safe to move the list.
+			_ = syscall.Sendmsg(0, []byte{'!'}, nil, nil, syscall.MSG_DONTWAIT|syscall.MSG_NOSIGNAL)
+		}}
 	case "max":
 		app = &maxClient{}
 	default:
@@ -162,6 +167,9 @@ func main() {
 		if (path == "phone" || path == "qr" || path == "token" || path == "login" || path == "yaqr" || path == "device" || path == "forget") && e == nil {
 			stack = nil
 			path = ""
+		}
+		if c, ok := app.(*icqClient); ok && path == "new" && s.mode == "H" {
+			path = c.peer
 		}
 		page = s
 		filtered := false

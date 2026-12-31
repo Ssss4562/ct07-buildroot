@@ -1,7 +1,7 @@
 #pragma once
 static void client_start(int id){
     int sv[2];
-    if(id<0||id>=4||client_fd>=0||!physical_key||!real)return;
+    if(id<0||id>=CLIENT_COUNT||client_fd>=0||!physical_key||!real)return;
     if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sv)){
         info("Ошибка приложения");return;
     }
@@ -28,6 +28,11 @@ static void client_start(int id){
     go(CLIENTS);
 }
 static void client_update(void){
+    char event;
+    if(client_id==4 && recv(client_fd,&event,1,MSG_PEEK|MSG_DONTWAIT)==1 && event=='!'){
+        if(recv(client_fd,&event,1,MSG_DONTWAIT)==1)client_pending=1;
+        return;
+    }
     ssize_t n=recv(client_fd,client_data,sizeof client_data-1,MSG_DONTWAIT|MSG_TRUNC);
     if(n<0&&(errno==EAGAIN||errno==EINTR))return;
     if(client_mode=='B' && page==EDITOR && editing==7){

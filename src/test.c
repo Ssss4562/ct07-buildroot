@@ -526,7 +526,18 @@ int main(void) {
     client_update();assert(page==EDITOR && editor_secret() && mode==4 && vnc_private());
     back();physical_key=0;
     puts("Yandex manual code from QR and browser OK");
+    client_id=4;
+    assert(CLIENT_COUNT==5 && !strcmp(client_args[4],"icq"));
+    const char *chat="Htest\nfirst\nsecond";
+    assert(send(native_test[1],chat,strlen(chat),0)==(ssize_t)strlen(chat));
+    client_update();
+    client_sel=1;
+    assert(send(native_test[1],"!",1,0)==1);
+    client_update();
+    assert(client_pending && client_sel==1 && client_mode=='H' && !strcmp(client_rows[1],"second") && vnc_private());
     client_close();back();close(native_test[1]);
+    assert(!client_pending);
+    puts("ICQ incoming event keeps selection and chat intact OK");
     puts("Native client navigation, reading and private prompts OK");
     int web_test_fd[2];
     assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, web_test_fd)==0);
