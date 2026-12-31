@@ -16,6 +16,7 @@ def bundle(system):
     pipe = art / 'notpipe'
     pipe.mkdir()
     for src,dst in [('vpn',net/'vpn'),('chrome',net/'chrome'),('webctl',web/'webctl'),
+                    ('ct07-clients',system/'os/current/usr/bin/ct07-clients'),
                     ('ct07-vnc',system/'os/current/usr/bin/ct07-vnc')]:
         shutil.copy2(ports/src,dst)
         dst.chmod(0o755)

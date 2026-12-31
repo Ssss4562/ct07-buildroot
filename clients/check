@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export GOMAXPROCS=2 GOMEMLIMIT=1200MiB
+python3 max-endpoint.py
+cp transport_test.go.in ../work/ports/max-module/maxclient/transport_test.go
+go test -modfile=../work/ports/clients.mod github.com/MrCatchParkington/go-max-client/maxclient .

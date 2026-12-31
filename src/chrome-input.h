@@ -5,7 +5,7 @@ static void chrome_status(const char *state,int code) {
     if(fd>=0){dprintf(fd,"%s %d %d\n",state,code,chrome_retry);close(fd);}
 }
 static void chrome_start(void) {
-    chrome_seen=chrome_focus=chrome_timeout=0;
+    chrome_seen=chrome_click_due=chrome_hidden=0;
     chrome_status("start",0);
     int pair[2];
     if (socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) {
@@ -32,13 +32,13 @@ static void chrome_start(void) {
     chrome_ready=chrome_slow=0;
     chrome_zoom=0;
     go(CHROMIUM);
-    chrome_send(chrome_app?'W':'N',chrome_url);
+    chrome_send('N',chrome_url);
 }
 static void chrome_open(const char *url) {
     if (strncmp(url,"https://",8) && strncmp(url,"http://",7)) {
         info("Нужен адрес HTTP или HTTPS");return;
     }
-    chrome_retry=chrome_focus=chrome_timeout=0;
+    chrome_retry=chrome_click_due=0;
     snprintf(chrome_url,sizeof chrome_url,"%s",url);
     if (chrome_fd>=0) {
         chrome_send('N',chrome_url);
@@ -51,12 +51,6 @@ static void chrome_update(void) {
     if (n<0 && (errno==EINTR || errno==EAGAIN))return;
     if(n!=sizeof chrome_frame) {
         unsigned char *msg=(unsigned char *)&chrome_frame;
-        if(n==1 && msg[0]=='?' && chrome_app) {
-            chrome_timeout=1;
-            chrome_ready=0;
-            return;
-        }
-        int app=chrome_app;
         int back_key=n==1 && msg[0]=='B';
         int code=n==2 && msg[0]=='!'?msg[1]:n<0?errno:0;
         int retry=!back_key && !chrome_seen && page==CHROMIUM && chrome_retry<2 && chrome_url[0];
@@ -68,7 +62,6 @@ static void chrome_update(void) {
         if(page==CHROMIUM){
             back();
             if(retry){
-                chrome_app=app;
                 chrome_retry++;
                 strcpy(chrome_url,saved);
                 chrome_start();
@@ -84,12 +77,11 @@ static void chrome_update(void) {
     chrome_frame.url[sizeof chrome_frame.url-1]=0;
     if (!strncmp(chrome_frame.url,"https://",8)||!strncmp(chrome_frame.url,"http://",7))
         strcpy(chrome_url,chrome_frame.url);
-    chrome_timeout=0;
     chrome_ready=1;
 }
 static void chrome_screen(void) {
     if(page==CHROME_CONFIRM) {
-        header(chrome_app_name[chrome_app],0);
+        header("Chromium",0);
         selection(4,58,232,215,0);
         center(120,86,1,INK,"Защита ограничена");
         center(120,117,0,INK,"Ядро не поддерживает");
@@ -108,12 +100,8 @@ static void chrome_screen(void) {
     compact_title(6,42,177,1,WHITE,name);
     right(236,42,0,WHITE,chrome_scale[chrome_zoom]);
     if (!chrome_ready) {
-        center(120,124,2,WHITE,chrome_app_name[chrome_app]);
-        if (chrome_timeout) {
-            center(120,156,1,WHITE,"Сайт не отвечает");
-            center(120,184,0,WHITE,"Проверьте сеть");
-            if(chrome_app==WEB_TG)center(120,211,0,WHITE,"4 · Сменить Web K/A");
-        } else center(120,165,1,WHITE,"Загрузка…");
+        center(120,124,2,WHITE,"Chromium");
+center(120,165,1,WHITE,"Загрузка…");
     } else {
         for(int y=0;y<240;y++)for(int x=0;x<240;x++){
             uint16_t c=chrome_frame.pix[y][x];
@@ -122,10 +110,10 @@ static void chrome_screen(void) {
         }
         struct keymouse saved=mouse;
         mouse=(struct keymouse){.visible=1,.x=chrome_x,.y=chrome_y+49,.highlight=chrome_slow};
-        if(!chrome_focus)mouse_draw();
+        if(!chrome_hidden)mouse_draw();
         mouse=saved;
     }
-    soft("Функции",chrome_timeout?"Повтор":chrome_focus?"Выбор":"Клик","Назад");
+    soft("Функции",chrome_hidden?"Выбор":"Клик","Назад");
 }
 static void chrome_key(char k) {
     if(k=='e'){home();return;}
@@ -139,21 +127,20 @@ static void chrome_key(char k) {
         char saved[sizeof chrome_url];strcpy(saved,chrome_url);
         chrome_close();back();chrome_text=1;visit(saved,1);return;
     }
-    if(chrome_app){
-        if(k=='4' && *web_alt[chrome_app]){
-            int alt=chrome_app==WEB_TG ? strstr(chrome_url,"/a/")!=NULL : !strstr(chrome_url,"/forum/");
-            chrome_open(alt?web_url[chrome_app]:web_alt[chrome_app]);
-            return;
+    if(k=='o' && chrome_ready){
+        if(chrome_click_due && tick<chrome_click_due){
+            chrome_click_due=0;
+            chrome_hidden=!chrome_hidden;
+        }else{
+            if(chrome_click_due)chrome_key('5');
+            chrome_click_due=tick+250;
         }
-        if(chrome_timeout && (k=='o'||k=='5'||k=='@')){
-            chrome_send('N',chrome_url);chrome_timeout=chrome_focus=0;return;
-        }
-        if(k=='2'||k=='8'||k=='6'){
-            chrome_focus=1;
-            chrome_send(k=='6'?'F':k=='2'?'K':'J',NULL);return;
-        }
-        if(chrome_focus && (k=='o'||k=='5')){chrome_send('E',NULL);return;}
-        if(strchr("UDLR*#",k))chrome_focus=0;
+        return;
+    }
+    if(chrome_hidden){
+        if(k=='5'){chrome_send('E',NULL);return;}
+        if(strchr("UD28",k)){chrome_send(k=='U'||k=='2'?'U':'V',NULL);return;}
+        if(strchr("LR46",k)){chrome_send(k=='L'||k=='4'?'K':'J',NULL);return;}
     }
     if(k=='A'){address();return;}
     if(k=='1'){edit(7);mode=2;return;}
@@ -175,4 +162,16 @@ static void chrome_key(char k) {
     if(chrome_y>239)chrome_y=239;
     unsigned char msg[]={click?'C':'M',chrome_x,chrome_y};
     send(chrome_fd,msg,sizeof msg,MSG_DONTWAIT|MSG_NOSIGNAL);
+}
+
+static int chrome_click_update(int active) {
+    if (!chrome_click_due) return 0;
+    if (!active || !chrome_ready || sleeping || phone_state || alerting) {
+        chrome_click_due=0;
+        return 0;
+    }
+    if (tick<chrome_click_due) return 0;
+    chrome_click_due=0;
+    chrome_key('5');
+    return 1;
 }

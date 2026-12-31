@@ -1,0 +1,214 @@
+// Native CT07 clients. The UI owns a private SOCK_SEQPACKET on fd 0.
+// Targets and chat IDs stay in the worker. The UI only sends row indices.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	qr "github.com/skip2/go-qrcode"
+)
+
+type row struct{ label, target string }
+type screen struct {
+	mode, title string
+	rows        []row
+}
+type backend interface {
+	open(string) (screen, error)
+	send(string, string) error
+}
+type reader struct{ load func(string) (screen, error) }
+
+func (r reader) open(x string) (screen, error) { return r.load(x) }
+func (reader) send(string, string) error       { return errors.New("Только чтение") }
+func clean(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > n {
+		s = s[:n-3]
+		for !utf8.ValidString(s) {
+			s = s[:len(s)-1]
+		}
+		s += "…"
+	}
+	return s
+}
+func emit(s screen) {
+	var b strings.Builder
+	b.WriteString(s.mode + clean(s.title, 90))
+	for _, r := range s.rows {
+		line := clean(r.label, 14000)
+		if b.Len()+len(line) > 55000 || strings.Count(b.String(), "\n") >= 160 {
+			break
+		}
+		if line == "" {
+			line = "(пусто)"
+		}
+		b.WriteByte('\n')
+		b.WriteString(line)
+	}
+	if _, err := syscall.Write(0, []byte(b.String())); err != nil {
+		os.Exit(0)
+	}
+}
+func qrCode(title, link string) error {
+	s, e := qrScreen("Q", title, link)
+	if e == nil {
+		emit(s)
+	}
+	return e
+}
+func qrScreen(mode, title, link string) (screen, error) {
+	if link == "" {
+		return screen{}, errors.New("QR недоступен")
+	}
+	q, e := qr.New(link, qr.Medium)
+	if e != nil {
+		return screen{}, e
+	}
+	s := screen{mode: mode, title: title}
+	for _, line := range q.Bitmap() {
+		var b strings.Builder
+		for _, v := range line {
+			if v {
+				b.WriteByte('1')
+			} else {
+				b.WriteByte('0')
+			}
+		}
+		s.rows = append(s.rows, row{label: b.String()})
+	}
+	if len(s.rows) > 105 {
+		return screen{}, errors.New("Слишком большой QR")
+	}
+	return s, nil
+}
+func readURL(addr string) ([]byte, error) {
+	u, e := url.Parse(addr)
+	if e != nil || u.Scheme != "https" || u.User != nil || u.Host != "4pda.to" && u.Host != "api.music.yandex.net" {
+		return nil, errors.New("Адрес недоступен")
+	}
+	c := http.Client{Timeout: 18 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) > 4 || r.URL.Host != u.Host || r.URL.Scheme != "https" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+	req, e := http.NewRequestWithContext(context.Background(), "GET", addr, nil)
+	if e != nil {
+		return nil, e
+	}
+	req.Header.Set("User-Agent", "CT07/0.3 (Linux; mobile)")
+	resp, e := c.Do(req)
+	if e != nil {
+		return nil, errors.New("Проверьте сеть и время")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("Ошибка сайта %d", resp.StatusCode)
+	}
+	b, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if e != nil || len(b) == 4<<20 {
+		return nil, errors.New("Ошибка чтения")
+	}
+	return b, nil
+}
+func main() {
+	if len(os.Args) != 2 {
+		return
+	}
+	debug.SetMemoryLimit(52 << 20)
+	syscall.Umask(0077)
+	var app backend
+	switch os.Args[1] {
+	case "4pda":
+		app = reader{forum}
+	case "music":
+		app = reader{music}
+	case "telegram":
+		app = &telegramClient{}
+	case "max":
+		app = &maxClient{}
+	default:
+		return
+	}
+	var stack []string
+	path := ""
+	var page screen
+	var buf [2048]byte
+	for {
+		s, e := app.open(path)
+		if e != nil {
+			s = screen{"E", "Ошибка", []row{{label: e.Error()}}}
+		}
+		if (path == "phone" || path == "qr" || path == "token" || path == "device" || path == "forget") && e == nil {
+			stack = nil
+			path = ""
+		}
+		page = s
+		emit(page)
+		for {
+			n, err := syscall.Read(0, buf[:])
+			if err == syscall.EINTR {
+				continue
+			}
+			if err != nil || n <= 0 {
+				return
+			}
+			cmd, arg := buf[0], string(buf[1:n])
+			if cmd == 'b' {
+				if len(stack) == 0 {
+					emit(screen{mode: "X"})
+					return
+				}
+				path = stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+			} else if cmd == 'r' {
+			} else if cmd == 's' && page.mode == "H" && strings.TrimSpace(arg) != "" {
+				if app.send(path, arg) != nil {
+					emit(screen{"E", "Статус неизвестен", []row{{label: "Проверьте чат перед повторной отправкой."}}})
+					continue
+				}
+			} else {
+				target := ""
+				if cmd == 'o' {
+					i, e := strconv.Atoi(arg)
+					if e == nil && i >= 0 && i < len(page.rows) {
+						target = page.rows[i].target
+					}
+				}
+				if cmd == 'q' && page.mode == "M" && strings.TrimSpace(arg) != "" {
+					target = "search:" + arg
+				}
+				if target == "" {
+					emit(page)
+					continue
+				}
+				if len(stack) == 20 {
+					stack = stack[1:]
+				}
+				stack = append(stack, path)
+				path = target
+			}
+			break
+		}
+	}
+}

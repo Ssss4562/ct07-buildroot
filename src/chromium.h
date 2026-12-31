@@ -4,11 +4,8 @@ static int chrome_fd=-1, chrome_ready, chrome_x, chrome_y, chrome_slow, chrome_t
 static int chrome_consent, chrome_zoom;
 static const char *chrome_scale[]={"100%","120%","150%","80%"};
 static pid_t chrome_pid;
-enum {WEB_BROWSER, WEB_4PDA, WEB_MAX, WEB_TG};
-static int chrome_app, chrome_first, chrome_focus, chrome_timeout;
-static const char *const chrome_app_name[]={"Chromium","4PDA","MAX","Telegram"};
-static const char *const web_url[]={"","https://4pda.to/forum/index.php","https://web.max.ru/","https://web.telegram.org/k/"};
-static const char *const web_alt[]={"","https://4pda.to/","","https://web.telegram.org/a/"};
+static int chrome_hidden;
+static int64_t chrome_click_due;
 static char chrome_url[1024];
 static struct {
     uint16_t pix[240][240];
@@ -17,7 +14,7 @@ static struct {
 static void chrome_close(void) {
     if (chrome_fd>=0) close(chrome_fd);
     if (chrome_pid>0) kill(chrome_pid,SIGTERM);
-    chrome_pid=chrome_ready=chrome_app=chrome_focus=chrome_timeout=0;
+    chrome_pid=chrome_ready=chrome_click_due=chrome_hidden=0;
     chrome_fd=-1;
     explicit_bzero(&chrome_frame,sizeof chrome_frame);
     explicit_bzero(chrome_url,sizeof chrome_url);

@@ -1,0 +1,57 @@
+package maxclient
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/pierrec/lz4/v4"
+	"github.com/vmihailenco/msgpack/v5"
+)
+
+func TestFrame(t *testing.T) {
+	payload := map[string]any{"message": strings.Repeat("test", 256), "chatId": int64(-12345678901234567)}
+	frame, e := encodeV10(77, 49, payload)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var p Packet
+	for _, raw := range [][]byte{frame[:5], frame[:len(frame)-1]} {
+		if decodeV10(raw, &p) == nil {
+			t.Fatal("short frame")
+		}
+	}
+	verify := func(b []byte) {
+		t.Helper()
+		if e := decodeV10(b, &p); e != nil {
+			t.Fatal(e)
+		}
+		var r struct {
+			Message string
+			ChatID  int64
+		}
+		if p.Seq != 77 || p.Opcode != 49 || json.Unmarshal(p.Payload, &r) != nil || r.ChatID != -12345678901234567 || r.Message != payload["message"] {
+			t.Fatal("round trip")
+		}
+	}
+	verify(frame)
+	packed := make([]byte, 10+lz4.CompressBlockBound(len(frame)))
+	copy(packed, frame[:10])
+	n, e := lz4.CompressBlock(frame[10:], packed[10:], nil)
+	if n <= 0 || e != nil {
+		t.Fatal(n, e)
+	}
+	binary.BigEndian.PutUint32(packed[6:], uint32(n))
+	packed[6] = byte((len(frame) - 10 + n - 1) / n)
+	verify(packed[:10+n])
+	value := wireNumber(12345678901234567)
+	b, e := msgpack.Marshal(&value)
+	if e != nil {
+		t.Fatal(e)
+	}
+	decoded, e := msgpack.NewDecoder(strings.NewReader(string(b))).DecodeInterface()
+	if e != nil || *decoded.(*wireNumber) != value {
+		t.Fatal("extension", e)
+	}
+}

@@ -85,7 +85,7 @@ static int vnc_begin(const char *password) {
 }
 static int vnc_private(void) {
     return qr_mode() || page==HAPP || page==VPN_SERVERS || page==SHELL || page==SHELL_CONFIRM || page==ADB_TRUST || page==ADB_FORGET ||
-           chrome_app==WEB_TG || chrome_app==WEB_MAX || page==DEVICE_ID || page==LOCK || (page==EDITOR && (editing==8 || editing==5));
+           client_private() || page==DEVICE_ID || page==LOCK || (page==EDITOR && (editing==8 || editing==5));
 }
 static void vnc_publish(void) {
     if(!vnc_shared)return;

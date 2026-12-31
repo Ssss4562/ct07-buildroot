@@ -1,0 +1,142 @@
+#pragma once
+static void client_start(int id){
+    int sv[2];
+    if(id<0||id>=4||client_fd>=0||!physical_key||!real)return;
+    if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sv)){
+        info("Ошибка приложения");return;
+    }
+    pid_t parent=getpid(),p=fork();
+    if(!p){
+        umask(0077);
+        if(mkdir(CLIENT_STORE,0700)&&errno!=EEXIST)_exit(1);
+        int dir=open(CLIENT_STORE,O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        if(dir<0||fchown(dir,11015,3003)||fchmod(dir,0700)||fchdir(dir))_exit(1);
+        if(dup2(sv[1],0)<0)_exit(1);
+        int null=open("/dev/null",O_WRONLY);
+        if(null<0||dup2(null,1)<0||dup2(null,2)<0)_exit(1);
+        for(int f=3;f<4096;f++)close(f);
+        struct rlimit core={0,0};
+        if(setrlimit(RLIMIT_CORE,&core)||setgroups(0,NULL)||setgid(3003)||setuid(11015)||
+           prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)||prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent)_exit(1);
+        clearenv();setenv("HOME",CLIENT_STORE,1);
+        execl(CLIENT_BIN,"ct07-clients",client_args[id],(char*)NULL);
+        _exit(1);
+    }
+    close(sv[1]);
+    if(p<0){close(sv[0]);info("Мало памяти");return;}
+    client_id=id;client_pid=p;client_fd=sv[0];
+    go(CLIENTS);
+}
+static void client_update(void){
+    ssize_t n=recv(client_fd,client_data,sizeof client_data-1,MSG_DONTWAIT|MSG_TRUNC);
+    if(n<0&&(errno==EAGAIN||errno==EINTR))return;
+    if(n<=0||n>=(ssize_t)sizeof client_data||client_data[0]=='X'){
+        if(page==EDITOR && editing>=9){explicit_bzero(entry,sizeof entry);back();}
+        client_close();
+        if(page==CLIENTS){back();if(n<=0)info("Клиент закрылся");}
+        return;
+    }
+    client_data[n]=0;
+    client_mode=client_data[0];
+    client_count=client_sel=client_top=client_detail=0;
+    char *p=client_data+1;
+    strsep(&p,"\n");
+    while(p&&client_count<160)client_rows[client_count++]=strsep(&p,"\n");
+    if(page==CLIENTS && client_mode && strchr("NCP",client_mode)){
+        edit(10);mode=client_mode=='P'?2:4;
+    }
+}
+static int client_lines(int draw){
+    int row=0;
+    int first=client_detail?client_sel:0;
+    int last=client_detail?first+1:client_count;
+    for(int i=first;i<last;i++){
+        const char *s=client_rows[i];
+        while(*s){
+            const char *a=s,*space=NULL;
+            int w=0;
+            while(*s){
+                const char *q=s;
+                w+=glyph(1,&q)->advance;
+                if(w>212){if(space) s=space;break;}
+                if(*s==' ')space=q;
+                s=q;
+            }
+            if(s==a)s++;
+            if(draw && row>=client_top && row<client_top+10){
+                char line[248];
+                snprintf(line,sizeof line,"%.*s",(int)(s-a),a);
+                text(12,76+21*(row-client_top),1,INK,line);
+            }
+            row++;
+        }
+        row++;
+    }
+    return row;
+}
+static void client_screen(void){
+    header(NULL,0);
+    compact_title(6,42,221,1,WHITE,client_mode?client_data+1:client_names[client_id]);
+    const char *ok="Открыть";
+    if(!client_mode){
+        center(120,152,1,WHITE,"Загрузка…");ok="";
+    }else if(client_mode=='Q'||client_mode=='Y'){
+        box(0,49,240,240,0xffffff,255);
+        if(client_count>0 && client_count<=105){
+            int z=236/client_count,off=(240-z*client_count)/2;
+            for(int y=0;y<client_count;y++)for(int x=0;x<client_count&&client_rows[y][x];x++)
+                if(client_rows[y][x]=='1')box(off+x*z,49+off+y*z,z,z,0,255);
+        }
+        ok="";
+    }else if(client_detail||client_mode=='E'||client_mode=='V'){
+        selection(4,53,232,230,0);
+        int lines=client_lines(1);
+        if(lines>10)box(231,55+220*client_top/lines,3,2200/lines+1,0x125d95,255);
+        ok=client_mode=='V'?"":client_mode=='E'?"Назад":"Список";
+    }else{
+        int first=client_sel>=5?client_sel-4:0;
+        for(int i=first;i<first+5&&i<client_count;i++){
+            int y=51+47*(i-first);
+            int on=i==client_sel;
+            if(on)selection(3,y,234,45,0);
+            wrap(client_rows[i],y+18,1,213,y+40,on?INK:WHITE);
+        }
+        if(!client_count)center(120,153,1,WHITE,"Список пуст");
+        if(client_count>5)box(235,51+231*client_sel/client_count,3,6,WHITE,255);
+        if(client_mode=='M')ok="Выбор";
+        if(client_mode=='H'||client_mode=='R'||client_mode=='T')ok="Читать";
+    }
+    soft("",ok,"Назад");
+}
+static void client_key(char k){
+    if(k=='e'){home();return;}
+    if(client_private()&&!physical_key)return;
+    if(k=='X'||((!client_mode||client_mode=='Q'||client_mode=='V'||strchr("NCP",client_mode))&&k=='r')){
+        client_close();back();return;
+    }
+    if(!client_mode||client_mode=='Q'||client_mode=='V')return;
+    if(client_mode=='Y'){
+        if(k=='r'||k=='o')client_request('b',"");
+        return;
+    }
+    if(client_detail){
+        if(k=='r'||k=='o'){client_detail=client_top=0;return;}
+        int max=client_lines(0)-10;
+        int next=client_top+(k=='D'?1:k=='U'?-1:k=='R'?9:k=='L'?-9:0);
+        client_top=next<0||max<0?0:next>max?max:next;return;
+    }
+    if(k=='r'||(k=='o'&&client_mode=='E')){client_request('b',"");return;}
+    if(k=='@'){client_request('r',"");return;}
+    if(k=='1'&&(client_mode=='H'||client_mode=='M')){edit(9);return;}
+    if(!client_count)return;
+    if(k=='o'){
+
+        if(client_mode=='H'||client_mode=='R'||(client_mode=='T'&&strncmp(client_rows[client_sel],"Стр. ",8))){
+            client_detail=1;return;
+        }
+        char num[12];snprintf(num,sizeof num,"%d",client_sel);client_request('o',num);return;
+    }
+    if(k=='U'||k=='D')client_sel=(client_sel+client_count+(k=='D'?1:-1))%client_count;
+    if(k=='R')client_sel=client_sel+5<client_count?client_sel+5:client_count-1;
+    if(k=='L')client_sel=client_sel>=5?client_sel-5:0;
+}

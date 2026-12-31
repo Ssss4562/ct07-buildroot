@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Load the owner's Telegram app credentials over an authorized ADB connection."""
+import getpass
+import re
+from ct07_import import install
+
+api_id = input('api_id приложения с my.telegram.org: ').strip()
+api_hash = getpass.getpass('api_hash (ввод скрыт): ').strip()
+if not re.fullmatch(r'[1-9][0-9]{0,9}', api_id) or int(api_id) > 2147483647 or not re.fullmatch(r'[a-fA-F0-9]{32}', api_hash):
+    raise SystemExit('Нужны десятичный api_id и 32 символа api_hash.')
+
+install('telegram.api', api_id + ' ' + api_hash)
+print('Готово. Заново откройте Telegram на телефоне.')

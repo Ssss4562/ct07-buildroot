@@ -238,7 +238,6 @@ static void visit(const char *url, int remember) {
     cancelweb();
     if (remember && !chrome_text && page!=READER && !access(CHROME_DIR "/chrome",X_OK)) {
         web_search=0;
-        chrome_app=WEB_BROWSER;
         chrome_open(target);
         return;
     }

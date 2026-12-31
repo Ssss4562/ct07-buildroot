@@ -4,7 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
-	_ "embed"
+
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -16,9 +16,6 @@ import (
 	"syscall"
 	"time"
 )
-
-//go:embed webapps.js
-var appPage string
 
 type obj = map[string]any
 
@@ -165,8 +162,7 @@ func main() {
 	input := make(chan string, 4)
 	go keys(input)
 	start := <-input
-	webapp := strings.HasPrefix(start, "W")
-	if !webapp && !strings.HasPrefix(start, "N") {
+	if !strings.HasPrefix(start, "N") {
 		failure(4)
 		return
 	}
@@ -178,16 +174,7 @@ func main() {
 	defer clock.Stop()
 	deadline := time.Now().Add(19 * time.Second)
 	next := time.Now()
-	var sent, pending time.Time
-	waiting := webapp
-	navigate := func(addr string) {
-		if webapp {
-			pending = time.Now()
-			waiting = true
-			shot = -1
-		}
-		nav(addr)
-	}
+	var sent time.Time
 	var retries int
 	active := time.Now().Add(5 * time.Second)
 	for {
@@ -225,10 +212,7 @@ func main() {
 				metrics()
 				call("Network.setUserAgentOverride", obj{"acceptLanguage": "ru-RU,ru,en", "userAgent": "Mozilla/5.0 (Linux; Android 12; CT07) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36"})
 				call("Page.addScriptToEvaluateOnNewDocument", obj{"source": mobilePage})
-				if webapp {
-					call("Page.addScriptToEvaluateOnNewDocument", obj{"source": appPage})
-				}
-				navigate(start[1:])
+				nav(start[1:])
 				next = time.Now().Add(1300 * time.Millisecond)
 			case shot:
 				shot = -1
@@ -253,9 +237,6 @@ func main() {
 				page := child(child(msg, "params"), "frame")
 				if text(page, "parentId") == "" && strings.HasPrefix(text(page, "url"), "http") {
 					current = text(page, "url")
-					if text(page, "unreachableUrl") == "" {
-						waiting = false
-					}
 				}
 			case "Page.loadEventFired", "Page.domContentEventFired":
 				next = time.Now()
@@ -295,7 +276,7 @@ func main() {
 				zoom = (zoom + 1) % len(widths)
 				metrics()
 			case 'N':
-				navigate(cmd[1:])
+				nav(cmd[1:])
 			case 'T':
 				call("Input.insertText", obj{"text": cmd[1:]})
 			case 'B':
@@ -325,14 +306,6 @@ func main() {
 				if t.After(deadline) {
 					failure(7)
 					return
-				}
-				continue
-			}
-			if waiting {
-				if !pending.IsZero() && t.Sub(pending) > 15*time.Second {
-					if syscall.Sendmsg(0, []byte{'?'}, nil, nil, syscall.MSG_DONTWAIT|syscall.MSG_NOSIGNAL) == nil {
-						pending = time.Time{}
-					}
 				}
 				continue
 			}

@@ -8,7 +8,7 @@ trap 'rm -rf "$d"' EXIT
 (cd dist/v0.3.0;sha256sum -c SHA256SUMS)
 cp release/install/check-full-guest "$d/check"
 cp work/install-release/{hardware.sha256,initrd.gz} "$d/"
-(cd work/install-release/tree/system && sha256sum os/current/usr/bin/{ct07,cell,ct07-vnc,ct07-app,talk,ct07-fm} ct07-player/ct07-play ct07-online/{vpn,chrome,web/webctl} os/current/.build) >"$d/apps.sha256"
+(cd work/install-release/tree/system && sha256sum os/current/usr/bin/{ct07,cell,ct07-clients,ct07-vnc,ct07-app,talk,ct07-fm} ct07-player/ct07-play ct07-online/{vpn,chrome,web/webctl} os/current/.build) >"$d/apps.sha256"
 cd "$d"
 chmod +x check
 cp initrd.gz test.gz

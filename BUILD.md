@@ -232,12 +232,13 @@ export SYSTEM_IMG="$CT07_STOCK"
 ./art/build
 ./notpipe/build
 ./online/build --runtime
+./clients/build
 ./scripts/ui
 ./test
 ./release/install/build-full
 (cd dist/v0.3.0 && sha256sum -c SHA256SUMS)
 ```
 
-Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Веб-приложения входят в оболочку и webctl через Go embed. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
+Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Клиенты 4PDA, MAX, Telegram и Яндекс Музыки собираются отдельной программой [ct07-clients](clients/README.md). Для неё требуются Go 1.27.5 и Python 3. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.
 
 Для автономной проверки нужны simg2img, e2fsck, qemu-system-aarch64 и ядро Linux ARM64 с поддержкой virt, virtio-blk, initramfs и ext4. Выполните `./release/install/check-full /путь/к/Image` после сборки. Тест сравнивает распакованные образы с ext4, выполняет две загрузки на каждой разметке и проверяет сохранение данных. Ядро и радиочасть конкретного аппарата этот тест не проверяет.

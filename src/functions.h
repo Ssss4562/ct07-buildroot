@@ -15,23 +15,15 @@ static void app_actions(void) {
     if (phone_state || alerting)
         return;
     switch (page) {
+    case CLIENTS:
+        if(client_detail || !client_mode || strchr("QYV",client_mode))return;
+        if(client_mode=='H')action("Написать  1",'1');
+        if(client_mode=='M')action("Поиск  1",'1');
+        if(client_count&&client_mode!='E')action("Открыть",'o');
+        if(client_mode!='E')action("Обновить",'@');
+        action("Закрыть",'X');
+        return;
     case CHROMIUM:
-        if(chrome_app){
-            if(chrome_app==WEB_4PDA)action("Форум / Новости  4",'4');
-            if(chrome_app==WEB_TG)action("Web K / Web A  4",'4');
-            action("Следующий пункт  8",'8');
-            action("Предыдущий  2",'2');
-            action("Поле ввода  6",'6');
-            action("Ввести текст  1",'1');
-            action("Ввод (Enter)  3",'3');
-            action("Стереть знак  7",'7');
-            action("Масштаб  9",'9');
-            action("Вниз на экран  #",'#');
-            action("Вверх на экран  *",'*');
-            action("Обновить",'@');
-            action("Закрыть",'X');
-            return;
-        }
         action("Масштаб  9",'9');
         action("Копировать адрес",'c');
         action("Ввести текст  1",'1');
@@ -59,7 +51,8 @@ static void app_actions(void) {
     case EDITOR:
         if (!editing)
             action("Отправить SMS", 'l');
-        action(editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
+        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":"Отправить")
+               : editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
                : editing == 3 || editing == 5 || editing == 8 ? "Готово"
                                               : "Сохранить",
                'o');
@@ -67,7 +60,7 @@ static void app_actions(void) {
             if (editing!=8) action("Символы и смайлы", '*');
             action("Сменить раскладку", '#');
         }
-        if (editing!=5 && editing!=8){
+        if (editing!=5 && editing!=8 && editing!=10){
             if (*entry) {action("Копировать",'c');action("Вырезать",'x');}
             if (*clipboard) {action("Вставить из буфера",'p');action("Очистить буфер",'z');}
         }
@@ -384,7 +377,7 @@ static int panel_key(char *key) {
     if(k=='c' && page==READER && hist){
         int hit=web_hit();clip_copy(hit>=0?urls[hit]:history[hist-1]);return 1;
     }
-    if(page==EDITOR && editing!=5 && editing!=8){
+    if(page==EDITOR && editing!=5 && editing!=8 && editing!=10){
         if(k=='c'||k=='x'){
             clip_copy(entry);
             if(k=='x')explicit_bzero(entry,sizeof entry);
@@ -402,6 +395,7 @@ static int panel_key(char *key) {
         return 1;
     }
     if (k == '!') {
+        if(page==EDITOR && editing==10){client_close();back();}
         explicit_bzero(entry, sizeof entry);
         back();
         return 1;

@@ -42,6 +42,8 @@ echo "Mounted both volumes. userdata sectors: $size"
 (cd /ct07-system && sha256sum -c /hardware.sha256 >/dev/null && sha256sum -c /apps.sha256)
 echo 'Firmware OK'
 test -x /usr/bin/ct07-vnc
+test -x /usr/bin/ct07-clients
+test ! -e /ct07-system/ct07-accounts
 test -x /usr/bin/ct07-app
 test -f /run/phone/Apps/Score.ctapp
 test -x /ct07-system/ct07-art/system/bin/dalvikvm32

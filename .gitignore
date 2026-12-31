@@ -23,6 +23,12 @@ __pycache__/
 !/screens/mre.png
 !/screens/music-player.png
 !/screens/video-player.png
-!/screens/webapps.png
+!/screens/clients.png
 !/screens/4pda.png
-!/screens/max-web.png
+/clients/__pycache__/
+/clients/telegram.api
+/clients/telegram.session*
+/clients/max.json
+/clients/ya.token
+/clients/ya.app
+/clients/cache*.db

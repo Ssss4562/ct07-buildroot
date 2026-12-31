@@ -1,0 +1,119 @@
+// CT07 binary WebSocket adapter for the MAX v10 framing used by api.oneme.ru.
+package maxclient
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/pierrec/lz4/v4"
+	"github.com/vmihailenco/msgpack/v5"
+)
+
+const maxBody = 8 << 20
+
+type wireNumber int64
+
+func (n *wireNumber) MarshalMsgpack() ([]byte, error) { return msgpack.Marshal(int64(*n)) }
+func (n *wireNumber) UnmarshalMsgpack(b []byte) error {
+	if len(b) < 1 || len(b) > 9 {
+		return errors.New("invalid numeric extension")
+	}
+	v, e := msgpack.NewDecoder(bytes.NewReader(b)).DecodeInt64()
+	*n = wireNumber(v)
+	return e
+}
+func init() { msgpack.RegisterExt(1, (*wireNumber)(nil)) }
+func encodeV10(seq, opcode int, payload any) ([]byte, error) {
+	if opcode == 6 {
+		req, ok := payload.(map[string]any)
+		if !ok {
+			return nil, errors.New("expected hello")
+		}
+		req["clientSessionId"] = time.Now().UnixMilli()
+		if ua, ok := req["userAgent"].(map[string]any); ok {
+			ua["pushDeviceType"] = "WEBPUSH"
+			ua["isPwa"] = false
+		}
+	}
+	b, e := msgpack.Marshal(payload)
+	if e != nil {
+		return nil, e
+	}
+	if len(b) > maxBody {
+		return nil, errors.New("packet too large")
+	}
+	frame := make([]byte, 10+len(b))
+	frame[0] = 10
+	binary.BigEndian.PutUint16(frame[2:], uint16(seq))
+	binary.BigEndian.PutUint16(frame[4:], uint16(opcode))
+	binary.BigEndian.PutUint32(frame[6:], uint32(len(b)))
+	copy(frame[10:], b)
+	return frame, nil
+}
+func readMap(d *msgpack.Decoder) (interface{}, error) {
+	n, e := d.DecodeMapLen()
+	if e != nil {
+		return nil, e
+	}
+	if n < 0 || n > 65536 {
+		return nil, errors.New("invalid map size")
+	}
+	m := make(map[string]any)
+	for j := 0; j < n; j++ {
+		k, e := d.DecodeInterface()
+		if e != nil {
+			return nil, e
+		}
+		v, e := d.DecodeInterface()
+		if e != nil {
+			return nil, e
+		}
+		m[fmt.Sprint(k)] = v
+	}
+	return m, nil
+}
+func decodeV10(b []byte, pkt *Packet) error {
+	if len(b) < 10 || b[0] != 10 {
+		return errors.New("invalid header")
+	}
+	n := int(binary.BigEndian.Uint32(b[6:]) & 0xffffff)
+	ratio := int(b[6])
+	if n != len(b)-10 || n > maxBody || ratio*n > maxBody {
+		return errors.New("invalid packet length")
+	}
+	pkt.Ver = 10
+	pkt.Cmd = int(b[1])
+	pkt.Seq = int(binary.BigEndian.Uint16(b[2:]))
+	pkt.Opcode = int(binary.BigEndian.Uint16(b[4:]))
+	data := b[10:]
+	if n == 0 {
+		pkt.Payload = json.RawMessage("{}")
+		return nil
+	}
+	if ratio != 0 {
+		buf := make([]byte, n*ratio)
+		size, e := lz4.UncompressBlock(data, buf)
+		if e != nil || size <= 0 {
+			return errors.New("invalid LZ4 block")
+		}
+		data = buf[:size]
+	}
+	d := msgpack.NewDecoder(bytes.NewReader(data))
+	d.SetMapDecoder(readMap)
+	v, e := d.DecodeInterface()
+	if e != nil {
+		return e
+	}
+	pkt.Payload, e = json.Marshal(v)
+	return e
+}
+
+func (c *Client) TakeLoginResult() []byte {
+	b := c.loginResult
+	c.loginResult = nil
+	return b
+}
