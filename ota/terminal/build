@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/../..
+src=$PWD/ota/terminal
+mkdir -p work/fastfetch
+cd work/fastfetch
+for archive in fastfetch-2.72.0.tar.gz ncurses.tar.gz htop.tar.xz; do
+  if [[ ! -e $archive ]]; then
+    curl -fLSs -o "$archive" "https://raw.githubusercontent.com/Ssss4562/ct07-buildroot/ota-ct07/sources/$archive"
+  fi
+done
+sha256sum -c "$src/SHA256SUMS"
+for archive in fastfetch-2.72.0.tar.gz ncurses.tar.gz htop.tar.xz; do tar xf "$archive"; done
+export TERM_TOOL_SRC="$src"
+bash "$src/build-ff"
+bash "$src/build-ht"
+tic -x -e dumb,ansi,alacritty,linux,vt100,vt102,vt220,xterm-256color,xterm-direct,xterm,xterm-color,rxvt,rxvt-color,foot,screen,screen-256color,tmux,tmux-256color -o termdb ncurses-snapshots-6_6_20251231/misc/terminfo.src
+mkdir -p pkg/bin/share pkg/share/licenses/{fastfetch,ncurses,htop}
+install -m 755 fastfetch htop pkg/bin/share/
+install -m 644 fastfetch-2.72.0/LICENSE pkg/share/licenses/fastfetch/
+install -m 644 htop-3.4.1/COPYING pkg/share/licenses/htop/
+install -m 644 ncurses-*/COPYING pkg/share/licenses/ncurses/
+cp -aT termdb pkg/share/terminfo

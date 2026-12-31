@@ -18,7 +18,7 @@ static void menu_click(char key) {
                          (page == DEVICE_ID && key == '#')) && key ? strchr(pad, key) : NULL;
     if (digit && click_pid > 0 && waitpid(click_pid, NULL, WNOHANG) == click_pid)
         click_pid = 0;
-    if (!real || !menu_sound || profile || sleeping || alerting || phone_state || tone_pid ||
+    if (!real || !menu_sound || profile_muted() || sleeping || alerting || phone_state || tone_pid ||
         click_pid || audio_pid || fm_pid || cam_pid || jpid || wired_headphones ||
         (!digit && (tick - click_at < 140 || !strchr("UDLRolr", key))) || !access("/run/bt-pcm", F_OK))
         return;

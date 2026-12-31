@@ -38,6 +38,10 @@ static void chrome_open(const char *url) {
     if (strncmp(url,"https://",8) && strncmp(url,"http://",7)) {
         info("Нужен адрес HTTP или HTTPS");return;
     }
+    if(chrome_paused && chrome_fd>=0){
+        if(client_mode=='B')chrome_close();
+        else{chrome_paused=0;go(CHROMIUM);}
+    }
     chrome_retry=chrome_click_due=0;
     snprintf(chrome_url,sizeof chrome_url,"%s",url);
     if (chrome_fd>=0) {

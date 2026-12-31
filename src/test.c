@@ -287,7 +287,7 @@ int main(void) {
     keys("R8");
     assert(page == ORG && torch_on && count == 8);
     keys("elUo");
-    assert(page == QUICK && !torch_on && count == 11);
+    assert(page == QUICK && !torch_on && count == 12);
     keys("e");
     assert(desktop_digit('0', 1));
     tick += 80;

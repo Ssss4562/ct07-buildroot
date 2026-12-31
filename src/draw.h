@@ -219,12 +219,16 @@ static void soft(const char *l, const char *ok, const char *r) {
 static void wrap(const char *s, int y, int f, int maxw, int last, unsigned c) {
     while (*s && y <= last) {
         const char *b = s;
+        const char *space = NULL;
         int w = 0;
         while (*s && *s != '\n') {
             const char *p = s;
             w += glyph(f, &p)->advance;
-            if (w > maxw)
+            if (w > maxw && s != b) {
+                if (*s != ' ' && space && space > b) s = space;
                 break;
+            }
+            if (*s == ' ') space = s;
             s = p;
         }
         char line[256];
@@ -234,6 +238,7 @@ static void wrap(const char *s, int y, int f, int maxw, int last, unsigned c) {
         memcpy(line, b, n);
         line[n] = 0;
         text(12, y, f, c, line);
+        while (*s == ' ') s++;
         if (*s == '\n')
             s++;
         y += 21;

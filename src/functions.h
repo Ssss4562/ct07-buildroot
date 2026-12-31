@@ -15,6 +15,10 @@ static void app_actions(void) {
     if (phone_state || alerting)
         return;
     switch (page) {
+    case TASKS:
+        action(sel?"Вернуться":"Рабочий стол",'o');
+        if(task_can_close())action("Закрыть приложение",'J');
+        return;
     case CLIENTS:
         if(client_detail || !client_mode || strchr("QYVW",client_mode))return;
         if(client_id==0 && client_mode=='J'){
@@ -253,7 +257,10 @@ static void app_actions(void) {
                : page == MSG ? "Написать SMS"
                              : "Создать заметку",
                '1');
-        if (page == BOOK) action("Быстрый набор", 'q');
+        if (page == BOOK) {
+            action("Быстрый набор",'q');
+            action("Перенос контактов",'V');
+        }
         break;
     case MEDIA:
     case APPS:
@@ -276,6 +283,7 @@ static void app_actions(void) {
     case THEME:
     case PHOTO:
     case SIM_MENU:
+    case SIM_NETWORK:
         action("Выбрать", 'o');
         if (page == ORG)
             action(torch_label(), '8');
@@ -303,6 +311,8 @@ static void app_actions(void) {
 }
 static int app_has_menu(void) {
     app_actions();
+    if(action_count && task_supported() && page!=TASKS && page!=AUDIO)
+        action("Открытые приложения",'j');
     if(action_count && shot_safe())action("Снимок экрана",'%');
     return action_count > 0;
 }
@@ -425,6 +435,9 @@ static int panel_key(char *key) {
     if (panel_sel >= action_count)
         return 1;
     k = action_key[panel_sel];
+    if(k=='j'){task_open();return 1;}
+    if(k=='J' && page==TASKS){task_drop(sel);return 1;}
+    if(k=='V' && page==BOOK){go(TRANSFER);return 1;}
     if(k=='%'){if(physical_key)shot_request();return 1;}
     if(k=='c' && page==CHROMIUM){clip_copy(chrome_url);return 1;}
     if(k=='c' && page==READER && hist){

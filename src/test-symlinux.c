@@ -1,0 +1,79 @@
+// Run in an empty directory. No radio, account or network access.
+#define SYM_TEST 1
+#define main device_entry
+#include "phone.c"
+#undef main
+#include <assert.h>
+static void send_keys(const char *p){
+    for(;*p;p++){tick+=90;press(*p);render();}
+}
+static void hold_green(void){
+    assert(task_event('g',1));
+    tick+=640;assert(!task_timeout());
+    tick+=11;assert(task_timeout());
+    assert(page==TASKS);
+    task_event('g',0);
+    render();
+}
+static int pair_for(int id,const char *value){
+    int fd[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd));
+    client_id=id;client_fd=fd[0];go(CLIENTS);
+    assert(send(fd[1],value,strlen(value),0)>0);client_update();return fd[1];
+}
+int main(void){
+    booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
+    send_keys("o407");assert(page==SIM_NETWORK);send_keys("e");
+    int radio[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,radio));
+    const char *lte="\r\n+ERAT: 7,0,6,0\r\nOK\r\n",*umts="\r\n+ERAT: 6,0,2,0\r\nOK\r\n";
+    for(int target=2;target<=6;target+=4){
+        const char *a=target==2?lte:umts,*b=target==2?umts:lte;
+        assert(write(radio[1],a,strlen(a))>0);
+        assert(write(radio[1],"\r\nOK\r\n",6)==6);
+        assert(write(radio[1],b,strlen(b))>0);
+        assert(rat_set(radio[0],target)==target);
+        for(int i=0;i<3;i++){
+            char reply[64]={0};
+            assert(read(radio[1],reply,63)>0);
+            assert(!strcmp(reply,i==1?(target==2?"AT+ERAT=2,0\r":"AT+ERAT=6,0\r"):"AT+ERAT?\r"));
+        }
+    }
+    close(radio[0]);close(radio[1]);
+    send_keys("o4UUUo");assert(page==UPDATES);
+    send_keys("2");assert(page==UPDATE_CONFIRM && update_op==1);
+    send_keys("rrUUUo");assert(page==ABOUT);
+    send_keys("R");assert(about_tab==1);send_keys("e");
+    send_keys("o4614");assert(profile==3 && level==5 && !profile_muted());
+    level=4;vibration=0;menu_sound=0;ringtone=2;
+    send_keys("15");assert(profile==4 && level==1 && vibration);
+    send_keys("12");assert(profile==1 && profile_muted());
+    send_keys("14");assert(profile==3 && level==4 && !vibration && !menu_sound && ringtone==2);
+    send_keys("e");
+    int a=pair_for(0,"TTest\nOne\nTwo");client_sel=1;
+    hold_green();assert(!client_private()&&task_parked());send_keys("1");
+    int b=pair_for(1,"HOther\nMsg");hold_green();assert(count==3);
+    send_keys("2");assert(page==CLIENTS&&client_id==0&&client_sel==1&&!strcmp(client_rows[1],"Two"));
+    hold_green();send_keys("Dl2");assert(!paused_clients[0]&&paused_clients[1]);send_keys("2");
+    assert(client_id==1&&!strcmp(client_rows[0],"Msg"));home();close(a);close(b);
+    assert(!task_parked());
+    int fd[2];assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd));
+    cta_fd=fd[0];go(CT_APP);hold_green();send_keys("2");
+    assert(page==CT_APP&&cta_fd==fd[0]);home();close(fd[1]);
+    pid_t child=fork();assert(child>=0);if(!child){alarm(5);for(;;)pause();}
+    jpid=child;have_frame=1;rgb[0]=19;go(JAVA);hold_green();
+    int status;assert(waitpid(child,&status,WUNTRACED)==child&&WIFSTOPPED(status));
+    rgb[0]=42;send_keys("2");assert(page==JAVA&&!java_paused&&rgb[0]==19);
+    kill(child,SIGKILL);waitpid(child,NULL,0);jpid=0;home();
+    remember_call(0,"123");assert(missed==1);
+    send_keys("o");assert(page==HISTORY&&log_type==0&&!missed);home();
+    phone_state=INCOMING;assert(!task_event('g',1));phone_state=0;
+    assert(!task_due);
+    nc=1;strcpy(names[0],"Тест, Кирилл");strcpy(numbers[0],"+70000000000");
+    real=1;contacts_transfer(0);assert(!access("Contacts.vcf",R_OK));back();
+    nc=0;contacts_transfer(1);assert(nc==1&&!strcmp(names[0],"Тест, Кирилл"));back();
+    contacts_transfer(1);assert(nc==1);back();
+    profile_store();save();nc=0;level=1;load();
+    assert(nc==1&&level==4&&profile==3);
+    puts("OTA menus, about, profiles, VCF, missed calls, two clients, CT App and paused Java process OK");
+}

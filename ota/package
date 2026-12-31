@@ -1,0 +1,18 @@
+#!/bin/bash
+# Use only explicitly selected public artifacts. Never copy an installed /usr.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+seq=${1:?sequence}
+version=${2:?version}
+grep -Fxq "#define SYM_VERSION \"$version\"" src/symlinux.h
+./clients/build
+./ota/build
+stage=$(mktemp -d "$PWD/work/symlinux/pkg-XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+install -Dm755 work/ct07 "$stage/bin/ct07"
+install -m755 work/ports/ct07-clients work/picture "$stage/bin/"
+install -d "$stage/bin/share" "$stage/share"
+install -m755 work/fastfetch/pkg/bin/share/{htop,fastfetch} "$stage/bin/share/"
+cp -a work/fastfetch/pkg/share/{terminfo,licenses} "$stage/share/"
+cd ota
+go run -tags pack . "$seq" "$version" "$stage" ../work/symlinux/channel

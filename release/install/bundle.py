@@ -5,7 +5,24 @@ import shutil
 import subprocess
 import tarfile
 
+def bundle_updates(system):
+    usr = system/'os/current/usr'
+    updater = usr/'bin/ct07-update'
+    shutil.copy2('work/symlinux/ct07-update', updater)
+    updater.chmod(0o755)
+    tools = Path('work/fastfetch/pkg')
+    for subdir in ('share/terminfo', 'share/licenses/fastfetch', 'share/licenses/htop', 'share/licenses/ncurses'):
+        shutil.copytree(tools/subdir, usr/subdir, dirs_exist_ok=True)
+    (usr/'bin/share').mkdir(exist_ok=True)
+    for name in ('htop', 'fastfetch'):
+        shutil.copy2(tools/'bin/share'/name, usr/'bin/share'/name)
+        (usr/'bin'/name).symlink_to('share/'+name)
+    state = system/'.symlinux-ota'
+    state.mkdir(mode=0o700)
+    (state/'version').write_text('1 0.5.0\n')
+
 def bundle(system):
+    bundle_updates(system)
     ports = Path('work/ports')
     net = system / 'ct07-online'
     net.mkdir(mode=0o700)

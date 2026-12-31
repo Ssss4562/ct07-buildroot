@@ -91,7 +91,7 @@ static void check_call(void) {
             *caller = 0;
             if (page == DIAL_CONFIRM)
                 back();
-            if (page == NUMBER || page == CARD || page == HOME || page == LOG)
+            if (page == NUMBER || page == CARD || (page == HOME && call_type!=0) || page == LOG)
                 info(fail             ? "Ошибка вызова"
                      : call_type == 0 ? "Пропущенный вызов"
                                       : "Вызов завершён");

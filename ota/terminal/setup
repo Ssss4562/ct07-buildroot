@@ -1,0 +1,7 @@
+set -eu
+root=$PWD
+tool=$(realpath ../buildroot-2026.02.3/output/host/bin)
+export PATH="$root/env/bin:$tool:$PATH"
+cross=aarch64-linux
+sys=$($cross-gcc -print-sysroot)
+export PKG_CONFIG_LIBDIR=$sys/usr/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=$sys

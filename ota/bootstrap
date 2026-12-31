@@ -1,0 +1,43 @@
+#!/bin/bash
+# One-time upgrade of an installed CT07 0.4.0. ADB must select exactly one device.
+set -euo pipefail
+cd "$(dirname "$0")"/..
+adb=(adb "$@")
+sha=48b097fabe81a6e170bdb0680cbc85dd489a72e486d2d22d359857ec2f51134b
+remote() { "${adb[@]}" shell "$1" | tr -d '\r'; }
+stage=$(remote 'test -e /etc/ct07-buildroot && test -e /run/system-ready && grep -q "^0 " /run/call && mktemp -d /run/ota.XXXXXX')
+[[ $stage =~ ^/run/ota\.[a-zA-Z0-9]{6}$ ]] || { echo "Check ADB, CT07 installation and calls";exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"; remote "rm -f $stage/update; rmdir $stage" || true' EXIT
+if [[ -f work/symlinux/ct07-update && $(sha256sum work/symlinux/ct07-update | cut -d" " -f1) == "$sha" ]];then
+    cp work/symlinux/ct07-update "$tmp/update"
+else
+    curl -fLsS https://raw.githubusercontent.com/Ssss4562/ct07-buildroot/ota-ct07/ct07-update -o "$tmp/update"
+fi
+(cd "$tmp" && echo "$sha  update" |sha256sum -c -)
+"${adb[@]}" push "$tmp/update" "$stage/update"
+remote "cd $stage && echo '$sha  update' | sha256sum -cs - && chmod 755 update && echo READY" |grep -qx READY
+op=install
+if [[ ${SYM_LOCAL:-0} == 1 ]]; then op=local;fi
+remote "$stage/update $op && echo APPLIED" | tee "$tmp/result"
+grep -qx APPLIED "$tmp/result"
+remote "set -e
+cd /usr/bin
+if [ -e ct07-update ]; then
+  cmp -s ct07-update $stage/update
+else
+  u=\$(mktemp .ct07-update.XXXXXX)
+  cp $stage/update \"\$u\"
+  chmod 755 \"\$u\"
+  cmp -s \"\$u\" $stage/update
+  mv \"\$u\" ct07-update
+  sync
+fi
+pid=\$(pidof ct07)
+test -f /proc/\$pid/status
+grep -q '^Name:.*ct07$' /proc/\$pid/status
+grep -Eq '^SigCgt:.*[2367abefABEF]..$' /proc/\$pid/status
+grep -q '^0 ' /run/call
+kill -USR1 \"\$pid\"
+echo RELOAD" |grep -qx RELOAD
+echo "Вернитесь на рабочий стол телефона для перезапуска оболочки."

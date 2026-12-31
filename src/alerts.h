@@ -6,7 +6,23 @@ static int lock_seconds = 30, screen_time = 45, alarm_time = 420, alarm_enabled,
 static int64_t timer_end, alarm_again, alert_until, alert_next, ring_next;
 static int ring_silent, last_alarm = -1, time_digits;
 static char typed_time[5], sound_rows[8][80], alarm_label[64], timer_label[64];
-static const char *profiles[] = {"Обычный", "Вибрация", "Без звука"};
+static const char *profiles[] = {"Обычный", "Вибрация", "Без звука", "Улица", "Встреча", "Мой профиль"};
+enum { PROFILE_COUNT=sizeof profiles/sizeof profiles[0] };
+struct sound_set {int gain,ring,sms,vib,click;};
+static struct sound_set sounds[PROFILE_COUNT]={
+    {3,0,2,1,1},{3,0,2,1,0},{3,0,2,0,0},{5,1,1,1,1},{1,2,2,1,0},{3,0,2,1,1}
+};
+static int profile_muted(void){return profile==1 || profile==2;}
+static void profile_store(void){
+    sounds[profile]=(struct sound_set){level,ringtone,sms_tone,vibration,menu_sound};
+}
+static void profile_set(int index){
+    profile_store();
+    struct sound_set a=sounds[index];
+    profile=index;level=a.gain;ringtone=a.ring;sms_tone=a.sms;
+    vibration=a.vib;menu_sound=a.click;
+    if(real)media_volume(level);
+}
 static const char *melodies[] = {"Искра", "Трель", "Капля", "Мой MP3"};
 static const char *clips[] = {"/usr/share/ct07/Spark.mp3", "/usr/share/ct07/Trill.mp3",
                               "/usr/share/ct07/Drop.mp3", "/run/phone/.ring.mp3", "/run/phone/.sms.mp3"};
@@ -21,7 +37,7 @@ static void tone_stop(void) {
     }
 }
 static void vibrate(int duration) {
-    if (!real || (duration && (profile == 2 || (!profile && !vibration))))
+    if (!real || (duration && (profile == 2 || (profile != 1 && !vibration))))
         return;
     FILE *f = fopen("/sys/class/timed_output/vibrator/enable", "w");
     if (f) {
@@ -30,7 +46,7 @@ static void vibrate(int duration) {
     }
 }
 static void tone(int which, int preview) {
-    if (!real || (!preview && profile) || which < 0 || which > 4)
+    if (!real || (!preview && profile_muted()) || which < 0 || which > 4)
         return;
     tone_stop();
     if (which >= 3 && access(clips[which], R_OK))
@@ -45,13 +61,24 @@ static void tone(int which, int preview) {
         tone_pid = p;
 }
 static void alert_save(FILE *f) {
+    profile_store();
+    for(int i=0;i<PROFILE_COUNT;i++){
+        struct sound_set a=sounds[i];
+        fprintf(f,"P\t%d %d %d %d %d %d\n",i,a.gain,a.ring,a.sms,a.vib,a.click);
+    }
     fprintf(f, "A\t%d %d %d %d %d %d %d %d %d %d\n", profile, level, ringtone, sms_tone, vibration,
             background, screen_time, lock_seconds, alarm_time, alarm_enabled);
+}
+static void profile_load(const char *b){
+    int i; struct sound_set a;
+    if(sscanf(b,"%d%d%d%d%d%d",&i,&a.gain,&a.ring,&a.sms,&a.vib,&a.click)==6 &&
+       (unsigned)i<PROFILE_COUNT && a.gain>=1 && a.gain<=5 && (unsigned)a.ring<4 &&
+       (unsigned)a.sms<4 && (unsigned)a.vib<2 && (unsigned)a.click<2)sounds[i]=a;
 }
 static void alert_load(const char *b) {
     int p, l, r, s, v, w, t, k, m, a;
     if (sscanf(b, "%d%d%d%d%d%d%d%d%d%d", &p, &l, &r, &s, &v, &w, &t, &k, &m, &a) == 10 &&
-        (unsigned)p < 3 && l >= 1 && l <= 5 && (unsigned)r < 4 && (unsigned)s < 4 &&
+        (unsigned)p < PROFILE_COUNT && l >= 1 && l <= 5 && (unsigned)r < 4 && (unsigned)s < 4 &&
         (unsigned)v < 2 && w >= -1 && w <= 4 && t >= 15 && t <= 120 && (unsigned)k <= 120 &&
         (unsigned)m < 1440 && (unsigned)a < 2) {
         profile = p;
@@ -71,7 +98,7 @@ static void sound_labels(void) {
     snprintf(sound_rows[1], 80, "Звонок: %s", melodies[ringtone]);
     snprintf(sound_rows[2], 80, "SMS: %s", melodies[sms_tone]);
     snprintf(sound_rows[3], 80, "Громкость: %d из 5", level);
-    snprintf(sound_rows[4], 80, "Вибрация: %s", vibration ? "вкл." : "выкл.");
+    snprintf(sound_rows[4], 80, "Вибрация: %s", (profile==1 || (profile!=2 && vibration)) ? "вкл." : "выкл.");
 }
 static void clock_labels(void) {
     snprintf(alarm_label, sizeof alarm_label, "Будильник %02d:%02d%s", alarm_time / 60,

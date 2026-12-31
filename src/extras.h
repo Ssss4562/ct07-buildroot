@@ -37,7 +37,8 @@ static void reboot_phone(int shutdown) {
     if (reboot(shutdown ? RB_POWER_OFF : RB_AUTOBOOT))
         info("Ошибка питания");
 }
-static int fd_app = -1;
+static int fd_app = -1,java_paused;
+static unsigned char paused_frame[H * W * 3];
 static pid_t worker = 0, jpid = 0;
 static unsigned char rgb[H * W * 3], pending[H * W * 3];
 #define ART_LAUNCH "/ct07-system/ct07-art/launch"
@@ -59,7 +60,7 @@ static void request_java_exit(void) {
     js_interrupt();
 }
 static void endjava(void) {
-    java_exit_deadline = 0;
+    java_exit_deadline = 0;java_paused=0;
     js_close();
     if (jpid > 0) {
         kill(jpid, SIGKILL);
@@ -83,6 +84,7 @@ static void java_key(int k, int up) {
 #include "keymouse.h"
 #define MRE_LAUNCH "/ct07-system/ct07-mre/ct07-mre"
 static void launch_app(int android, int vxp, int online) {
+    if(java_paused){info("Закройте игру в Открытых");return;}
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
         info("Нет памяти");
@@ -154,6 +156,7 @@ static void launch_vm(int android) {
     launch_app(android, -1, 0);
 }
 static void midlet(int fd, int online) {
+    if(java_paused){info("Удерживайте зелёную трубку для возврата в игру");return;}
     int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
     if (out < 0)
         return;
@@ -547,13 +550,7 @@ static void address(void) {
 static void visuals(void) {
     if (booting) {
         int t = (int)(tick - boot_time);
-        box(0, 0, W, H, 0x021943, 255);
-        for (int j = 0; j < H; j++)
-            box(0, j, W, 1, 0x147bf6, (160 - abs(j - 160)) * t / 800);
-        center(120, 147, 4, WHITE, "CT07");
-        center(120, 177, 1, 0xb6e5ff, "Buildroot Linux");
-        box(49, 205, 142, 2, WHITE, 60);
-        box(49, 205, t * 142 / 1350, 2, WHITE, 255);
+        sym_boot(t);
     } else if (sleeping) {
         box(0, 0, W, H, 0, 255);
         int t = (tick - last_input) / 80;

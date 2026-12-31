@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"/../..
 mkdir -p work/public
+./ota/build
+./clients/build
+if [[ ! -x work/fastfetch/pkg/bin/share/htop || ! -x work/fastfetch/pkg/bin/share/fastfetch ]]; then ./ota/terminal/build; fi
 (cd work/notpipe && sha256sum notpipe.apk bridge.jar media launch >manifest.sha256)
 cp work/ct07 work/public/ct07
 ./scripts/br BR2_ROOTFS_POST_BUILD_SCRIPT="$PWD/release/post-build"

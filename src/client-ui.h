@@ -2,6 +2,7 @@
 static void client_start(int id){
     int sv[2];
     if(id<0||id>=CLIENT_COUNT||client_fd>=0||!physical_key||!real)return;
+    if(client_resume(id))return;
     if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sv)){
         info("Ошибка приложения");return;
     }

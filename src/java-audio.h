@@ -40,7 +40,7 @@ static void js_close(void) {
     js_used = js_left = 0;
 }
 static int js_muted(void) {
-    return profile || !level || phone_state || alerting || audio_pid || fm_pid || tone_pid;
+    return profile_muted() || !level || phone_state || alerting || audio_pid || fm_pid || tone_pid;
 }
 static void js_play(void) {
     int token = js_header[0], gain = js_header[1];

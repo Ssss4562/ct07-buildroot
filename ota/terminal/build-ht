@@ -1,0 +1,13 @@
+. "$TERM_TOOL_SRC/setup"
+export CC=$cross-gcc CFLAGS="-Os" AR=$cross-ar RANLIB=$cross-ranlib
+cd ncurses-snapshots-6_6_20251231
+./configure --prefix=/usr --host=aarch64-linux --build=$(./config.guess) --with-build-cc=/usr/bin/gcc --without-cxx --without-cxx-binding --without-ada --without-tests --without-manpages --without-progs --without-debug --without-shared --enable-widec --without-curses-h --with-normal --with-terminfo-dirs=/usr/share/terminfo --without-termlib --without-develop
+make -j3 libs
+make DESTDIR="$root/nc" install.libs install.includes
+cd "$root"/htop-3.4.1
+export CPPFLAGS="-I$root/nc/usr/include/ncursesw -I$root/nc/usr/include" LDFLAGS="-L$root/nc/usr/lib"
+export HTOP_NCURSES_CONFIG_SCRIPT="$root/nc/usr/bin/ncursesw6-config"
+./configure --prefix=/usr --host=aarch64-linux --disable-hwloc --disable-capabilities --disable-sensors --enable-unicode
+make -j3
+$cross-strip -o "$root/htop" htop
+$cross-readelf -d "$root/htop"|grep NEEDED
