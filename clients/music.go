@@ -88,11 +88,16 @@ func music(path string) (screen, error) {
 		}
 		return screen{"M", "Яндекс Музыка", rows}, nil
 	case "auth":
-		return screen{"L", "Вход в Яндекс", []row{{"По логину Яндекса", "login"}, {"Код устройства", "device"}, {"OAuth-токен", "token"}}}, nil
-	case "login", "device", "token":
+		rows := []row{{"По логину Яндекса", "login"}}
+		if manualYandex() {
+			rows = append(rows, row{"По QR-коду", "yaqr"})
+		}
+		rows = append(rows, row{"Код устройства", "device"}, row{"OAuth-токен", "token"})
+		return screen{"L", "Вход в Яндекс", rows}, nil
+	case "login", "yaqr", "device", "token":
 		var e error
-		if path == "login" {
-			token, e = yandexLogin()
+		if path == "login" || path == "yaqr" {
+			token, e = yandexLogin(path == "yaqr")
 		} else if path == "device" {
 			token, e = deviceLogin()
 		} else {

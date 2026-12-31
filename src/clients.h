@@ -13,6 +13,9 @@ static void client_screen(void);
 static void client_key(char);
 static void client_update(void);
 static int client_private(void){return client_fd>=0;}
+static int client_manual_code(void){
+    return client_id==3 && client_mode=='B' && client_count==1 && !strcmp(client_rows[0],"CODE");
+}
 static int client_dir=-1;
 static char client_part[72];
 static void client_cleanup(void){

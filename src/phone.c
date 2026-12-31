@@ -2201,6 +2201,9 @@ static void press(char k) {
     if (page == CHROMIUM || page == CHROME_CONFIRM) {
         if(client_mode=='B'){
             if(k=='r'||k=='X'){chrome_close();back();client_close();back();return;}
+            if(k=='0' && page==CHROMIUM && client_manual_code() && physical_key){
+                chrome_close();back();client_request('i',"ready");return;
+            }
             if((k=='1'&&client_id!=3)||k=='A'||k=='Z'||k=='c')return;
         }
         chrome_key(k);return;

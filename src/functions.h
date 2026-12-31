@@ -16,7 +16,7 @@ static void app_actions(void) {
         return;
     switch (page) {
     case CLIENTS:
-        if(client_detail || !client_mode || strchr("QYV",client_mode))return;
+        if(client_detail || !client_mode || strchr("QYVW",client_mode))return;
         if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action("Найти на странице  2",'2');
         if(client_id==0 && client_mode=='T'){
             action("Ответить в теме  1",'1');
@@ -37,6 +37,7 @@ static void app_actions(void) {
     case CHROMIUM:
         if(client_mode=='B'){
             if(client_id==3){
+                if(client_manual_code())action("Ввести код Яндекса  0",'0');
                 action("Ввод для Яндекса  1",'1');
                 action("Ввод (Enter)  3",'3');
                 action("Стереть знак  7",'7');

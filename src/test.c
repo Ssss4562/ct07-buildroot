@@ -515,6 +515,17 @@ int main(void) {
     assert(send(native_test[1],"MHome",5,0)==5);
     client_update();
     assert(page==CLIENTS && !*entry && client_mode=='M');
+    physical_key=1;
+    assert(send(native_test[1],"WQR\n01\n10",9,0)==9);
+    client_update();client_screen();client_key('o');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==6 && !memcmp(user_req,"iready",6));
+    client_mode='B'; client_count=1;client_rows[0]="CODE";
+    go(CHROMIUM);press('0');
+    assert(page==CLIENTS && recv(native_test[1],user_req,32,MSG_DONTWAIT)==6 && !memcmp(user_req,"iready",6));
+    assert(send(native_test[1],"CCode",5,0)==5);
+    client_update();assert(page==EDITOR && editor_secret() && mode==4 && vnc_private());
+    back();physical_key=0;
+    puts("Yandex manual code from QR and browser OK");
     client_close();back();close(native_test[1]);
     puts("Native client navigation, reading and private prompts OK");
     int web_test_fd[2];

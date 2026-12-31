@@ -10,7 +10,7 @@ def phone(script):
         raise SystemExit('Ошибка на CT07. Проверьте ADB и установку клиента.')
 
 def install(filename, value):
-    if filename not in ("telegram.api", "ya.app", "ya.token"):
+    if filename not in ("telegram.api", "ya.app", "ya.token", "ya.redirect"):
         raise ValueError("Invalid credential type")
     store = '/ct07-system/ct07-accounts'
     phone('test -x /usr/bin/ct07-clients; test -f /etc/ct07-buildroot; '

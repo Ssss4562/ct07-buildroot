@@ -5,13 +5,19 @@ import re
 import sys
 from ct07_import import install
 
-if sys.argv[1:] == ["app"]:
+if sys.argv[1:] in (["app"], ["app-code"]):
+    manual = sys.argv[1] == "app-code"
     client = input("Client ID вашего приложения Яндекс OAuth: ").strip()
     secret = getpass("Client secret при наличии (ввод скрыт): ").strip()
     if not re.fullmatch("[a-zA-Z0-9_-]{8,128}", client) or any(c.isspace() for c in secret):
         raise SystemExit("Проверьте данные приложения.")
     install("ya.app", (client + " " + secret).strip())
-    print("Откройте Яндекс Музыка → Войти → Код устройства.")
+    if manual:
+        install("ya.redirect", "https://oauth.yandex.ru/verification_code")
+        print("Откройте Яндекс Музыка → Войти → По QR-коду или По логину Яндекса.")
+    else:
+        install("ya.redirect", "http://127.0.0.1:47327/callback")
+        print("Откройте Яндекс Музыка → Войти → Код устройства.")
 elif not sys.argv[1:]:
     token = getpass("OAuth-токен с доступом к Яндекс Музыке (ввод скрыт): ").strip()
     if not re.fullmatch("[a-zA-Z0-9._~-]{16,1024}", token):
@@ -19,4 +25,4 @@ elif not sys.argv[1:]:
     install("ya.token", token)
     print("Откройте Яндекс Музыка → Проверить аккаунт.")
 else:
-    raise SystemExit("Используйте clients/import-yandex или clients/import-yandex app")
+    raise SystemExit("Используйте clients/import-yandex, clients/import-yandex app или clients/import-yandex app-code")

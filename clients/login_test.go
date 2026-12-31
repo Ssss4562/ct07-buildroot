@@ -10,7 +10,7 @@ import (
 
 func TestYandexLogin(t *testing.T) {
 	done := make(chan string, 1)
-	h := loginHandler("test-app", "test+demo@example.invalid", "nonce", "verifier", done)
+	h := loginHandler("test-app", "test+demo@example.invalid", "nonce", "verifier", loginCallback, done)
 	get := func(address string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h(w, httptest.NewRequest(http.MethodGet, address, nil))
@@ -53,8 +53,35 @@ func TestRegistration(t *testing.T) {
 		t.Fatal(s, e)
 	}
 	if buildYandex == "" {
-		if _, err := yandexLogin(); err == nil {
+		if _, err := yandexLogin(false); err == nil {
 			t.Fatal("unregistered login")
 		}
+	}
+}
+
+func TestDisplayCodeLogin(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("ya.redirect", []byte(displayCallback+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := music("auth")
+	if err != nil || s.rows[1].target != "yaqr" {
+		t.Fatal("missing QR option")
+	}
+	link := authorizeURL("test-id", "", "nonce", "verifier", displayCallback)
+	u, err := url.Parse(link)
+	if err != nil || u.Query().Get("redirect_uri") != displayCallback || u.Query().Has("login_hint") || u.Query().Has("client_secret") {
+		t.Fatal("incorrect QR request")
+	}
+	screen, err := qrScreen("W", "test", link)
+	if err != nil || len(screen.rows) > 105 || len(screen.rows) < 20 {
+		t.Fatal("QR dimensions")
+	}
+	done := make(chan string, 1)
+	h := loginHandler("test-id", "test", "nonce", "verifier", displayCallback, done)
+	w := httptest.NewRecorder()
+	h(w, httptest.NewRequest("GET", loginCallback+"?state=nonce&code=1234567", nil))
+	if w.Code != 404 || len(done) != 0 {
+		t.Fatal("manual flow accepted loopback")
 	}
 }

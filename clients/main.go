@@ -159,7 +159,7 @@ func main() {
 		if e != nil {
 			s = screen{"E", "Ошибка", []row{{label: e.Error()}}}
 		}
-		if (path == "phone" || path == "qr" || path == "token" || path == "login" || path == "device" || path == "forget") && e == nil {
+		if (path == "phone" || path == "qr" || path == "token" || path == "login" || path == "yaqr" || path == "device" || path == "forget") && e == nil {
 			stack = nil
 			path = ""
 		}

@@ -103,14 +103,14 @@ static void client_screen(void){
     const char *ok="Открыть";
     if(!client_mode){
         center(120,152,1,WHITE,"Загрузка…");ok="";
-    }else if(client_mode=='Q'||client_mode=='Y'){
+    }else if(client_mode=='Q'||client_mode=='Y'||client_mode=='W'){
         box(0,49,240,240,0xffffff,255);
         if(client_count>0 && client_count<=105){
             int z=236/client_count,off=(240-z*client_count)/2;
             for(int y=0;y<client_count;y++)for(int x=0;x<client_count&&client_rows[y][x];x++)
                 if(client_rows[y][x]=='1')box(off+x*z,49+off+y*z,z,z,0,255);
         }
-        ok="";
+        ok=client_mode=='W'?"Ввод кода":"";
     }else if(client_detail||client_mode=='E'||client_mode=='V'){
         selection(4,53,232,230,0);
         int lines=client_lines(1);
@@ -139,6 +139,11 @@ static void client_key(char k){
         client_close();back();return;
     }
     if(!client_mode||client_mode=='Q'||client_mode=='V')return;
+    if(client_mode=='W'){
+        if(k=='r'){client_close();back();}
+        else if(k=='o' && client_id==3)client_request('i',"ready");
+        return;
+    }
     if(client_mode=='Y'){
         if(k=='r'||k=='o')client_request('b',"");
         return;
