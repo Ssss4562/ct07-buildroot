@@ -1,7 +1,7 @@
 static void storage_info(void) {
     struct statvfs space;
     if (!real || statvfs("/run/phone", &space)) {
-        info("Память недоступна");
+        info(tr("Память недоступна"));
         return;
     }
     if (!access("/run/system-ready", F_OK)) {
@@ -10,30 +10,31 @@ static void storage_info(void) {
         char lines[3][48], summary[200];
         for (int i = 0; i < 3; i++) {
             if (access(ready[i], F_OK) || statvfs(dirs[i], &space))
-                copy_text(lines[i], sizeof lines[i], "нет диска");
+                copy_text(lines[i], sizeof lines[i], tr("нет диска"));
             else
                 snprintf(lines[i], sizeof lines[i], "%llu / %llu",
                          (unsigned long long)space.f_bavail * space.f_frsize >> 20,
                          (unsigned long long)space.f_blocks * space.f_frsize >> 20);
         }
-        snprintf(summary, sizeof summary, "Свободно / всего, МБ\nC: %s\nE: %s\nF: %s",
+        snprintf(summary, sizeof summary, tr("Свободно / всего, МБ\nC: %s\nE: %s\nF: %s"),
                  lines[0], lines[1], lines[2]);
         info(summary);
         return;
     }
     char b[200];
     unsigned long long avail = (unsigned long long)space.f_bavail * space.f_frsize >> 20;
-    char card[64] = "SD: не подключена";
+    char card[64];
+    copy_text(card, sizeof card, tr("SD: не подключена"));
     if (!access("/run/card-ready", F_OK) && !statvfs("/run/card", &space))
-        snprintf(card, sizeof card, "SD: %llu МБ",
+        snprintf(card, sizeof card, tr("SD: %llu МБ"),
                  (unsigned long long)space.f_bavail * space.f_frsize >> 20);
-    snprintf(b, sizeof b, "Свободная память\n%s: %llu МБ\n%s\nКонтакты %d/64\nЗаметки %d/24",
-             !access("/run/persistent", F_OK) ? "Телефон" : "RAM", avail, card, nc, nn);
+    snprintf(b, sizeof b, tr("Свободная память\n%s: %llu МБ\n%s\nКонтакты %d/64\nЗаметки %d/24"),
+             !access("/run/persistent", F_OK) ? tr("Телефон") : "RAM", avail, card, nc, nn);
     info(b);
 }
 static void compose_to(const char *s) {
     if (!sms_number(s)) {
-        info("Нет номера телефона");
+        info(tr("Нет номера телефона"));
         return;
     }
     edit(0);
@@ -67,22 +68,22 @@ static void record_action(void) {
         remove_type = 4;
         go(REMOVE);
     } else if (!(action==0 ? sms_number(mail_from) : voice_number(mail_from)))
-        info("Нет номера телефона");
+        info(tr("Нет номера телефона"));
     else if (action == 0)
         compose_to(mail_from);
     else if (action == 1) {
         if (copy_text(outgoing, sizeof outgoing, mail_from)) go(DIAL_CONFIRM);
-        else info("Номер не помещается");
+        else info(tr("Номер не помещается"));
     } else {
         if (copy_text(number, sizeof number, mail_from)) edit(2);
-        else info("Номер не помещается");
+        else info(tr("Номер не помещается"));
     }
 }
 static void remove_record(void) {
     if (remove_type == 4) {
         if (mail_delete(&inbox[opened_mail])) {
             back();
-            info("Ошибка удаления");
+            info(tr("Ошибка удаления"));
             return;
         }
         mail_list();
@@ -118,7 +119,7 @@ static void set_mp3(void) {
     if (src < 0 || fstat(src, &st) || !S_ISREG(st.st_mode) || st.st_size > (16 << 20)) {
         if (src >= 0) close(src);
         back();
-        info("Файл недоступен или больше 16 МБ");
+        info(tr("Файл недоступен или больше 16 МБ"));
         return;
     }
     int dst = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
@@ -154,13 +155,13 @@ static void set_mp3(void) {
         int status;
         if (probe < 0 || waitpid(probe, &status, 0) != probe || status) {
             unlink(tmp);
-            info("Не удалось прочитать MP3");
+            info(tr("Не удалось прочитать MP3"));
             return;
         }
     }
     if (!ok || !written || rename(tmp, clips[3 + import_sms])) {
         unlink(tmp);
-        info("Ошибка копирования");
+        info(tr("Ошибка копирования"));
         return;
     }
     if (import_sms) sms_tone = 3;
@@ -168,5 +169,5 @@ static void set_mp3(void) {
     save();
     if (kind == 4) back();
     if (page == RING_LIST || page == SMS_LIST) sel = 3;
-    info(import_sms ? "Сигнал SMS сохранён" : "Мелодия сохранена");
+    info(import_sms ? tr("Сигнал SMS сохранён") : tr("Мелодия сохранена"));
 }

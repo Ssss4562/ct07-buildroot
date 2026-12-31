@@ -17,38 +17,38 @@ static int fm_rows(void) { return fm_menu == FM_STATIONS ? fm_n : 9; }
 static void fm_menu_screen(void) {
     int n = fm_rows(), top = fm_sel > 5 ? fm_sel - 5 : 0;
     header(
-        (const char *[]){"", "Функции", "Таймер сна", "Сохранить", "Станции", "Избранное"}[fm_menu],
+        (const char *[]){"", tr("Функции"), tr("Таймер сна"), tr("Сохранить"), tr("Станции"), tr("Избранное")}[fm_menu],
         fm_sel + 1);
-    const char *items[] = {fm_ready ? (radio_fm.speaker ? "Наушники" : "Динамик")
-                                    : (wired_headphones ? "Вкл. наушники" : "Вкл. динамик"),
-                           radio_fm.recording ? "Завершить запись" : "Записать эфир",
-                           "Таймер сна",
-                           "Станции",
-                           "Автопоиск",
-                           "В избранное",
-                           "Избранное",
-                           fm_fd >= 0 ? "Выключить радио" : "Включить радио",
-                           "Мои записи"};
+    const char *items[] = {fm_ready ? (radio_fm.speaker ? tr("Наушники") : tr("Динамик"))
+                                    : (wired_headphones ? tr("Вкл. наушники") : tr("Вкл. динамик")),
+                           radio_fm.recording ? tr("Завершить запись") : tr("Записать эфир"),
+                           tr("Таймер сна"),
+                           tr("Станции"),
+                           tr("Автопоиск"),
+                           tr("В избранное"),
+                           tr("Избранное"),
+                           fm_fd >= 0 ? tr("Выключить радио") : tr("Включить радио"),
+                           tr("Мои записи")};
     for (int i = top; i < n && i < top + 6; i++) {
         int y = 53 + (i - top) * 39;
         char buf[96];
         if (fm_menu == FM_OPTIONS)
             snprintf(buf, sizeof buf, "%s", items[i]);
         else if (fm_menu == FM_SLEEP)
-            snprintf(buf, sizeof buf, i ? "%d мин" : "Отключить", fm_minutes[i]);
+            snprintf(buf, sizeof buf, i ? tr("%d мин") : tr("Отключить"), fm_minutes[i]);
         else {
             int f = fm_menu == FM_STATIONS ? fm_list[i] : fm_slots[i];
             if (f)
-                snprintf(buf, sizeof buf, "%d.   %d,%d МГц", i + 1, f / 10, f % 10);
+                snprintf(buf, sizeof buf, tr("%d.   %d,%d МГц"), i + 1, f / 10, f % 10);
             else
-                snprintf(buf, sizeof buf, "%d.   Пусто", i + 1);
+                snprintf(buf, sizeof buf, tr("%d.   Пусто"), i + 1);
         }
         if (i == fm_sel)
             selection(3, y, 231, 38, 0);
         text(12, y + 25, width(1, buf) > 209 ? 0 : 1, i == fm_sel ? INK : WHITE, buf);
     }
     box(235, 52 + fm_sel * 233 / n, 3, 233 / n, WHITE, 220);
-    soft("Выбрать", "OK", "Назад");
+    soft(tr("Выбрать"), "OK", tr("Назад"));
 }
 
 static pid_t fm_pid;
@@ -115,7 +115,7 @@ static void fm_stop(void) {
 static int fm_timer(void) {
     if (fm_until && tick >= fm_until) {
         fm_stop();
-        fm_notify("Таймер сна");
+        fm_notify(tr("Таймер сна"));
         return 1;
     }
     return 0;
@@ -169,7 +169,7 @@ static int fm_receive(void) {
             s.scanned < 0 || s.scanned > FM_COUNT)
             continue;
         if (s.saved != radio_fm.saved && s.saved)
-            fm_notify(s.saved > 0 ? "Запись в E:/Recordings" : "Ошибка записи");
+            fm_notify(s.saved > 0 ? tr("Запись в E:/Recordings") : tr("Ошибка записи"));
         radio_fm = s;
         fm_ready = changed = 1;
         if (!s.seeking && s.scanned == FM_COUNT && s.count) {
@@ -185,7 +185,7 @@ static void fm_screen(void) {
         fm_menu_screen();
         return;
     }
-    header("FM-радио", 0);
+    header(tr("FM-радио"), 0);
     unsigned accent = SE ? 0xbff24b : 0x62e6ff;
     char buf[96];
     int scan = radio_fm.seeking == 2, f = radio_fm.freq;
@@ -194,17 +194,17 @@ static void fm_screen(void) {
     for (int y = 49; y < 290; y++)
         box(0, y, 240, 1, mix(0x173f5d, 0x040e1c, y - 45), 236);
     text(10, 70, 0, accent,
-         scan               ? "АВТОПОИСК"
+         scan               ? tr("АВТОПОИСК")
          : !fm_ready        ? "FM"
-         : radio_fm.speaker ? "ДИНАМИК"
-                            : "НАУШНИКИ");
+         : radio_fm.speaker ? tr("ДИНАМИК")
+                            : tr("НАУШНИКИ"));
     if (fm_ready && !scan) {
         snprintf(buf, sizeof buf, "RSSI %d", radio_fm.rssi);
         right(230, 70, 0, WHITE, buf);
     }
     snprintf(buf, sizeof buf, "%d,%d", f / 10, f % 10);
     center(120, 119, 4, WHITE, buf);
-    right(223, 117, 0, accent, "МГц");
+    right(223, 117, 0, accent, tr("МГц"));
     box(9, 148, 222, 1, 0x95c6e0, 185);
     for (int i = -13; i <= 13; i++) {
         int v = f + i, x = 120 + 8 * i;
@@ -219,13 +219,13 @@ static void fm_screen(void) {
     }
     box(119, 127, 3, 28, accent, 255);
     if (scan) {
-        snprintf(buf, sizeof buf, "%d%%   Найдено %d", radio_fm.scanned * 100 / FM_COUNT,
+        snprintf(buf, sizeof buf, tr("%d%%   Найдено %d"), radio_fm.scanned * 100 / FM_COUNT,
                  radio_fm.count);
         center(120, 201, 1, WHITE, buf);
         box(18, 216, 204, 6, 0x426580, 220);
         box(18, 216, 204 * radio_fm.scanned / FM_COUNT, 6, accent, 255);
-        center(120, 260, 0, WHITE, "0  Остановить поиск");
-        soft("", "Стоп", "Назад");
+        center(120, 260, 0, WHITE, tr("0  Остановить поиск"));
+        soft("", tr("Стоп"), tr("Назад"));
         return;
     }
     int preset = 0, index = 0;
@@ -238,21 +238,21 @@ static void fm_screen(void) {
     if (fm_note && tick < fm_note_end)
         snprintf(buf, sizeof buf, "%s", fm_note);
     else if (radio_fm.missed)
-        copy_text(buf, sizeof buf, "Станций нет");
+        copy_text(buf, sizeof buf, tr("Станций нет"));
     else if (radio_fm.seeking)
-        copy_text(buf, sizeof buf, "Поиск...");
+        copy_text(buf, sizeof buf, tr("Поиск..."));
     else if (fm_failed)
-        copy_text(buf, sizeof buf, "Ошибка FM");
+        copy_text(buf, sizeof buf, tr("Ошибка FM"));
     else if (fm_fd >= 0 && !fm_ready)
-        copy_text(buf, sizeof buf, "Запуск...");
+        copy_text(buf, sizeof buf, tr("Запуск..."));
     else if (fm_fd < 0)
-        copy_text(buf, sizeof buf, wired_headphones ? "ОК  наушники" : "ОК  динамик");
+        copy_text(buf, sizeof buf, wired_headphones ? tr("ОК  наушники") : tr("ОК  динамик"));
     else if (index)
-        snprintf(buf, sizeof buf, "Станция %d из %d", index, fm_n);
+        snprintf(buf, sizeof buf, tr("Станция %d из %d"), index, fm_n);
     else if (fm_n)
-        snprintf(buf, sizeof buf, "В памяти %d", fm_n);
+        snprintf(buf, sizeof buf, tr("В памяти %d"), fm_n);
     else
-        copy_text(buf, sizeof buf, "0  Автопоиск");
+        copy_text(buf, sizeof buf, tr("0  Автопоиск"));
     center(120, 190, width(1, buf) > 224 ? 0 : 1, accent, buf);
     for (int i = 0; i < 9; i++) {
         int x = 13 + 24 * i;
@@ -261,7 +261,7 @@ static void fm_screen(void) {
         buf[1] = 0;
         center(x + 10, 216, 0, preset == i + 1 ? INK : WHITE, buf);
     }
-    snprintf(buf, sizeof buf, "←  0,1 МГц  →      ↑ Звук %d ↓", radio_fm.level);
+    snprintf(buf, sizeof buf, tr("←  0,1 МГц  →      ↑ Звук %d ↓"), radio_fm.level);
     center(120, 242, 0, WHITE, buf);
     if (radio_fm.recording) {
         snprintf(buf, sizeof buf, "REC %02d:%02d", radio_fm.seconds / 60, radio_fm.seconds % 60);
@@ -269,11 +269,11 @@ static void fm_screen(void) {
     }
     if (fm_until) {
         int remain = (int)((fm_until - tick + 999) / 1000);
-        snprintf(buf, sizeof buf, "Сон %02d:%02d", remain / 60, remain % 60);
+        snprintf(buf, sizeof buf, tr("Сон %02d:%02d"), remain / 60, remain % 60);
         right(228, 269, 0, accent, buf);
     }
     if (!radio_fm.recording && !fm_until)
         center(120, 269, 0, WHITE,
-               !wired_headphones ? "Без провода приём слабее" : "* #  Станции     0  Поиск");
-    soft("Функции", fm_fd >= 0 ? "Выкл." : "Вкл.", fm_fd >= 0 ? "Сверн." : "Назад");
+               !wired_headphones ? tr("Без провода приём слабее") : tr("* #  Станции     0  Поиск"));
+    soft(tr("Функции"), fm_fd >= 0 ? tr("Выкл.") : tr("Вкл."), fm_fd >= 0 ? tr("Сверн.") : tr("Назад"));
 }

@@ -6,11 +6,11 @@ static void wall_set(int i,int target) {
         if(unchanged_file(dir,i))fd=openat(dir,files[i],O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
         close(dir);
     }
-    if(fd<0){info("Файл недоступен");return;}
+    if(fd<0){info(tr("Файл недоступен"));return;}
     wall_target=target;
     unlink(paper_tmp[wall_target]);
     int out=open(paper_tmp[wall_target],O_CREAT|O_EXCL|O_CLOEXEC|O_WRONLY,0600);
-    if(out<0){close(fd);info("Недостаточно места");return;}
+    if(out<0){close(fd);info(tr("Недостаточно места"));return;}
     wall_pid=fork();
     if(!wall_pid){
         if(dup2(fd,0)<0 || dup2(out,1)<0)_exit(1);
@@ -21,7 +21,7 @@ static void wall_set(int i,int target) {
     close(out);
     close(fd);
     if(wall_pid<0){
-        wall_pid=0;unlink(paper_tmp[wall_target]);info("Мало памяти");return;
+        wall_pid=0;unlink(paper_tmp[wall_target]);info(tr("Мало памяти"));return;
     }
     go(WALL_WAIT);
 }
@@ -39,20 +39,20 @@ static void wall_done(int status) {
     if(fd>=0)close(fd);
     if(!ok || rename(paper_tmp[wall_target],paper_path[wall_target])){
         unlink(paper_tmp[wall_target]);
-        info(WIFEXITED(status)&&WEXITSTATUS(status)==2 ? "GIF длиннее 180 кадров" : "Не удалось загрузить\nПроверьте файл и память");
+        info(WIFEXITED(status)&&WEXITSTATUS(status)==2 ? tr("GIF длиннее 180 кадров") : tr("Не удалось загрузить\nПроверьте файл и память"));
         return;
     }
     if(wall_target!=DESKTOP_PAPER){
         custom_frame_reset();
         saver_style[wall_target]=CUSTOM;
         save();
-        info(wall_target==BOOT_PAPER ? "Заставка включения\nустановлена" : "Заставка сна\nустановлена");
+        info(wall_target==BOOT_PAPER ? tr("Заставка включения\nустановлена") : tr("Заставка сна\nустановлена"));
         return;
     }
     background=4;
     wallpaper();
     save();
-    info(wall_count>1?"GIF на рабочем столе":"Обои установлены");
+    info(wall_count>1?tr("GIF на рабочем столе"):tr("Обои установлены"));
 }
 static int wall_active(void) {
     return (page==HOME || page==LOCK) && wall_count>1 && !sleeping && !dim && !booting && !alerting && !phone_state;
@@ -68,9 +68,9 @@ static int wall_timeout(void) {
 }
 
 static void wall_wait_screen(void) {
-    header(paper_label[wall_target], 0);
-    center(120, 155, 1, WHITE, "Подготовка…");
-    soft("", "", "Отмена");
+    header(tr(paper_label[wall_target]), 0);
+    center(120, 155, 1, WHITE, tr("Подготовка…"));
+    soft("", "", tr("Отмена"));
 }
 static void wall_wait_key(char k) {
     if (k != 'r' && k != 'e') return;
@@ -91,7 +91,7 @@ static void style_preview(void){
     preview_style=sel;
     custom_frame_reset();
     if(sel==CUSTOM && !custom_frame(preview_target,0)){
-        info("Сначала выберите\nфото или GIF");
+        info(tr("Сначала выберите\nфото или GIF"));
         return;
     }
     preview_start=tick;

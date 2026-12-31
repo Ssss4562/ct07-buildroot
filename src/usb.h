@@ -23,7 +23,7 @@ static void usb_done(int status) {
         usb_reset = status != 0;
     } else if (page == USB_PANEL && !usb_reset) {
         if (status)
-            info("Не удалось сменить режим USB");
+            info(tr("Не удалось сменить режим USB"));
         else if (usb_popup)
             back();
     }
@@ -37,7 +37,7 @@ static void usb_select(void) {
         return;
     }
     if (usb_modes[sel] != 3 && readnum(usb_online, -1) == 0) {
-        info("Подключите USB-кабель");
+        info(tr("Подключите USB-кабель"));
         return;
     }
     if (usb_mode == usb_modes[sel] && usb_mode != 3 &&
@@ -45,7 +45,7 @@ static void usb_select(void) {
         (usb_mode != 4 || !access("/dev/usb-ffs/adb/ep2", F_OK)))
         return;
     if (!usb_start(usb_names[sel], 1))
-        info("Ошибка запуска USB");
+        info(tr("Ошибка запуска USB"));
 }
 
 static int usb_can_prompt(void) {
@@ -146,7 +146,7 @@ static void adb_key(char k, int delta) {
         if (k == 'o') {
             int ok = !unlink("/run/phone/.adb-trusted") || errno == ENOENT;
             back();
-            info(ok ? "Доверие сброшено" : "Ошибка удаления");
+            info(ok ? tr("Доверие сброшено") : tr("Ошибка удаления"));
         } else if (k == 'e' || k == 'r')
             back();
         return;

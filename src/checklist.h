@@ -53,15 +53,15 @@ static int todo_commit(const struct todo_list *list) {
     todos = *list;
     return 1;
 error:
-    info("Список не сохранён");
+    info(tr("Список не сохранён"));
     return 0;
 }
 static void todo_finish(void) {
-    if (!entry[strspn(entry, " \t\r\n")]) { info("Введите текст"); return; }
+    if (!entry[strspn(entry, " \t\r\n")]) { info(tr("Введите текст")); return; }
     struct todo_list list = todos;
     int pos = replace_entry;
     if (pos < 0) {
-        if (list.size == TODO_LIMIT) { info("Список заполнен"); return; }
+        if (list.size == TODO_LIMIT) { info(tr("Список заполнен")); return; }
         pos = list.size++;
         list.rows[pos].done = 0;
     }
@@ -88,11 +88,11 @@ static void todo_key(char k) {
     }
     int n = todos.size;
     if (k == '#' || (k == 'o' && !n)) {
-        if (n == TODO_LIMIT) info("Список заполнен");
+        if (n == TODO_LIMIT) info(tr("Список заполнен"));
         else edit(EDIT_TODO);
     } else if (k == '0') {
         if (todo_done()) go(TODO_CLEAR);
-        else info("Нет выполненных дел");
+        else info(tr("Нет выполненных дел"));
     } else if (n) {
         if (k == 'o') {
             struct todo_list list = todos;
@@ -113,26 +113,26 @@ static void todo_screen(void) {
     int n = todos.size, done = todo_done();
     char buf[sizeof entry + 4];
     if (page != TODO_LIST) {
-        header("Список дел", 0);
+        header(tr("Список дел"), 0);
         selection(4, 70, 232, 194, 0);
         if (page == TODO_CLEAR) {
-            center(120, 140, 1, INK, "Удалить выполненные?");
-            snprintf(buf, sizeof buf, "%d из %d", done, n);
+            center(120, 140, 1, INK, tr("Удалить выполненные?"));
+            snprintf(buf, sizeof buf, tr("%d из %d"), done, n);
             center(120, 182, 3, INK, buf);
         } else {
-            center(120, 100, 2, INK, "Удалить дело?");
+            center(120, 100, 2, INK, tr("Удалить дело?"));
             wrap(todos.rows[stack[depth-1][1]].label, 134, 1, 210, 246, INK);
         }
-        soft("", "Да", "Отмена");
+        soft("", tr("Да"), tr("Отмена"));
         return;
     }
-    snprintf(buf, sizeof buf, "Список дел  %d/%d", done, n);
-    header(n ? buf : "Список дел", 0);
+    snprintf(buf, sizeof buf, tr("Список дел  %d/%d"), done, n);
+    header(n ? buf : tr("Список дел"), 0);
     if (!n) {
         icon(19, 120, 123, 54);
-        center(120, 187, 2, WHITE, "Список пуст");
-        center(120, 218, 1, WHITE, "Нажмите # или ОК");
-        soft("", "Создать", "Назад");
+        center(120, 187, 2, WHITE, tr("Список пуст"));
+        center(120, 218, 1, WHITE, tr("Нажмите # или ОК"));
+        soft("", tr("Создать"), tr("Назад"));
         return;
     }
     box(6, 53, 228, 3, WHITE, 80);
@@ -163,6 +163,6 @@ static void todo_screen(void) {
         box(233, 62, 3, 199, WHITE, 85);
         box(232, 62+sel*199/n, 5, 199/n, WHITE, 255);
     }
-    center(120, 282, 0, WHITE, done ? "# Добавить   0 Убрать готовые" : "# Добавить");
-    soft("", todos.rows[sel].done ? "Снять" : "Готово", "Назад");
+    center(120, 282, 0, WHITE, done ? tr("# Добавить   0 Убрать готовые") : tr("# Добавить"));
+    soft("", todos.rows[sel].done ? tr("Снять") : tr("Готово"), tr("Назад"));
 }

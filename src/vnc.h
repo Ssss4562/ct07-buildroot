@@ -23,7 +23,7 @@ static int vnc_same_network(void){
 static const char *vnc_endpoint(void){
     char ip[INET_ADDRSTRLEN];
     if(!vnc_wifi)return "USB 127.0.0.1:5900";
-    if(!wlan_address(ip))return "Нет сети Wi-Fi";
+    if(!wlan_address(ip))return tr("Нет сети Wi-Fi");
     snprintf(vnc_label,sizeof vnc_label,"%s:5900",ip);
     return vnc_label;
 }

@@ -16,7 +16,7 @@ static void charge_draw(int percent, int active, int full, unsigned phase) {
                      : !active               ? 0x9caec2
                      : known && percent < 15 ? 0xff9752
                                              : 0x3cdeba;
-    center(120, 54, 2, WHITE, full ? "Полный заряд" : active ? "Зарядка" : "Питание USB");
+    center(120, 54, 2, WHITE, full ? tr("Полный заряд") : active ? tr("Зарядка") : tr("Питание USB"));
     charge_round(103, 77, 34, 11, 4, 0xb8c9d4);
     charge_round(76, 85, 88, 133, 12, 0xd4e1eb);
     charge_round(80, 89, 80, 125, 9, 0x0b161f);
@@ -45,7 +45,7 @@ static void charge_draw(int percent, int active, int full, unsigned phase) {
     if (known)
         snprintf(value, sizeof value, "%d%%", percent);
     center(120, 264, 4, color, value);
-    center(120, 298, 0, 0x96a6b0, "Удерживайте отбой");
+    center(120, 298, 0, 0x96a6b0, tr("Удерживайте отбой"));
 }
 static int charge_loop(unsigned char *mem, struct fb_fix_screeninfo *f, struct fb_var_screeninfo *v,
                        int keys) {

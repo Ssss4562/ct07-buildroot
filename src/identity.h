@@ -33,10 +33,10 @@ static void identity_screen(void) {
     for (int i = 0; i < 2; i++) {
         center(120, 99 + i * 83, 1, INK, i ? "IMEI 2" : "IMEI 1");
         const char *s = *device_id.imei[i] ? device_id.imei[i]
-                      : id_fd >= 0 ? "Чтение…" : "Недоступен";
+                      : id_fd >= 0 ? tr("Чтение…") : tr("Недоступен");
         center(120, 130 + i * 83, width(2, s) > 213 ? 1 : 2, INK, s);
     }
-    soft("", "ОК", "Назад");
+    soft("", tr("ОК"), tr("Назад"));
 }
 
 static void identity_key(char k) {

@@ -49,6 +49,6 @@ static void install_selected(void) {
         result=copy_app(fd,files[sel],app_dir(files[sel]));
         close(fd);
     }
-    info(result>0 ? (ends(files[sel],".jar")?"Установлено\nCT Apps → Java ME":"Установлено\nCT Apps → Файлы CT Apps")
-                  : result<0 ? "Уже установлено\nФайл не заменён" : "Не удалось установить\nПроверьте файл и память");
+    info(result>0 ? (ends(files[sel],".jar")?tr("Установлено\nCT Apps → Java ME"):tr("Установлено\nCT Apps → Файлы CT Apps"))
+                  : result<0 ? tr("Уже установлено\nФайл не заменён") : tr("Не удалось установить\nПроверьте файл и память"));
 }

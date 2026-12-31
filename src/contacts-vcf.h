@@ -6,13 +6,13 @@ static void contacts_transfer(int importing) {
     int dir = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 #else
     if (!real || !physical_key || access("/run/internal-ready", F_OK)) {
-        info("Нужен накопитель E");
+        info(tr("Нужен накопитель E"));
         return;
     }
     int dir = open("/run/internal/Documents", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
 #endif
     if (dir < 0) {
-        info("Нет E:/Documents");
+        info(tr("Нет E:/Documents"));
         return;
     }
     int fd = openat(dir, "Contacts.vcf",
@@ -21,9 +21,9 @@ static void contacts_transfer(int importing) {
                     0600);
     if (fd < 0) {
         close(dir);
-        info(importing         ? "Нет E:/Documents/Contacts.vcf"
-             : errno == EEXIST ? "Contacts.vcf уже есть. Переименуйте файл"
-                               : "Ошибка создания VCF");
+        info(importing         ? tr("Нет E:/Documents/Contacts.vcf")
+             : errno == EEXIST ? tr("Contacts.vcf уже есть. Переименуйте файл")
+                               : tr("Ошибка создания VCF"));
         return;
     }
     struct stat st;
@@ -33,7 +33,7 @@ static void contacts_transfer(int importing) {
     if (!f) {
         close(fd);
         close(dir);
-        info("Ошибка VCF или файл больше 1 МБ");
+        info(tr("Ошибка VCF или файл больше 1 МБ"));
         return;
     }
     if (!importing) {
@@ -45,7 +45,7 @@ static void contacts_transfer(int importing) {
         if (!ok)
             unlinkat(dir, "Contacts.vcf", 0);
         close(dir);
-        info(ok ? "Контакты сохранены\nE:/Documents/Contacts.vcf" : "Ошибка записи");
+        info(ok ? tr("Контакты сохранены\nE:/Documents/Contacts.vcf") : tr("Ошибка записи"));
         return;
     }
     int added = 0, skipped = 0;
@@ -69,6 +69,6 @@ static void contacts_transfer(int importing) {
     close(dir);
     if (added)
         save();
-    snprintf(b, sizeof b, "Добавлено %d\nПропущено %d", added, skipped);
+    snprintf(b, sizeof b, tr("Добавлено %d\nПропущено %d"), added, skipped);
     info(b);
 }

@@ -64,7 +64,7 @@ static void readpage(FILE *f, int html) {
         }
     }
     if (!nr)
-        lines("Пустая страница", -1);
+        lines(tr("Пустая страница"), -1);
     if (f)
         fclose(f);
 }
@@ -157,7 +157,7 @@ static void web_done(int status) {
     if (job == WEB_PAGE) {
         readpage(fopen("/run/web.tmp", "r"), 1);
         if (status && nr == 1)
-            copy_text(rows[0], sizeof rows[0], "Не удалось загрузить");
+            copy_text(rows[0], sizeof rows[0], tr("Не удалось загрузить"));
         sel = web_restore;
         web_scroll(web_restore);
     } else if (job == WEB_IMAGE || job == WEB_DECODE) {
@@ -175,8 +175,8 @@ static void web_done(int status) {
         }
     } else if (job == WEB_FILE && page == READER) {
         char message[200];
-        snprintf(message, sizeof message, "Сохранено в Downloads\n%s", web_name);
-        info(status ? "Ошибка загрузки файла" : message);
+        snprintf(message, sizeof message, tr("Сохранено в Downloads\n%s"), web_name);
+        info(status ? tr("Ошибка загрузки файла") : message);
     }
     web_cleanup(!status);
 }
@@ -223,7 +223,7 @@ static void web_download(const char *url) {
     if (web_dir >= 0)
         close(web_dir);
     web_dir = -1;
-    info("Не удалось создать файл");
+    info(tr("Не удалось создать файл"));
 }
 static void visit(const char *url, int remember) {
     if (!real)
@@ -260,7 +260,7 @@ static void visit(const char *url, int remember) {
     web_x = 14;
     web_y = 10;
     if (!web_spawn(WEB_PAGE, target, web_temp("/run/web.tmp")))
-        lines("Не удалось открыть", -1);
+        lines(tr("Не удалось открыть"), -1);
 }
 static void web_reader(void) {
     const char *url = history[hist - 1], *host = strstr(url, "://");
@@ -272,12 +272,12 @@ static void web_reader(void) {
     if (web_job == WEB_FILE) {
         struct stat st;
         long kb = !fstatat(web_dir, web_name, &st, AT_SYMLINK_NOFOLLOW) ? st.st_size / 1024 : 0;
-        snprintf(title, sizeof title, "↓ %ld КБ", kb);
+        snprintf(title, sizeof title, tr("↓ %ld КБ"), kb);
     }
     text(6, 42, 1, WHITE, title);
     box(2, 51, 236, 237, 0xf5fcff, 255);
     if (web_job == WEB_PAGE)
-        center(120, 156, 2, INK, "Загрузка…");
+        center(120, 156, 2, INK, tr("Загрузка…"));
     int hit = web_hit();
     for (int i = web_top; i < nr && i < web_top + WEB_ROWS; i++) {
         int y = 53 + (i - web_top) * 21;
@@ -295,7 +295,7 @@ static void web_reader(void) {
                 continue;
             }
             if (i == im->row + 2 && !im->ready) {
-                center(118, y + 16, 0, INK, "Загрузка рисунка…");
+                center(118, y + 16, 0, INK, tr("Загрузка рисунка…"));
                 continue;
             }
         }
@@ -317,9 +317,9 @@ static void web_reader(void) {
         mouse_draw();
         mouse = saved;
     }
-    soft("Функции",
-         web_large  ? "Скачать"
-         : hit >= 0 ? "Открыть"
+    soft(tr("Функции"),
+         web_large  ? tr("Скачать")
+         : hit >= 0 ? tr("Открыть")
                     : "",
-         web_job == WEB_FILE ? "Отмена" : "Назад");
+         web_job == WEB_FILE ? tr("Отмена") : tr("Назад"));
 }

@@ -50,7 +50,7 @@ static int sms_update_notice(void) {
     snprintf(sms_notice.time, sizeof sms_notice.time, "%.5s", strlen(g->stamp) == 14 ? g->stamp + 9 : "");
     char *body = mail_body(g);
     if (!body || !*g->file[0])
-        snprintf(sms_notice.preview, sizeof sms_notice.preview, "Получено частей: %u из %u",
+        snprintf(sms_notice.preview, sizeof sms_notice.preview, tr("Получено частей: %u из %u"),
                  g->received, g->total);
     else {
         size_t n = strcspn(body, "\r\n");
@@ -78,9 +78,9 @@ static void sms_notice_draw(void) {
     icon(0, 33, y + 24, 28);
     char label[56];
     if (sms_notice.count == 1)
-        copy_text(label, sizeof label, "Новая SMS");
+        copy_text(label, sizeof label, tr("Новая SMS"));
     else
-        snprintf(label, sizeof label, "Новых SMS: %d", sms_notice.count);
+        snprintf(label, sizeof label, tr("Новых SMS: %d"), sms_notice.count);
     if (locked) {
         text(58, y + 30, 1, WHITE, label);
         return;

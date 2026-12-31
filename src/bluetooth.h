@@ -12,7 +12,7 @@ static void bt_poll(void) {
         close(fd);
     bt_job = 0;
     bt_audio = bt_count = bt_ready = bt_scanning = bt_pair = bt_confirm = bt_visible = 0;
-    copy_text(bt_msg, sizeof bt_msg, "Выключен");
+    copy_text(bt_msg, sizeof bt_msg, tr("Выключен"));
     FILE *f = bt_online ? fopen("/run/bt", "r") : NULL;
     if (f) {
         char line[128];
@@ -56,11 +56,11 @@ static void bt_panel(void) {
         center(120, 108, 0, INK, bt_peer);
         wrap(bt_transfer, 134, 0, 207, 199, INK);
         char bytes[36];
-        snprintf(bytes, sizeof bytes, "%u байт", bt_size);
+        snprintf(bytes, sizeof bytes, tr("%u байт"), bt_size);
         center(120, 250, 1, INK, bytes);
         if (bt_job == 2)
-            center(120, 224, 0, INK, "Все до разъединения");
-        soft(bt_job == 2 ? "Все" : "", bt_job == 2 ? "Принять" : "", "Отмена");
+            center(120, 224, 0, INK, tr("Все до разъединения"));
+        soft(bt_job == 2 ? tr("Все") : "", bt_job == 2 ? tr("Принять") : "", tr("Отмена"));
         return;
     }
     if (bt_confirm || page == BT_PAIR) {
@@ -70,37 +70,37 @@ static void bt_panel(void) {
                        stack[depth - 2][0] == FILES;
         center(120, 99, 1, INK,
                bt_confirm ? bt_msg
-               : sendfile ? (bt_files > 1 ? "Отправить файлы?" : "Отправить файл?")
-                          : "Подключить?");
+               : sendfile ? (bt_files > 1 ? tr("Отправить файлы?") : tr("Отправить файл?"))
+                          : tr("Подключить?"));
         if (bt_confirm) {
             center(120, 125, 0, INK, bt_peer);
-            center(120, 157, 1, INK, "Код совпадает?");
-            center(120, 189, 0, INK, "Сверь на двух устройствах");
+            center(120, 157, 1, INK, tr("Код совпадает?"));
+            center(120, 189, 0, INK, tr("Сверь на двух устройствах"));
         } else if (idx >= 0 && idx < bt_count) {
             wrap(bt_names[idx], 132, 1, 211, 172, INK);
             if (sendfile) {
                 char label[48];
-                snprintf(label, sizeof label, "Выбрано файлов: %d", bt_files);
+                snprintf(label, sizeof label, tr("Выбрано файлов: %d"), bt_files);
                 wrap(bt_files > 1 ? label : strrchr(bt_out[0], '/') + 1, 193, 0, 211, 242, INK);
             }
         }
-        soft(bt_confirm || sendfile ? "" : "Аудио",
-             bt_confirm ? "Да"
-             : sendfile ? "Отпр."
-                        : "Связать",
-             "Нет");
+        soft(bt_confirm || sendfile ? "" : tr("Аудио"),
+             bt_confirm ? tr("Да")
+             : sendfile ? tr("Отпр.")
+                        : tr("Связать"),
+             tr("Нет"));
         return;
     }
-    const char *status = bt_sending() && !bt_scanning && !bt_pair ? "Выберите получателя" : bt_msg;
+    const char *status = bt_sending() && !bt_scanning && !bt_pair ? tr("Выберите получателя") : bt_msg;
     center(120, 70, width(1, status) > 224 ? 0 : 1, WHITE, status);
     int count = bt_audio ? 2 : bt_ready ? bt_count + 4 : 1;
     int top = sel > 4 ? sel - 4 : 0;
     for (int i = top; i < count && i < top + 5; i++) {
         int y = 81 + (i - top) * 41;
-        const char *label = i == 0   ? (bt_online ? "Выключить" : "Включить")
-                            : i == 1 ? (bt_audio ? "Отключить аудио" : "Искать устройства")
-                            : i == 2 ? (bt_visible ? "Скрыть телефон" : "Видимость на 1 мин")
-                            : i == 3 ? "Мои наушники"
+        const char *label = i == 0   ? (bt_online ? tr("Выключить") : tr("Включить"))
+                            : i == 1 ? (bt_audio ? tr("Отключить аудио") : tr("Искать устройства"))
+                            : i == 2 ? (bt_visible ? tr("Скрыть телефон") : tr("Видимость на 1 мин"))
+                            : i == 3 ? tr("Мои наушники")
                                      : bt_names[i - 4];
         if (sel == i)
             selection(3, y, 234, 39, 0);
@@ -109,5 +109,5 @@ static void bt_panel(void) {
             text(8, y + 25, 1, i == sel ? INK : WHITE, "+");
         text(saved ? 24 : 11, y + 25, width(1, label) > 208 ? 0 : 1, i == sel ? INK : WHITE, label);
     }
-    soft("", sel >= 4 ? "Открыть" : "Выбрать", "Назад");
+    soft("", sel >= 4 ? tr("Открыть") : tr("Выбрать"), tr("Назад"));
 }

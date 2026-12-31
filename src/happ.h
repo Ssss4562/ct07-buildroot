@@ -8,7 +8,7 @@ static int vpn_count,vpn_selected;
 static int vpn_tun(void) {return access("/sys/class/net/ct07vpn",F_OK)==0;}
 static void vpn_list(void) {
     vpn_count=vpn_selected=0;
-    copy_text(vpn_label, sizeof vpn_label, "Выбрать сервер");
+    copy_text(vpn_label, sizeof vpn_label, tr("Выбрать сервер"));
     FILE *f=fopen(VPN_PROFILE,"r");
     if(!f)return;
     char line[200];
@@ -23,7 +23,7 @@ static void vpn_list(void) {
         }
         if(vpn_count==n){
             vpn_selected=selected;
-            snprintf(vpn_label,sizeof vpn_label,"Сервер %s",vpn_servers[selected]+2);
+            snprintf(vpn_label,sizeof vpn_label,tr("Сервер %s"),vpn_servers[selected]+2);
         } else vpn_count=0;
     }
     fclose(f);
@@ -37,18 +37,18 @@ static int vpn_temp(void) {
 static void vpn_start(const char *op,const void *data,size_t len) {
     if (vpn_pid || !physical_key || !real) return;
     if(access(VPN_PATH,X_OK) || access(CHROME_DIR "/sing-box",X_OK)){
-        info("Нет компонентов VPN");return;
+        info(tr("Нет компонентов VPN"));return;
     }
     int importing=strcmp(op,"run")!=0,qr=!strcmp(op,"qr");
     if(!importing && access(VPN_PROFILE,R_OK)){
-        info("Сначала добавьте профиль VLESS");return;
+        info(tr("Сначала добавьте профиль VLESS"));return;
     }
     int input=data?vpn_temp():open("/dev/null",O_RDONLY|O_CLOEXEC);
     int output=qr?vpn_temp():open("/dev/null",O_WRONLY|O_CLOEXEC);
     if(input<0 || output<0 || (data && (write(input,data,len)!=(ssize_t)len || lseek(input,0,SEEK_SET)<0))){
         if(input>=0)close(input);
         if(output>=0)close(output);
-        info("Нет памяти");return;
+        info(tr("Нет памяти"));return;
     }
     pid_t parent=getpid(),pid=fork();
     if(!pid) {
@@ -62,7 +62,7 @@ static void vpn_start(const char *op,const void *data,size_t len) {
     close(input);
     if(qr && pid>0)vpn_result=output;
     else close(output);
-    if (pid<0){info("Сбой запуска VPN");return;}
+    if (pid<0){info(tr("Сбой запуска VPN"));return;}
     vpn_pid=pid;
     vpn_importing=importing;
     vpn_stopping=0;
@@ -75,21 +75,21 @@ static void vpn_finished(int status) {
         if(page==HAPP){
             if(!code && pread(vpn_result,result,sizeof result-1,0)>0 && clip_set(result)){
                 sel=3;
-                info("QR в буфере. Выберите «Из буфера» для импорта.");
-            }else info("QR не распознан. Нужна ссылка HTTPS или VLESS.");
+                info(tr("QR в буфере. Выберите «Из буфера» для импорта."));
+            }else info(tr("QR не распознан. Нужна ссылка HTTPS или VLESS."));
         }
         explicit_bzero(result,sizeof result);
         close(vpn_result);
         vpn_result=-1;
     }else if (page==HAPP && !vpn_stopping){
         vpn_list();
-        info(vpn_importing && !code ? "Профиль сохранён" :
-             code==2 ? "Нет VLESS с TLS или Reality" :
-             code==3 ? "Проверьте сеть и DNS" :
-             code==4 ? "Ошибка записи" :
-             code==5 ? "Проверьте настройки профиля" :
-             code==7 ? "Не удалось загрузить подписку HTTPS" :
-             code==8 ? "Нет подписки HTTPS" : "Туннель остановлен");
+        info(vpn_importing && !code ? tr("Профиль сохранён") :
+             code==2 ? tr("Нет VLESS с TLS или Reality") :
+             code==3 ? tr("Проверьте сеть и DNS") :
+             code==4 ? tr("Ошибка записи") :
+             code==5 ? tr("Проверьте настройки профиля") :
+             code==7 ? tr("Не удалось загрузить подписку HTTPS") :
+             code==8 ? tr("Нет подписки HTTPS") : tr("Туннель остановлен"));
     }
     vpn_stopping=vpn_importing=0;
 }

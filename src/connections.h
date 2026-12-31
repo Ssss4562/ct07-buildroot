@@ -13,9 +13,9 @@ static void wifi_details(void) {
         pclose(f);
     }
     snprintf(statusline, sizeof statusline, "Wi-Fi  %s\n%s\n%s\nSIM1  %.28s",
-             *ip    ? "Подключено"
-             : wifi ? "Получение IP"
-                    : "Нет сети",
+             *ip    ? tr("Подключено")
+             : wifi ? tr("Получение IP")
+                    : tr("Нет сети"),
              ssid, ip, slots[0].network);
     info(statusline);
 }
@@ -27,7 +27,7 @@ static void wifi_action(int action) {
     if (!physical_key || !real)
         return;
     if (!access("/run/joining", F_OK)) {
-        info("Идёт подключение");
+        info(tr("Идёт подключение"));
         return;
     }
     if (action == 2) {
@@ -45,7 +45,7 @@ static void wifi_action(int action) {
                 sel = 3;
             else
                 wifi_scan();
-            info("Выберите сеть из списка");
+            info(tr("Выберите сеть из списка"));
         } else
             wifi_run("auto", -1);
         return;
@@ -58,7 +58,7 @@ static void wifi_action(int action) {
         return;
     }
     if (wifi_auth[i] == 2) {
-        info("Тип защиты не поддерживается");
+        info(tr("Тип защиты не поддерживается"));
         return;
     }
     copy_text(wifi_choice, sizeof wifi_choice, wifi_ssid[i]);
@@ -80,15 +80,15 @@ static void wifi_done(int code) {
     if (sel >= profile_count + 3)
         sel = 2;
     if (code) {
-        info(code == 4   ? "Нет соединения. Проверьте пароль и сигнал."
-             : code == 5 ? "Сеть не выдала IP"
-             : code == 3 ? "Выберите сеть из списка"
-             : code == 6 ? "Идёт подключение"
-                         : "Ошибка Wi-Fi");
+        info(code == 4   ? tr("Нет соединения. Проверьте пароль и сигнал.")
+             : code == 5 ? tr("Сеть не выдала IP")
+             : code == 3 ? tr("Выберите сеть из списка")
+             : code == 6 ? tr("Идёт подключение")
+                         : tr("Ошибка Wi-Fi"));
     } else if (wifi_starting)
         wifi_scan();
     else if (wifi_leaving)
-        info("Wi-Fi отключён");
+        info(tr("Wi-Fi отключён"));
     else
         wifi_details();
 }
@@ -96,13 +96,14 @@ static void slot_info(int slot) {
     if (real)
         cellular();
     const struct sim_slot *s = &slots[slot - 1];
-    char signal[48] = "Сигнал неизвестен";
+    char signal[48];
+    copy_text(signal, sizeof signal, tr("Сигнал неизвестен"));
     if (s->csq >= 0 && s->csq <= 31)
-        snprintf(signal, sizeof signal, "Сигнал %d dBm", s->csq * 2 - 113);
+        snprintf(signal, sizeof signal, tr("Сигнал %d dBm"), s->csq * 2 - 113);
     char detail[240];
     snprintf(detail, sizeof detail, "SIM%d  %s\n%s\n%s\n%s", slot, card_name(s->card),
-             s->reg == 1   ? "Домашняя сеть"
-             : s->reg == 5 ? "Роуминг"
+             s->reg == 1   ? tr("Домашняя сеть")
+             : s->reg == 5 ? tr("Роуминг")
                            : s->network,
              s->online ? s->network : "", signal);
     info(detail);

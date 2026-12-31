@@ -34,7 +34,7 @@ static void bt_input(char k, int delta) {
                     return;
                 FILE *f = fopen("/run/bt-outbox.new", "w");
                 if (!f) {
-                    info("Ошибка передачи");
+                    info(tr("Ошибка передачи"));
                     return;
                 }
                 int ok = 1;
@@ -43,12 +43,12 @@ static void bt_input(char k, int delta) {
                         ok = 0;
                 if (fclose(f) || !ok || rename("/run/bt-outbox.new", "/run/bt-outbox")) {
                     unlink("/run/bt-outbox.new");
-                    info("Ошибка передачи");
+                    info(tr("Ошибка передачи"));
                     return;
                 }
                 if (!bt_send(160 + i)) {
                     unlink("/run/bt-outbox");
-                    info("Bluetooth недоступен");
+                    info(tr("Bluetooth недоступен"));
                     return;
                 }
                 bt_files = 0;
@@ -79,9 +79,9 @@ static void bt_input(char k, int delta) {
             _exit(127);
         }
         if (p < 0)
-            info("Ошибка Bluetooth");
+            info(tr("Ошибка Bluetooth"));
         else
-            copy_text(bt_msg, sizeof bt_msg, "Запуск…");
+            copy_text(bt_msg, sizeof bt_msg, tr("Запуск…"));
     } else if (bt_audio) {
         bt_send('x');
     } else if (!bt_pair && !bt_scanning) {

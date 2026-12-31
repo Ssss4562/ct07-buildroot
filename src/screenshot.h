@@ -95,7 +95,7 @@ static void shot_notice(const char *s){
 }
 static void shot_request(void){
     if(!real || sleeping || shot_pid>0)return;
-    if(!shot_safe()){shot_notice("Снимок недоступен");return;}
+    if(!shot_safe()){shot_notice(tr("Снимок недоступен"));return;}
     shot_pending=1;
     last_input=tick;
 }
@@ -110,7 +110,7 @@ static void shot_frame(void){
                 int dir=shot_dir();
                 _exit(shot_save(dir,time(NULL))?0:1);
             }
-            if(shot_pid<0){shot_pid=0;shot_notice("Ошибка снимка");}
+            if(shot_pid<0){shot_pid=0;shot_notice(tr("Ошибка снимка"));}
         }
     }
     if(shot_note && tick<shot_until && !sleeping){

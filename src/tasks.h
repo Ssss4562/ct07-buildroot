@@ -43,7 +43,7 @@ static int task_reaped(pid_t pid){
         struct saved_client *s=paused_clients[i];
         if(!s || s->pid!=pid)continue;
         close(s->fd);explicit_bzero(s,sizeof *s);free(s);paused_clients[i]=NULL;
-        home_notice("Приложение закрылось");return 1;
+        home_notice(tr("Приложение закрылось"));return 1;
     }
     return 0;
 }
@@ -51,17 +51,17 @@ static void task_add(int p,const char *name){
     task_rows[count]=p;labels[count++]=name;
 }
 static void tasks_items(void){
-    task_add(HOME,"Рабочий стол");
-    if(music_active())task_add(AUDIO,winamp?"Winamp":"Музыка");
-    if(fm_fd>=0)task_add(FM_PANEL,"FM-радио");
+    task_add(HOME,tr("Рабочий стол"));
+    if(music_active())task_add(AUDIO,winamp?"Winamp":tr("Музыка"));
+    if(fm_fd>=0)task_add(FM_PANEL,tr("FM-радио"));
     if(java_paused)task_add(JAVA,mre_app?"MRE":"Java ME");
     if(cta_fd>=0)task_add(CT_APP,cta_ready?cta.title:"CT App");
     if(chrome_paused && chrome_fd>=0)task_add(CHROMIUM,"Chromium");
-    for(int i=0;i<CLIENT_COUNT;i++)if(paused_clients[i])task_add(TASK_CLIENT+i,client_names[i]);
-    if(started || elapsed)task_add(WATCH,"Секундомер");
-    if(timer_end)task_add(TIMER_SET,"Таймер");
-    if(update_pid||update_restart)task_add(UPDATE_PROGRESS,"Обновление ПО");
-    if(strcmp(calc,"0")||op)task_add(CALC,"Калькулятор");
+    for(int i=0;i<CLIENT_COUNT;i++)if(paused_clients[i])task_add(TASK_CLIENT+i,tr(client_names[i]));
+    if(started || elapsed)task_add(WATCH,tr("Секундомер"));
+    if(timer_end)task_add(TIMER_SET,tr("Таймер"));
+    if(update_pid||update_restart)task_add(UPDATE_PROGRESS,tr("Обновление ПО"));
+    if(strcmp(calc,"0")||op)task_add(CALC,tr("Калькулятор"));
     if(sel>=count)sel=count-1;
 }
 static int task_supported(void){
@@ -81,7 +81,7 @@ static void task_open(void){
     if(!physical_key||phone_state||alerting||sleeping||!task_supported())return;
     panel_owner=-1;
     if(page==TASKS){home();return;}
-    if(page==CLIENTS && !client_suspend()){info("Не удалось свернуть");return;}
+    if(page==CLIENTS && !client_suspend()){info(tr("Не удалось свернуть"));return;}
     if(page==JAVA){
         if(kill(jpid,SIGSTOP))return;
         js_interrupt();java_paused=1;
@@ -153,6 +153,6 @@ static int task_event(char k,int value){
 }
 
 static void task_list(void) {
-    title = "Открытые";
+    title = tr("Открытые");
     tasks_items();
 }

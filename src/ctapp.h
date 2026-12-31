@@ -14,8 +14,8 @@ static void cta_close(void) {
 static void cta_render(void) {
     if (!cta_ready) {
         header("CT Apps",0);
-        center(120,160,1,WHITE,"Загрузка…");
-        soft("","","Назад");
+        center(120,160,1,WHITE,tr("Загрузка…"));
+        soft("","",tr("Назад"));
         return;
     }
     header(NULL,0);
@@ -32,5 +32,5 @@ static void cta_render(void) {
         } else if (!i->text && i->w>0 && i->w<=240 && i->h>0 && i->h<=240)
             box(x,49+y,i->w,y+i->h>240?240-y:i->h,i->rgb,255);
     }
-    soft(width(1,cta.left)<=80?cta.left:"…",width(2,cta.ok)<=78?cta.ok:"…","Назад");
+    soft(width(1,cta.left)<=80?cta.left:"…",width(2,cta.ok)<=78?cta.ok:"…",tr("Назад"));
 }

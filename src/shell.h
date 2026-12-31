@@ -138,21 +138,21 @@ static int shell_poll(void) {
         close(shell_fd);
         shell_fd = -1;
         shell_newline();
-        shell_put("Shell закрыт");
+        shell_put(tr("Shell закрыт"));
         term.scroll = 0;
     }
     return 1;
 }
 static void shell_screen(void) {
     if (page == SHELL_CONFIRM) {
-        header("Открыть Shell?", 0);
+        header(tr("Открыть Shell?"), 0);
         selection(4, 66, 232, 196, 0);
-        center(120, 98, 2, INK, "Доступ root");
-        center(120, 132, 1, INK, "Команды могут");
-        center(120, 155, 1, INK, "стереть данные или");
-        center(120, 178, 1, INK, "повредить систему.");
-        center(120, 222, 0, INK, "Нажмите ОК для запуска");
-        soft("", "Запуск", "Назад");
+        center(120, 98, 2, INK, tr("Доступ root"));
+        center(120, 132, 1, INK, tr("Команды могут"));
+        center(120, 155, 1, INK, tr("стереть данные или"));
+        center(120, 178, 1, INK, tr("повредить систему."));
+        center(120, 222, 0, INK, tr("Нажмите ОК для запуска"));
+        soft("", tr("Запуск"), tr("Назад"));
         return;
     }
     header("Shell", 0);
@@ -174,7 +174,7 @@ static void shell_screen(void) {
     text(21, 278, 0, WHITE, s);
     if (shell_fd >= 0) box(22 + pixels, 264, 2, 17, 0x72e6c1, 255);
     right(235, 278, 0, 0x9dd3fe, modes[mode]);
-    soft("", shell_fd >= 0 ? "Ввод" : "", *entry && shell_fd >= 0 ? "Стереть" : "Выйти");
+    soft("", shell_fd >= 0 ? tr("Ввод") : "", *entry && shell_fd >= 0 ? tr("Стереть") : tr("Выйти"));
 }
 static void shell_submit(void) {
     char line[sizeof entry + 1];
@@ -183,7 +183,7 @@ static void shell_submit(void) {
     line[n++] = '\n';
     if (write(shell_fd, line, n) != (ssize_t)n) {
         shell_newline();
-        shell_put("Ошибка ввода");
+        shell_put(tr("Ошибка ввода"));
         return;
     }
     if (*entry && (!term.hist || strcmp(entry, term.history[0]))) {
@@ -200,7 +200,7 @@ static void shell_key(char k) {
         else if (k == 'e') home();
         else if (k == 'o' && physical_key && real) {
             if (shell_start()) page = SHELL;
-            else { back(); info("Ошибка запуска Shell"); }
+            else { back(); info(tr("Ошибка запуска Shell")); }
         }
         return;
     }
@@ -226,14 +226,14 @@ static void shell_key(char k) {
         term.selected--;
         copy_text(entry, sizeof entry, term.selected ? term.history[term.selected-1] : term.draft);
     } else if (k == 'r') erase(entry);
-    else if (k == '#') mode = (mode + 1) % 5;
+    else if (k == '#') {mode = (mode + 1) % 7;lastkey=-1;}
     else if (k == '*') { symbol_sel = 0; symbol_page = 1; }
     else if (k == 'X') { *entry = 0; term.selected = 0; }
     else if (k == 'o' && physical_key && real) shell_submit();
     else if (k == 'I' && physical_key && real) {
         if (write(shell_fd, "\003", 1) != 1) {
             shell_newline();
-            shell_put("Ошибка Ctrl+C");
+            shell_put(tr("Ошибка Ctrl+C"));
         }
         term.scroll = 0;
     }

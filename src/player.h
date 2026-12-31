@@ -70,13 +70,13 @@ static void player_screen(void) {
         center(120, 20, 1, WHITE, track);
         box(0, 216, W, 74, 0x030916, 215);
     } else {
-        header("Музыка", 0);
+        header(tr("Музыка"), 0);
         if (!draw_cover(72, 53, COVER_SIDE)) icon(4, 120, 105, 64);
         center(120, 174, 1, WHITE, track);
         center(120, 204, 2, WHITE,
-               !player_ready     ? "Открытие…"
-               : progress.paused ? "Пауза"
-                                 : "Воспроизведение");
+               !player_ready     ? tr("Открытие…")
+               : progress.paused ? tr("Пауза")
+                                 : tr("Воспроизведение"));
         box(0, 216, W, 74, 0x030916, 138);
     }
     char left[24], total[24], volume[32];
@@ -87,7 +87,7 @@ static void player_screen(void) {
         copy_text(total, sizeof total, "--:--");
     text(12, 237, 1, WHITE, left);
     right(228, 237, 1, WHITE, total);
-    snprintf(volume, sizeof volume, !access("/run/bt-pcm", F_OK) ? "BT %d/5" : wired_headphones ? "Наушн. %d/5" : "Звук %d/5", level);
+    snprintf(volume, sizeof volume, !access("/run/bt-pcm", F_OK) ? "BT %d/5" : wired_headphones ? tr("Наушн. %d/5") : tr("Звук %d/5"), level);
     center(120, 237, 0, 0xd6edff, volume);
     int fill = progress.length ? (int)(216LL * progress.elapsed / progress.length) : 0;
     if (fill > 216)
@@ -97,16 +97,16 @@ static void player_screen(void) {
     box(12, 247, fill, 5, accent, 255);
     box(10 + fill, 244, 5, 11, WHITE, 255);
     if (progress.seek_failed)
-        center(120, 278, 1, WHITE, "Нет перемотки");
+        center(120, 278, 1, WHITE, tr("Нет перемотки"));
     else {
-        text(9, 277, 0, WHITE, "* Пред.");
-        center(120, 277, 0, WHITE, "← 10 с →");
-        right(231, 277, 0, WHITE, "След. #");
+        text(9, 277, 0, WHITE, tr("* Пред."));
+        center(120, 277, 0, WHITE, tr("← 10 с →"));
+        right(231, 277, 0, WHITE, tr("След. #"));
     }
     if (progress.video && !SE && !nth_v3())
         for (int j = 0; j < 30; j++)
             box(0, 290 + j, W, 1, mix(0x9fe5fd, 0xf4faff, j * 8), 255);
-    soft("Стоп", progress.paused ? "Пуск" : "Пауза", progress.video ? "Назад" : "Сверн.");
+    soft(tr("Стоп"), progress.paused ? tr("Пуск") : tr("Пауза"), progress.video ? tr("Назад") : tr("Сверн."));
 }
 // Use the directory captured for this queue, even after the file browser moves.
 static int cover_file(const char *track_name) {

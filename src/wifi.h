@@ -21,7 +21,7 @@ static void wifi_run(const char *op, int id) {
     }
     if (wifi_pid < 0) {
         wifi_pid = 0;
-        info("Ошибка запуска");
+        info(tr("Ошибка запуска"));
     }
 }
 static int wifi_request(const char *cmd, char *out, size_t size, int wait_ms) {
@@ -97,7 +97,7 @@ static void wifi_scan(void) {
     if (real && (wifi_command("SCAN", reply, sizeof reply) || !strncmp(reply, "FAIL-BUSY", 9)))
         wifi_scanned = tick + 3200;
     else if (real)
-        info("Wi-Fi недоступен");
+        info(tr("Wi-Fi недоступен"));
 }
 static int wifi_add(const char *password) {
     char cmd[256], reply[96], hex[65] = {0};
@@ -151,14 +151,14 @@ static void wifi_join_new(void) {
     if (!physical_key || !real)
         return;
     if (!wifi_open && (strlen(entry) < 8 || strlen(entry) > 63)) {
-        info("Пароль от 8 до 63 байт");
+        info(tr("Пароль от 8 до 63 байт"));
         return;
     }
     int id = wifi_add(wifi_open ? NULL : entry);
     if (!wifi_open)
         explicit_bzero(entry, sizeof entry);
     if (id < 0) {
-        info("Ошибка сети Wi-Fi");
+        info(tr("Ошибка сети Wi-Fi"));
         return;
     }
     wifi_run("new", id);

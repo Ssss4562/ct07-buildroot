@@ -94,24 +94,24 @@ static void alert_load(const char *b) {
     }
 }
 static void sound_labels(void) {
-    snprintf(sound_rows[0], 80, "Профиль: %s", profiles[profile]);
-    snprintf(sound_rows[1], 80, "Звонок: %s", melodies[ringtone]);
-    snprintf(sound_rows[2], 80, "SMS: %s", melodies[sms_tone]);
-    snprintf(sound_rows[3], 80, "Громкость: %d из 5", level);
-    snprintf(sound_rows[4], 80, "Вибрация: %s", (profile==1 || (profile!=2 && vibration)) ? "вкл." : "выкл.");
+    snprintf(sound_rows[0], 80, tr("Профиль: %s"), tr(profiles[profile]));
+    snprintf(sound_rows[1], 80, tr("Звонок: %s"), tr(melodies[ringtone]));
+    snprintf(sound_rows[2], 80, "SMS: %s", tr(melodies[sms_tone]));
+    snprintf(sound_rows[3], 80, tr("Громкость: %d из 5"), level);
+    snprintf(sound_rows[4], 80, tr("Вибрация: %s"), (profile==1 || (profile!=2 && vibration)) ? tr("вкл.") : tr("выкл."));
 }
 static void clock_labels(void) {
-    snprintf(alarm_label, sizeof alarm_label, "Будильник %02d:%02d%s", alarm_time / 60,
+    snprintf(alarm_label, sizeof alarm_label, tr("Будильник %02d:%02d%s"), alarm_time / 60,
              alarm_time % 60, alarm_enabled ? " +" : "");
     if (timer_end > tick) {
         long left = (timer_end - tick + 999) / 1000;
-        snprintf(timer_label, sizeof timer_label, "Таймер  %02ld:%02ld", left / 60, left % 60);
+        snprintf(timer_label, sizeof timer_label, tr("Таймер  %02ld:%02ld"), left / 60, left % 60);
     } else
-        copy_text(timer_label, sizeof timer_label, "Таймер");
+        copy_text(timer_label, sizeof timer_label, tr("Таймер"));
 }
 static void clock_screen(void) {
     int alarm = page == ALARM_SET;
-    header(alarm ? "Будильник" : "Таймер", 0);
+    header(alarm ? tr("Будильник") : tr("Таймер"), 0);
     selection(5, 69, 230, 167, 0);
     char digits[8], b[32];
     int value =
@@ -122,19 +122,19 @@ static void clock_screen(void) {
         memcpy(digits, typed_time, time_digits);
     }
     snprintf(b, sizeof b, "%c%c:%c%c", digits[0], digits[1], digits[2], digits[3]);
-    center(120, 105, 1, INK, alarm ? "Ежедневно" : "Минуты и секунды");
+    center(120, 105, 1, INK, alarm ? tr("Ежедневно") : tr("Минуты и секунды"));
     center(120, 157, 4, INK, b);
-    center(120, 203, 1, INK, alarm ? "Введите ЧЧММ" : timer_end ? "Идёт отсчёт" : "Введите ММСС");
-    soft(alarm && alarm_enabled ? "Выкл."
-         : !alarm && timer_end  ? "Стоп"
+    center(120, 203, 1, INK, alarm ? tr("Введите ЧЧММ") : timer_end ? tr("Идёт отсчёт") : tr("Введите ММСС"));
+    soft(alarm && alarm_enabled ? tr("Выкл.")
+         : !alarm && timer_end  ? tr("Стоп")
                                 : "",
-         alarm       ? "Вкл."
-         : timer_end ? "ОК"
-                     : "Старт",
-         "Назад");
+         alarm       ? tr("Вкл.")
+         : timer_end ? tr("ОК")
+                     : tr("Старт"),
+         tr("Назад"));
 }
 static void volume_screen(void) {
-    header("Громкость", 0);
+    header(tr("Громкость"), 0);
     char b[20];
     snprintf(b, sizeof b, "%d / 5", level);
     center(120, 112, 4, WHITE, b);
@@ -143,13 +143,13 @@ static void volume_screen(void) {
         if (i < level)
             box(22 + i * 40, 186 - i * 12, 30, 20 + i * 12, SE ? 0x87edff : WHITE, 255);
     }
-    center(120, 252, 1, WHITE, "←  Тише     Громче  →");
-    soft("Слушать", "Готово", "Назад");
+    center(120, 252, 1, WHITE, tr("←  Тише     Громче  →"));
+    soft(tr("Слушать"), tr("Готово"), tr("Назад"));
 }
 static void alert_screen(void) {
-    header(alerting == 1 ? "Будильник" : "Таймер", 0);
+    header(alerting == 1 ? tr("Будильник") : tr("Таймер"), 0);
     selection(5, 69, 230, 157, 0);
     center(120, 133, 4, INK, clocktext);
-    center(120, 177, 1, INK, alerting == 1 ? "Пора вставать" : "Время вышло");
-    soft("+5 мин", "Стоп", "Стоп");
+    center(120, 177, 1, INK, alerting == 1 ? tr("Пора вставать") : tr("Время вышло"));
+    soft(tr("+5 мин"), tr("Стоп"), tr("Стоп"));
 }

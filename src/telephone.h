@@ -29,7 +29,7 @@ static int operate(char action, const char *num) {
     return 1;
 }
 static void draw_sim_choice(void) {
-    header(emergency_number(outgoing) ? "Экстренный вызов" : "Выбор SIM", 0);
+    header(emergency_number(outgoing) ? tr("Экстренный вызов") : tr("Выбор SIM"), 0);
     center(120, 81, width(2, outgoing) > 225 ? 1 : 2, WHITE, outgoing);
     const char *name = contact_name(outgoing);
     if (name != outgoing)
@@ -47,9 +47,9 @@ static void draw_sim_choice(void) {
             box(201 + 4 * j, y + 31 - h, 3, h, c, j < slot->bars ? 255 : 65);
         }
     }
-    center(120, 264, 1, WHITE, call_pending ? "Набор номера…" :
-           (slots[selected_sim].online || emergency_number(outgoing)) ? "Зелёная кнопка" : "Нет сети");
-    soft("", "", "Назад");
+    center(120, 264, 1, WHITE, call_pending ? tr("Набор номера…") :
+           (slots[selected_sim].online || emergency_number(outgoing)) ? tr("Зелёная кнопка") : tr("Нет сети"));
+    soft("", "", tr("Назад"));
 }
 static void draw_call(void) {
     if (!phone_state) {
@@ -57,13 +57,13 @@ static void draw_call(void) {
         return;
     }
     char b[80];
-    const char *labels[] = {"Позвонить?", "Разговор",       "Удержание",   "Набор номера",
-                            "Вызов",      "Входящий вызов", "Второй вызов"};
+    const char *labels[] = {tr("Позвонить?"), tr("Разговор"),       tr("Удержание"),   tr("Набор номера"),
+                            tr("Вызов"),      tr("Входящий вызов"), tr("Второй вызов")};
     header(labels[phone_state], 0);
     icon(15, 120, 85, 54);
     center(120, 130, 0, WHITE, slots[voice_sim - 1].label);
     const char *who = phone_state ? caller : outgoing;
-    center(120, 156, width(2, who) > 220 ? 1 : 2, WHITE, *who ? who : "Номер скрыт");
+    center(120, 156, width(2, who) > 220 ? 1 : 2, WHITE, *who ? who : tr("Номер скрыт"));
     const char *label = contact_name(who);
     if (*who && label != who)
         center(120, 182, width(1, label) > 214 ? 0 : 1, WHITE, label);
@@ -75,45 +75,45 @@ static void draw_call(void) {
             if (last_digit)
                 snprintf(b, sizeof b, "DTMF   %c", last_digit);
             else
-                copy_text(b, sizeof b, "Модем занят");
+                copy_text(b, sizeof b, tr("Модем занят"));
             center(120, 271, 2, WHITE, b);
         } else {
             last_digit = 0;
-            center(120, 271, 0, WHITE, "0-9   *   #     Тоновый набор");
+            center(120, 271, 0, WHITE, tr("0-9   *   #     Тоновый набор"));
         }
     }
     center(120, 239, 1, WHITE,
-           problem                   ? "Ошибка звука"
-           : phone_state == INCOMING && wired_headphones == JACK_HEADSET ? "Удержать: ответ"
-           : phone_state == INCOMING ? "Зелёная: ответ"
-           : !phone_state            ? "Зелёная кнопка"
-           : muted                   ? "Микрофон выкл."
-           : wired_headphones == JACK_HEADSET && phone_state == ACTIVE ? "Удержать: отбой"
-           : wired_headphones == JACK_HEADPHONES ? "Наушники"
+           problem                   ? tr("Ошибка звука")
+           : phone_state == INCOMING && wired_headphones == JACK_HEADSET ? tr("Удержать: ответ")
+           : phone_state == INCOMING ? tr("Зелёная: ответ")
+           : !phone_state            ? tr("Зелёная кнопка")
+           : muted                   ? tr("Микрофон выкл.")
+           : wired_headphones == JACK_HEADSET && phone_state == ACTIVE ? tr("Удержать: отбой")
+           : wired_headphones == JACK_HEADPHONES ? tr("Наушники")
                                      : "");
-    soft(phone_state == ACTIVE                     ? (muted ? "Вкл." : "Без зв.")
-         : phone_state == INCOMING && !ring_silent ? "Тихо"
+    soft(phone_state == ACTIVE                     ? (muted ? tr("Вкл.") : tr("Без зв."))
+         : phone_state == INCOMING && !ring_silent ? tr("Тихо")
                                                    : "",
-         "", phone_state ? "Отбой" : "Назад");
+         "", phone_state ? tr("Отбой") : tr("Назад"));
 }
 static void draw_data(void) {
-    header("Мобильная сеть", 0);
+    header(tr("Мобильная сеть"), 0);
     selection(4, 70, 232, 185, 0);
     center(120, 102, 2, INK, "Tele2");
     center(120, 127, 1, INK, "internet.t2.ru");
     char b[96];
-    snprintf(b, sizeof b, "Ошибка модема %d", -pdp);
-    const char *status = pdp == 1       ? "Данные включены"
-                         : pdp == 2     ? "Подключение…"
-                         : pdp == -3080 ? "Запрет оператора"
-                         : pdp == -1    ? "Нет домашней сети"
-                         : pdp == -2    ? "Нужна SIM Tele2"
-                         : pdp == -3    ? "Нет регистрации"
+    snprintf(b, sizeof b, tr("Ошибка модема %d"), -pdp);
+    const char *status = pdp == 1       ? tr("Данные включены")
+                         : pdp == 2     ? tr("Подключение…")
+                         : pdp == -3080 ? tr("Запрет оператора")
+                         : pdp == -1    ? tr("Нет домашней сети")
+                         : pdp == -2    ? tr("Нужна SIM Tele2")
+                         : pdp == -3    ? tr("Нет регистрации")
                          : pdp < 0      ? b
-                                        : "Данные отключены";
+                                        : tr("Данные отключены");
     center(120, 164, width(1, status) > 212 ? 0 : 1, INK, status);
     if (pdp == -3080)
         center(120, 193, 1, INK, "t2.ru/dostup");
-    center(120, 230, 0, INK, pdp == 1 && wifi ? "Приоритет Wi-Fi" : "Трафик по тарифу SIM");
-    soft("", pdp == 2 ? "" : pdp == 1 ? "Откл." : pdp < 0 ? "Повтор" : "Вкл.", "Назад");
+    center(120, 230, 0, INK, pdp == 1 && wifi ? tr("Приоритет Wi-Fi") : tr("Трафик по тарифу SIM"));
+    soft("", pdp == 2 ? "" : pdp == 1 ? tr("Откл.") : pdp < 0 ? tr("Повтор") : tr("Вкл."), tr("Назад"));
 }

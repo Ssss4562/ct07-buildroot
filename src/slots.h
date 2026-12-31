@@ -6,11 +6,11 @@ static struct sim_slot slots[2];
 
 static const char *card_name(int card) {
     switch (card) {
-    case 1: return "SIM готова";
-    case 2: return "Нужен PIN";
-    case 3: return "Нужен PUK";
-    case 4: return "Нет карты";
-    default: return "Поиск SIM";
+    case 1: return tr("SIM готова");
+    case 2: return tr("Нужен PIN");
+    case 3: return tr("Нужен PUK");
+    case 4: return tr("Нет карты");
+    default: return tr("Поиск SIM");
     }
 }
 static void slot_read(int index, FILE *file) {
@@ -29,12 +29,12 @@ static void slot_read(int index, FILE *file) {
     if (!strcmp(op, "25020"))
         copy_text(op, sizeof op, "Tele2");
     else if (!strcmp(op, "25099") || !strcmp(op, "25028"))
-        copy_text(op, sizeof op, "Билайн");
-    const char *name = s->online     ? (*op ? op : "В сети")
+        copy_text(op, sizeof op, tr("Билайн"));
+    const char *name = s->online     ? (*op ? op : tr("В сети"))
                        : s->card != 1 ? card_name(s->card)
-                       : s->reg == 2  ? "Поиск сети"
-                       : s->reg == 3  ? "Отказ сети"
-                                      : "Нет сети";
+                       : s->reg == 2  ? tr("Поиск сети")
+                       : s->reg == 3  ? tr("Отказ сети")
+                                      : tr("Нет сети");
     snprintf(s->network, sizeof s->network, "%s", name);
     snprintf(s->label, sizeof s->label, "SIM%d  %s", index + 1, name);
 }
@@ -57,7 +57,7 @@ static void standby_slots(void) {
         }
         int limit = SE && page == HOME ? 160 : 111;
         char short_label[48];
-        snprintf(short_label, sizeof short_label, "SIM%d  %s", i + 1, s->online ? "В сети" : "Поиск");
+        snprintf(short_label, sizeof short_label, "SIM%d  %s", i + 1, s->online ? tr("В сети") : tr("Поиск"));
         const char *label = width(0, s->label) > limit ? short_label : s->label;
         int font = width(1, label) <= limit ? 1 : 0;
         text(x + 24, y + 1, font, INK, label);

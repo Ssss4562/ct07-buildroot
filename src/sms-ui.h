@@ -1,7 +1,7 @@
 static void sms_begin(const char *text) {
     char tmp[330];
     if (sms_pdu("0000000", text, tmp) < 0) {
-        info("Введите от 1 до 70\nсимволов для SMS.");
+        info(tr("Введите от 1 до 70\nсимволов для SMS."));
         return;
     }
     memset(&message, 0, sizeof message);
@@ -12,7 +12,7 @@ static void sms_begin(const char *text) {
 static void sms_start(void) {
     cellular();
     if (!slots[0].online) {
-        info("Нет сотовой сети");
+        info(tr("Нет сотовой сети"));
         return;
     }
     int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -22,7 +22,7 @@ static void sms_start(void) {
         send(fd, &message, sizeof message, MSG_NOSIGNAL) != sizeof message) {
         if (fd >= 0)
             close(fd);
-        info("Модем недоступен");
+        info(tr("Модем недоступен"));
         return;
     }
     sms_fd = fd;
@@ -42,11 +42,11 @@ static void sms_check(void) {
     back();
     if (code == SMS_ACCEPTED) {
         back();
-        info("SMS принято сетью.\nДоставка не проверена.");
+        info(tr("SMS принято сетью.\nДоставка не проверена."));
     } else if (code == SMS_UNKNOWN)
-        info("Статус SMS неизвестен.\nВозможна отправка.\nПроверьте у адресата.");
+        info(tr("Статус SMS неизвестен.\nВозможна отправка.\nПроверьте у адресата."));
     else
-        info(code == SMS_OFFLINE ? "Нет сотовой сети" : "SMS не отправлено");
+        info(code == SMS_OFFLINE ? tr("Нет сотовой сети") : tr("SMS не отправлено"));
     memset(&message, 0, sizeof message);
 }
 static void sms_input(char k) {
@@ -76,7 +76,7 @@ static void sms_input(char k) {
         message.number[n + 1] = 0;
     } else if (k == 'o') {
         if (!sms_number(message.number)) {
-            info("Введите номер\nот 7 до 15 цифр.");
+            info(tr("Введите номер\nот 7 до 15 цифр."));
             return;
         }
         sms_deadline = tick + 30000;

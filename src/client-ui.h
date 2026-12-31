@@ -4,7 +4,7 @@ static void client_start(int id){
     if(id<0||id>=CLIENT_COUNT||client_fd>=0||!physical_key||!real)return;
     if(client_resume(id))return;
     if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,sv)){
-        info("Ошибка приложения");return;
+        info(tr("Ошибка приложения"));return;
     }
     pid_t parent=getpid(),p=fork();
     if(!p){
@@ -24,7 +24,7 @@ static void client_start(int id){
         _exit(1);
     }
     close(sv[1]);
-    if(p<0){close(sv[0]);info("Мало памяти");return;}
+    if(p<0){close(sv[0]);info(tr("Мало памяти"));return;}
     client_id=id;client_pid=p;client_fd=sv[0];
     go(CLIENTS);
 }
@@ -68,12 +68,12 @@ static void client_update(void){
     if(n<=0||n>=(ssize_t)sizeof client_data||client_data[0]=='X'){
         if(page==EDITOR && editing>=9){explicit_bzero(entry,sizeof entry);back();}
         client_close();
-        if(page==CLIENTS){back();if(n<=0)info("Клиент закрылся");}
+        if(page==CLIENTS){back();if(n<=0)info(tr("Клиент закрылся"));}
         return;
     }
     client_data[n]=0;
     if(client_data[0]=='K' && client_id==0 && client_dir<0){
-        if(page==CLIENTS)info("Ответ опубликован");
+        if(page==CLIENTS)info(tr("Ответ опубликован"));
         return;
     }
     if(client_dir>=0){
@@ -81,7 +81,7 @@ static void client_update(void){
         int ok=client_data[0]=='K' && client_save_as(client_data+1,notice_text,sizeof notice_text);
         client_cleanup();
         if(client_data[0]=='K'){
-            if(page==CLIENTS)info(ok?notice_text:"Не удалось сохранить");
+            if(page==CLIENTS)info(ok?notice_text:tr("Не удалось сохранить"));
             return;
         }
     }
@@ -138,10 +138,10 @@ static int client_lines(int draw){
 }
 static void client_screen(void){
     header(NULL,0);
-    compact_title(6,42,221,1,WHITE,client_mode?client_data+1:client_names[client_id]);
-    const char *ok="Открыть";
+    compact_title(6,42,221,1,WHITE,client_mode?client_data+1:tr(client_names[client_id]));
+    const char *ok=tr("Открыть");
     if(!client_mode){
-        center(120,152,1,WHITE,reply_sending?"Отправка фото…":"Загрузка…");ok="";
+        center(120,152,1,WHITE,reply_sending?tr("Отправка фото…"):tr("Загрузка…"));ok="";
     }else if(client_mode=='Q'||client_mode=='Y'||client_mode=='W'){
         box(0,49,240,240,0xffffff,255);
         if(client_count>0 && client_count<=105){
@@ -149,12 +149,12 @@ static void client_screen(void){
             for(int y=0;y<client_count;y++)for(int x=0;x<client_count&&client_rows[y][x];x++)
                 if(client_rows[y][x]=='1')box(off+x*z,49+off+y*z,z,z,0,255);
         }
-        ok=client_mode=='W'?"Ввод кода":"";
+        ok=client_mode=='W'?tr("Ввод кода"):"";
     }else if(client_detail||client_mode=='E'||client_mode=='V'||client_mode=='J'){
         selection(4,53,232,230,0);
         int lines=client_lines(1);
         if(lines>10)box(231,55+220*client_top/lines,3,2200/lines+1,0x125d95,255);
-        ok=client_mode=='J'?"В тему":client_mode=='V'?"":client_mode=='E'?"Назад":"Список";
+        ok=client_mode=='J'?tr("В тему"):client_mode=='V'?"":client_mode=='E'?tr("Назад"):tr("Список");
     }else{
         int first=client_sel>=5?client_sel-4:0;
         for(int i=first;i<first+5&&i<client_count;i++){
@@ -163,13 +163,13 @@ static void client_screen(void){
             if(on)selection(3,y,234,45,0);
             wrap(client_rows[i],y+18,1,213,y+40,on?INK:WHITE);
         }
-        if(!client_count)center(120,153,1,WHITE,"Список пуст");
+        if(!client_count)center(120,153,1,WHITE,tr("Список пуст"));
         if(client_count>5)box(235,51+231*client_sel/client_count,3,6,WHITE,255);
-        if(client_mode=='M')ok="Выбор";
-        if(client_mode=='D' && client_count && strncmp(client_rows[client_sel],"Стр. ",8))ok="Читать";
-        if(client_mode=='H'||client_mode=='R'||client_mode=='T')ok="Читать";
+        if(client_mode=='M')ok=tr("Выбор");
+        if(client_mode=='D' && client_count && strncmp(client_rows[client_sel],"Стр. ",8))ok=tr("Читать");
+        if(client_mode=='H'||client_mode=='R'||client_mode=='T')ok=tr("Читать");
     }
-    soft("",ok,"Назад");
+    soft("",ok,tr("Назад"));
 }
 static void client_key(char k){
     if(k=='e'){home();return;}

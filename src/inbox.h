@@ -1,6 +1,7 @@
 #pragma once
 #include <dirent.h>
 #include "text-copy.h"
+#include "ui-text.h"
 #ifndef INBOX_PATH
 #define INBOX_PATH "/run/phone/.sms"
 #endif
@@ -114,7 +115,7 @@ static char *mail_body(const struct mail_group *g) {
     char *out = body;
     for (unsigned i = 0; i < g->total; i++) {
         if (!*g->file[i]) {
-            out += snprintf(out, 100, "\n[Нет части %u из %u]\n", i + 1, g->total);
+            out += snprintf(out, 100, tr("\n[Нет части %u из %u]\n"), i + 1, g->total);
             continue;
         }
         char from[96], stamp[80];

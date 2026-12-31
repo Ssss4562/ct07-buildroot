@@ -7,17 +7,17 @@ static void begin_file_delete(void) {
     if (delete_count) go(FILE_DELETE);
 }
 static void file_delete_screen(void) {
-    header("Удаление", 0);
+    header(tr("Удаление"), 0);
     selection(4, 62, 232, 211, 0);
     char label[80];
-    center(120, 90, 1, INK, delete_count == 1 ? "Удалить файл?" : "Удалить выбранные?");
+    center(120, 90, 1, INK, delete_count == 1 ? tr("Удалить файл?") : tr("Удалить выбранные?"));
     wrap(files[delete_indices[sel]], 123, 0, 210, 210, INK);
     if (delete_count > 1) {
         snprintf(label, sizeof label, "<  %d / %d  >", sel + 1, delete_count);
         center(120, 232, 0, INK, label);
     }
-    center(120, 259, 0, INK, "Без восстановления");
-    soft("", "Удалить", "Отмена");
+    center(120, 259, 0, INK, tr("Без восстановления"));
+    soft("", tr("Удалить"), tr("Отмена"));
 }
 // Reopen each component without following symlinks. A card may have
 // been unmounted or a directory replaced since the listing was drawn.
@@ -76,11 +76,11 @@ static void finish_file_delete(void) {
     sel = cursor < nf ? cursor : nf ? nf - 1 : 0;
     char label[96];
     if (removed < 0)
-        info("Список изменился.\nНичего не удалено");
+        info(tr("Список изменился.\nНичего не удалено"));
     else if (!removed)
-        info("Не удалось удалить");
+        info(tr("Не удалось удалить"));
     else {
-        snprintf(label, sizeof label, "Удалено: %d из %d", removed, delete_count);
+        snprintf(label, sizeof label, tr("Удалено: %d из %d"), removed, delete_count);
         info(label);
     }
 }

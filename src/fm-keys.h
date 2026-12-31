@@ -29,17 +29,17 @@ static void fm_key(char k) {
         if (menu == FM_STORE) {
             fm_slots[choice] = radio_fm.freq;
             fm_store();
-            fm_notify("Частота сохранена");
+            fm_notify(tr("Частота сохранена"));
             return;
         }
         if (menu == FM_STATIONS || menu == FM_FAVORITES) {
             int f = menu == FM_STATIONS ? fm_list[choice] : fm_slots[choice];
             if (!f) {
-                fm_notify("Пусто");
+                fm_notify(tr("Пусто"));
                 return;
             }
             if (radio_fm.recording) {
-                fm_notify("Остановите запись");
+                fm_notify(tr("Остановите запись"));
                 return;
             }
             if (fm_fd >= 0)
@@ -57,13 +57,13 @@ static void fm_key(char k) {
                 return;
             }
             if (!wired_headphones)
-                fm_notify("Вставьте наушники");
+                fm_notify(tr("Вставьте наушники"));
             else
                 fm_command(FM_OUTPUT);
             return;
         case 1:
             if (!fm_ready) {
-                fm_notify("Сначала включите FM");
+                fm_notify(tr("Сначала включите FM"));
                 return;
             }
             if (physical_key)
@@ -71,14 +71,14 @@ static void fm_key(char k) {
             return;
         case 2:
             if (!fm_ready) {
-                fm_notify("Сначала включите FM");
+                fm_notify(tr("Сначала включите FM"));
                 return;
             }
             fm_menu = FM_SLEEP;
             return;
         case 3:
             if (!fm_n)
-                fm_notify("Список пуст");
+                fm_notify(tr("Список пуст"));
             else
                 fm_menu = FM_STATIONS;
             return;
@@ -136,7 +136,7 @@ static void fm_key(char k) {
         if (vol >= 1 && vol <= 5)
             cmd = vol;
     } else if (radio_fm.recording) {
-        fm_notify("Остановите запись");
+        fm_notify(tr("Остановите запись"));
         return;
     } else if (k >= '1' && k <= '9')
         cmd = fm_slots[k - '1'];

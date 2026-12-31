@@ -17,270 +17,270 @@ static void app_actions(void) {
     switch (page) {
     case SLEEP_STYLE:
     case INTRO_STYLE:
-        if(sel!=DISABLED)action("Просмотр",'v');
-        action(sel==CUSTOM?"Выбрать файл":"Выбрать",'o');
-        action("Назад",'r');
+        if(sel!=DISABLED)action(tr("Просмотр"),'v');
+        action(sel==CUSTOM?tr("Выбрать файл"):tr("Выбрать"),'o');
+        action(tr("Назад"),'r');
         return;
     case TASKS:
-        action(sel?"Вернуться":"Рабочий стол",'o');
-        if(task_can_close())action("Закрыть приложение",'J');
+        action(sel?tr("Вернуться"):tr("Рабочий стол"),'o');
+        if(task_can_close())action(tr("Закрыть приложение"),'J');
         return;
     case CLIENTS:
         if(client_detail || !client_mode || strchr("QYVW",client_mode))return;
         if(client_id==0 && client_mode=='J'){
-            action("Перейти к сообщению в теме",'o');
-            action("К результатам",'r');
+            action(tr("Перейти к сообщению в теме"),'o');
+            action(tr("К результатам"),'r');
             return;
         }
-        if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action("Найти на странице  2",'2');
+        if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action(tr("Найти на странице  2"),'2');
         if(client_id==0 && client_mode=='T'){
-            action("Ответить в теме  1",'1');
-            action("Снимок под спойлером  4",'4');
-            if(client_count)action("Скачать файл  3",'3');
+            action(tr("Ответить в теме  1"),'1');
+            action(tr("Снимок под спойлером  4"),'4');
+            if(client_count)action(tr("Скачать файл  3"),'3');
         }
         if(client_mode=='H'){
-            action(client_id==0?"Написать в QMS  1":"Написать  1",'1');
+            action(client_id==0?tr("Написать в QMS  1"):tr("Написать  1"),'1');
             if(client_id==1){
-                action("Отправить файл  2",'2');
-                if(client_count)action("Скачать  3",'3');
+                action(tr("Отправить файл  2"),'2');
+                if(client_count)action(tr("Скачать  3"),'3');
             }
         }
-        if(client_mode=='M')action("Поиск  1",'1');
-        if(client_count&&client_mode!='E')action("Открыть",'o');
-        if(client_mode!='E')action("Обновить",'@');
-        action("Закрыть",'X');
+        if(client_mode=='M')action(tr("Поиск  1"),'1');
+        if(client_count&&client_mode!='E')action(tr("Открыть"),'o');
+        if(client_mode!='E')action(tr("Обновить"),'@');
+        action(tr("Закрыть"),'X');
         return;
     case CHROMIUM:
         if(client_mode=='B'){
             if(client_id==3){
-                if(client_manual_code())action("Ввести код Яндекса  0",'0');
-                action("Ввод для Яндекса  1",'1');
-                action("Ввод (Enter)  3",'3');
-                action("Стереть знак  7",'7');
+                if(client_manual_code())action(tr("Ввести код Яндекса  0"),'0');
+                action(tr("Ввод для Яндекса  1"),'1');
+                action(tr("Ввод (Enter)  3"),'3');
+                action(tr("Стереть знак  7"),'7');
             }
-            action("Масштаб  9",'9');
-            action("Отмена",'X');
+            action(tr("Масштаб  9"),'9');
+            action(tr("Отмена"),'X');
             return;
         }
-        action("Масштаб  9",'9');
-        action("Копировать адрес",'c');
-        action("Ввести текст  1",'1');
-        action("Ввод (Enter)  3",'3');
-        action("Стереть знак  7",'7');
-        action("Адрес или поиск",'A');
-        action("Обновить",'@');
-        action(chrome_slow?"Обычный курсор  0":"Точный курсор  0",'0');
-        action("Вниз на экран  #",'#');
-        action("Вверх на экран  *",'*');
-        action("Текстовый режим",'Z');
-        action("Закрыть страницу",'X');
+        action(tr("Масштаб  9"),'9');
+        action(tr("Копировать адрес"),'c');
+        action(tr("Ввести текст  1"),'1');
+        action(tr("Ввод (Enter)  3"),'3');
+        action(tr("Стереть знак  7"),'7');
+        action(tr("Адрес или поиск"),'A');
+        action(tr("Обновить"),'@');
+        action(chrome_slow?tr("Обычный курсор  0"):tr("Точный курсор  0"),'0');
+        action(tr("Вниз на экран  #"),'#');
+        action(tr("Вверх на экран  *"),'*');
+        action(tr("Текстовый режим"),'Z');
+        action(tr("Закрыть страницу"),'X');
         return;
     case SHELL:
         if (shell_fd >= 0) {
-            action("Прервать (Ctrl+C)", 'I');
-            action("Очистить строку", 'X');
-            action("Символы", '*');
-            action("Предыдущая команда", 'L');
-            action("Следующая команда", 'R');
+            action(tr("Прервать (Ctrl+C)"), 'I');
+            action(tr("Очистить строку"), 'X');
+            action(tr("Символы"), '*');
+            action(tr("Предыдущая команда"), 'L');
+            action(tr("Следующая команда"), 'R');
         }
-        action("Очистить экран", 'C');
-        action("Закрыть Shell", 'Q');
+        action(tr("Очистить экран"), 'C');
+        action(tr("Закрыть Shell"), 'Q');
         return;
     case EDITOR:
         if (!editing)
-            action("Отправить SMS", 'l');
-        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0&&client_mode=='T'?(reply_fd>=0?"Проверить ответ":"Опубликовать"):"Отправить")
-               : editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
-               : editing == 3 || editing == 5 || editing == 8 ? "Готово"
-                                              : "Сохранить",
+            action(tr("Отправить SMS"), 'l');
+        action(editing==10 ? tr("Готово") : editing==9 ? (client_mode=='M'?tr("Искать"):client_id==0&&client_mode=='T'?(reply_fd>=0?tr("Проверить ответ"):tr("Опубликовать")):tr("Отправить"))
+               : editing == 7 ? tr("Вставить") : editing == 4 ? tr("Открыть")
+               : editing == 3 || editing == 5 || editing == 8 ? tr("Готово")
+                                              : tr("Сохранить"),
                'o');
         if(editing==9 && client_id==0 && client_mode=='T'){
-            action(reply_fd<0?"Прикрепить фото":"Заменить фото",'F');
-            if(reply_fd>=0)action("Убрать фото",'A');
+            action(reply_fd<0?tr("Прикрепить фото"):tr("Заменить фото"),'F');
+            if(reply_fd>=0)action(tr("Убрать фото"),'A');
         }
         if (editing != 3) {
-            if (editing!=8) action("Символы и смайлы", '*');
-            action("Сменить раскладку", '#');
+            if (editing!=8) action(tr("Символы и смайлы"), '*');
+            action(tr("Сменить раскладку"), '#');
         }
         if (editing!=5 && editing!=8 && editing!=10 && !(editing==7 && client_mode=='B')){
-            if (*entry) {action("Копировать",'c');action("Вырезать",'x');}
-            if (*clipboard) {action("Вставить из буфера",'p');action("Очистить буфер",'z');}
+            if (*entry) {action(tr("Копировать"),'c');action(tr("Вырезать"),'x');}
+            if (*clipboard) {action(tr("Вставить из буфера"),'p');action(tr("Очистить буфер"),'z');}
         }
         if (*entry)
-            action("Стереть знак", 'r');
-        action("Отмена", '!');
+            action(tr("Стереть знак"), 'r');
+        action(tr("Отмена"), '!');
         return;
     case APP_LIBRARY:
         items();
         if(sel<count-3){
-            action("Открыть",'o');
-            action("Удалить приложение",'X');
-        }else action("Выбрать",'o');
-        action("Установить…",'I');
-        action("Назад",'r');
+            action(tr("Открыть"),'o');
+            action(tr("Удалить приложение"),'X');
+        }else action(tr("Выбрать"),'o');
+        action(tr("Установить…"),'I');
+        action(tr("Назад"),'r');
         return;
     case FILES:
-        if(kind==12 || kind==16 || kind==17){action("Выбрать",'o');action("Назад",'r');return;}
-        if(kind==14){action(nf&&!folder[sel]?paper_label[pick_target]:"Открыть",'o');action("Назад",'r');return;}
+        if(kind==12 || kind==16 || kind==17){action(tr("Выбрать"),'o');action(tr("Назад"),'r');return;}
+        if(kind==14){action(nf&&!folder[sel]?tr(paper_label[pick_target]):tr("Открыть"),'o');action(tr("Назад"),'r');return;}
         if(nf && !marked_count && !folder[sel] && photo(files[sel])){
-            action("На рабочий стол",'W');
-            action("Заставка сна",'z');
-            action("При включении",'b');
+            action(tr("На рабочий стол"),'W');
+            action(tr("Заставка сна"),'z');
+            action(tr("При включении"),'b');
         }
-        if(kind==13){action(nf&&!folder[sel]?"Установить":"Открыть",'o');action("Назад",'r');return;}
+        if(kind==13){action(nf&&!folder[sel]?tr("Установить"):tr("Открыть"),'o');action(tr("Назад"),'r');return;}
         if (nf && !marked_count)
-            action("Открыть", 'o');
+            action(tr("Открыть"), 'o');
         if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
-            action("Запуск с интернетом", 'N');
+            action(tr("Запуск с интернетом"), 'N');
         if(nf && !marked_count && !folder[sel] && app_file(files[sel]) && strcmp(path,app_dir(files[sel])))
-            action("Установить",'I');
+            action(tr("Установить"),'I');
         if (marked_count || (nf && !folder[sel])) {
-            action("Отправить по Bluetooth", 'B');
-            action(marked_count ? "Удалить отмеченные" :
-                   app_file(files[sel]) && !strcmp(path,app_dir(files[sel])) ? "Удалить приложение" : "Удалить", 'X');
+            action(tr("Отправить по Bluetooth"), 'B');
+            action(marked_count ? tr("Удалить отмеченные") :
+                   app_file(files[sel]) && !strcmp(path,app_dir(files[sel])) ? tr("Удалить приложение") : tr("Удалить"), 'X');
         }
         if (nf && !folder[sel])
-            action(file_mark[sel] ? "Снять метку  *" : "Отметить  *", '*');
-        if (nf) action("Отметить все файлы", 'M');
-        if (marked_count) action("Снять все метки", 'C');
+            action(file_mark[sel] ? tr("Снять метку  *") : tr("Отметить  *"), '*');
+        if (nf) action(tr("Отметить все файлы"), 'M');
+        if (marked_count) action(tr("Снять все метки"), 'C');
         if (nf && !folder[sel] && ends(files[sel], ".mp3")) {
-            action("На звонок", 'J');
-            action("На SMS", 'K');
+            action(tr("На звонок"), 'J');
+            action(tr("На SMS"), 'K');
         }
         if((kind==2 || kind==11) && !strcmp(path,files_root()) && !marked_count)
-            action("Установить из файла",'A');
-        action("Обновить", 'l');
+            action(tr("Установить из файла"),'A');
+        action(tr("Обновить"), 'l');
         break;
     case WINAMP:
-        action("Открыть музыку", '1');
-        action("Режим повтора", '2');
-        action("Перемешать", '3');
+        action(tr("Открыть музыку"), '1');
+        action(tr("Режим повтора"), '2');
+        action(tr("Перемешать"), '3');
         return;
     case AUDIO:
         if (play_fd >= 0) {
-            action(progress.paused ? "Продолжить" : "Пауза", 'o');
-            action("Следующий", '#');
-            action("Предыдущий", '*');
-            action("Вперёд на 10 с", 'R');
-            action("Назад на 10 с", 'L');
-            action("Громче", 'U');
-            action("Тише", 'D');
+            action(progress.paused ? tr("Продолжить") : tr("Пауза"), 'o');
+            action(tr("Следующий"), '#');
+            action(tr("Предыдущий"), '*');
+            action(tr("Вперёд на 10 с"), 'R');
+            action(tr("Назад на 10 с"), 'L');
+            action(tr("Громче"), 'U');
+            action(tr("Тише"), 'D');
         }
-        action("Остановить", play_fd >= 0 ? 's' : 'r');
+        action(tr("Остановить"), play_fd >= 0 ? 's' : 'r');
         if (music_active()) {
-            action("Свернуть", 'e');
-            action("Открыть музыку", '1');
-            action("Режим повтора", '2');
-            action("Перемешать", '3');
+            action(tr("Свернуть"), 'e');
+            action(tr("Открыть музыку"), '1');
+            action(tr("Режим повтора"), '2');
+            action(tr("Перемешать"), '3');
         }
         return;
     case VIEWFINDER:
         if(qr_mode())return;
         if (movie.f) {
-            action("Завершить запись", 'o');
+            action(tr("Завершить запись"), 'o');
             return;
         }
-        action(video_mode ? "Записать видео" : "Сделать снимок", 'o');
-        action("Сменить камеру", 'l');
-        action(video_mode ? "Режим фото" : "Режим видео", '0');
+        action(video_mode ? tr("Записать видео") : tr("Сделать снимок"), 'o');
+        action(tr("Сменить камеру"), 'l');
+        action(video_mode ? tr("Режим фото") : tr("Режим видео"), '0');
         break;
     case IMAGE:
-        action("На рабочий стол",'W');
-        action("Заставка сна",'z');
-        action("При включении",'b');
-        action("Следующее", 'R');
-        action("Предыдущее", 'L');
+        action(tr("На рабочий стол"),'W');
+        action(tr("Заставка сна"),'z');
+        action(tr("При включении"),'b');
+        action(tr("Следующее"), 'R');
+        action(tr("Предыдущее"), 'L');
         break;
     case CALC:
-        action("Сброс", 'l');
-        action("Результат", 'o');
+        action(tr("Сброс"), 'l');
+        action(tr("Результат"), 'o');
         break;
     case WATCH:
-        action("Сброс", 'l');
-        action(started ? "Пауза" : "Старт", 'o');
+        action(tr("Сброс"), 'l');
+        action(started ? tr("Пауза") : tr("Старт"), 'o');
         break;
     case CALENDAR:
-        action("Сегодня", 'o');
-        action("Следующий месяц", 'R');
-        action("Прошлый месяц", 'L');
+        action(tr("Сегодня"), 'o');
+        action(tr("Следующий месяц"), 'R');
+        action(tr("Прошлый месяц"), 'L');
         break;
     case VOLUME:
-        action("Слушать", 'l');
-        action("Громче", 'R');
-        action("Тише", 'L');
-        action("Готово", 'o');
+        action(tr("Слушать"), 'l');
+        action(tr("Громче"), 'R');
+        action(tr("Тише"), 'L');
+        action(tr("Готово"), 'o');
         break;
     case LIGHT:
-        action("Ярче", 'R');
-        action("Темнее", 'L');
-        action("Сохранить", 'o');
+        action(tr("Ярче"), 'R');
+        action(tr("Темнее"), 'L');
+        action(tr("Сохранить"), 'o');
         break;
     case ALARM_SET:
     case TIMER_SET:
-        action("Выключить", 'l');
-        action(page == TIMER_SET ? "Запустить" : "Сохранить", 'o');
+        action(tr("Выключить"), 'l');
+        action(page == TIMER_SET ? tr("Запустить") : tr("Сохранить"), 'o');
         break;
     case RING_LIST:
     case SMS_LIST:
-        if (sel != count - 1) action("Слушать", 'l');
-        action(sel == count - 1 ? "Импорт MP3" : "Выбрать", 'o');
+        if (sel != count - 1) action(tr("Слушать"), 'l');
+        action(sel == count - 1 ? tr("Импорт MP3") : tr("Выбрать"), 'o');
         break;
     case GPS_PANEL:
-        action(gps_pid || gps_retry_at ? "Остановить" : "Запустить", 'o');
+        action(gps_pid || gps_retry_at ? tr("Остановить") : tr("Запустить"), 'o');
         break;
     case READER:
         if (reader_sms)
             return;
         if (hist) {
-            if (web_job==WEB_FILE) {action("Отменить загрузку",'r');return;}
-            if (!web_large && web_hit()>=0) action("Открыть",'o');
-            action("Адрес или поиск",'l');
-            if (web_image_at(sel)>=0) action("Скачать картинку",'A');
-            if (nr && !web_large) action(web_hit()>=0?"Скачать по ссылке":"Скачать страницу",'S');
-            action(web_hit()>=0?"Копировать ссылку":"Копировать адрес",'c');
-            action(web_mouse?"Скрыть мышь  0":"Показать мышь  0",'0');
-            action("Обновить",'@');
-            action("Вниз на экран  #",'#');
-            action("Вверх на экран  *",'*');
+            if (web_job==WEB_FILE) {action(tr("Отменить загрузку"),'r');return;}
+            if (!web_large && web_hit()>=0) action(tr("Открыть"),'o');
+            action(tr("Адрес или поиск"),'l');
+            if (web_image_at(sel)>=0) action(tr("Скачать картинку"),'A');
+            if (nr && !web_large) action(web_hit()>=0?tr("Скачать по ссылке"):tr("Скачать страницу"),'S');
+            action(web_hit()>=0?tr("Копировать ссылку"):tr("Копировать адрес"),'c');
+            action(web_mouse?tr("Скрыть мышь  0"):tr("Показать мышь  0"),'0');
+            action(tr("Обновить"),'@');
+            action(tr("Вниз на экран  #"),'#');
+            action(tr("Вверх на экран  *"),'*');
             break;
         }
-        action("Вниз", 'R');
-        action("Вверх", 'L');
+        action(tr("Вниз"), 'R');
+        action(tr("Вверх"), 'L');
         break;
     case BLUETOOTH:
         if (bt_confirm || bt_job || bt_pair || bt_scanning)
             return;
         if (bt_online && bt_ready && !bt_audio) {
             if (sel >= 4)
-                action("Выбрать устройство", 'o');
-            action("Поиск устройств", 'S');
-            action(bt_visible ? "Скрыть телефон" : "Видимость на 1 мин", 'V');
-            action("Мои наушники", 'H');
+                action(tr("Выбрать устройство"), 'o');
+            action(tr("Поиск устройств"), 'S');
+            action(bt_visible ? tr("Скрыть телефон") : tr("Видимость на 1 мин"), 'V');
+            action(tr("Мои наушники"), 'H');
         }
         if (bt_audio)
-            action("Отключить аудио", 'S');
-        action(bt_online ? "Выключить" : "Включить", 'P');
+            action(tr("Отключить аудио"), 'S');
+        action(bt_online ? tr("Выключить") : tr("Включить"), 'P');
         break;
     case TODO_LIST:
-        action("Добавить  #", '#');
+        action(tr("Добавить  #"), '#');
         if (todos.size) {
-            action(todos.rows[sel].done ? "Снять отметку" : "Выполнено", 'o');
-            action("Изменить", 'E');
-            action("Удалить дело", 'X');
-            if (todo_done()) action("Убрать готовые  0", '0');
+            action(todos.rows[sel].done ? tr("Снять отметку") : tr("Выполнено"), 'o');
+            action(tr("Изменить"), 'E');
+            action(tr("Удалить дело"), 'X');
+            if (todo_done()) action(tr("Убрать готовые  0"), '0');
         }
         break;
     case BOOK:
     case NOTEBOOK:
     case MSG:
-        action("Открыть", 'o');
-        action(page == BOOK  ? "Создать контакт"
-               : page == MSG ? "Написать SMS"
-                             : "Создать заметку",
+        action(tr("Открыть"), 'o');
+        action(page == BOOK  ? tr("Создать контакт")
+               : page == MSG ? tr("Написать SMS")
+                             : tr("Создать заметку"),
                '1');
         if (page == BOOK) {
-            action("Быстрый набор",'q');
-            action("Перенос контактов",'V');
+            action(tr("Быстрый набор"),'q');
+            action(tr("Перенос контактов"),'V');
         }
         break;
     case MEDIA:
@@ -300,42 +300,48 @@ static void app_actions(void) {
     case BROWSER:
     case WIFI_PANEL:
     case PROFILES:
+    case UI_LANGUAGE:
+    case INPUT_LANGUAGE:
+    case KEYBOARD_PREFS:
+    case KEY_DELAY:
+    case KEY_LOCK_DELAY:
+    case DATE_TIME:
     case KEYPAD_LIGHT:
     case DISPLAY:
     case THEME:
     case PHOTO:
     case SIM_MENU:
     case SIM_NETWORK:
-        action("Выбрать", 'o');
+        action(tr("Выбрать"), 'o');
         if (page == ORG)
             action(torch_label(), '8');
         if (page == MEDIA)
-            action("FM-радио", '7');
+            action(tr("FM-радио"), '7');
         if (page == MEDIA)
-            action("Музыка", '3');
+            action(tr("Музыка"), '3');
         if (page == MEDIA) action("Winamp", '8');
         if (page == MEDIA)
-            action("Диктофон", '1');
+            action(tr("Диктофон"), '1');
         if (page == SETTINGS)
-            action("Звуки", '6');
+            action(tr("Звуки"), '6');
         if (page == SETTINGS)
-            action("Экран", '7');
+            action(tr("Экран"), '7');
         if (page == WIFI_PANEL && !wifi_pid && sel >= 3 && sel < profile_count+3 && profile_ids[sel-3] >= 0)
-            action("Новый пароль", 'W');
+            action(tr("Новый пароль"), 'W');
         if (page == BROWSER)
-            action("Ввести адрес", '1');
-        action("В начало списка", 'T');
+            action(tr("Ввести адрес"), '1');
+        action(tr("В начало списка"), 'T');
         break;
     default:
         return;
     }
-    action("Назад", 'r');
+    action(tr("Назад"), 'r');
 }
 static int app_has_menu(void) {
     app_actions();
     if(action_count && task_supported() && page!=TASKS && page!=AUDIO)
-        action("Открытые приложения",'j');
-    if(action_count && shot_safe())action("Снимок экрана",'%');
+        action(tr("Открытые приложения"),'j');
+    if(action_count && shot_safe())action(tr("Снимок экрана"),'%');
     return action_count > 0;
 }
 static const char *marks[][24] = {{".", ",", "!", "?", ";", ":", "-", "_", "(", ")", "@",  "/",
@@ -351,7 +357,7 @@ static const char *symbol_at(int i) {
     return marks[symbol_page - 1][i];
 }
 static void symbols_draw(void) {
-    header(symbol_page == 1 ? "Символы" : page == SHELL ? "Знаки Shell" : "Смайлы", 0);
+    header(symbol_page == 1 ? tr("Символы") : page == SHELL ? tr("Знаки Shell") : tr("Смайлы"), 0);
     for (int i = 0; i < 24; i++) {
         int x = 4 + (i % 4) * 58, y = 54 + (i / 4) * 38;
         if (i == symbol_sel)
@@ -359,7 +365,7 @@ static void symbols_draw(void) {
         center(x + 28, y + 25, symbol_page == 1 ? 2 : 1, i == symbol_sel ? INK : WHITE,
                symbol_at(i));
     }
-    soft(symbol_page == 1 ? (page == SHELL ? "Ещё" : "Смайлы") : "Знаки", "Встав.", "Назад");
+    soft(symbol_page == 1 ? (page == SHELL ? tr("Ещё") : tr("Смайлы")) : tr("Знаки"), tr("Встав."), tr("Назад"));
 }
 static void symbols_key(char k) {
     if (k == 'l' || k == '*' || k == '#')
@@ -407,7 +413,7 @@ static int panel_render(void) {
     }
     if (panel_sel >= action_count)
         panel_sel = 0;
-    header("Функции", panel_sel + 1);
+    header(tr("Функции"), panel_sel + 1);
     int top = panel_sel > 5 ? panel_sel - 5 : 0;
     for (int i = top; i < action_count && i < top + 6; i++) {
         int y = 53 + (i - top) * 39;
@@ -416,7 +422,7 @@ static int panel_render(void) {
         text(12, y + 25, width(1, action_text[i]) > 212 ? 0 : 1, i == panel_sel ? INK : WHITE,
              action_text[i]);
     }
-    soft("Выбрать", "OK", "Назад");
+    soft(tr("Выбрать"), "OK", tr("Назад"));
     return 1;
 }
 static int panel_key(char *key) {
@@ -476,7 +482,7 @@ static int panel_key(char *key) {
             return 1;
         }
         if(k=='p'){clip_paste();return 1;}
-        if(k=='z'){clip_clear();info("Буфер очищен");return 1;}
+        if(k=='z'){clip_clear();info(tr("Буфер очищен"));return 1;}
     }
     if (k == 'q' && page == BOOK) {
         go(SPEED_KEYS);
@@ -542,7 +548,7 @@ static int panel_key(char *key) {
     if (k == 'B') {
         if (!physical_key || !real || !nf) return 1;
         if (!bt_collect()) {
-            info("Неверное имя");
+            info(tr("Неверное имя"));
             return 1;
         }
         go(BLUETOOTH);

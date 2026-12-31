@@ -5,7 +5,7 @@
 #define SYM_DEVICE "../devices/ct07/device.h"
 #endif
 #include SYM_DEVICE
-#define SYM_VERSION "0.5.5"
+#define SYM_VERSION "0.5.6"
 static int about_tab;
 static pid_t update_pid;
 static pid_t rat_pid;
@@ -64,42 +64,42 @@ static void sym_about(void){
     struct utsname u={0}; struct sysinfo si={0};
     uname(&u);sysinfo(&si);
     char b[96];
-    header("Об устройстве",about_tab+1);
+    header(tr("Об устройстве"),about_tab+1);
     box(5,54,230,230,0x061632,234);
     if(!about_tab){
         sym_logo(120,93,12,900);
         center(120,151,3,WHITE,"SymLinux " SYM_VERSION);
         center(120,180,1,0x89ebe4,DEVICE_NAME);
         center(120,206,1,WHITE,DEVICE_SOC);
-        snprintf(b,sizeof b,"%ld МБ ОЗУ   ·   %ld CPU",(long)((unsigned long long)si.totalram*si.mem_unit>>20),sysconf(_SC_NPROCESSORS_CONF));
+        snprintf(b,sizeof b,tr("%ld МБ ОЗУ   ·   %ld CPU"),(long)((unsigned long long)si.totalram*si.mem_unit>>20),sysconf(_SC_NPROCESSORS_CONF));
         center(120,231,0,WHITE,b);
     }else{
-        center(120,85,2,0x89ebe4,"Система");
+        center(120,85,2,0x89ebe4,tr("Система"));
         snprintf(b,sizeof b,"Linux %.20s",u.release);
         center(120,114,1,WHITE,b);
         center(120,139,0,WHITE,DEVICE_OTA?"Buildroot 2026.02.3":u.machine);
-        snprintf(b,sizeof b,"В работе %ld ч %02ld мин",si.uptime/3600,si.uptime/60%60);
+        snprintf(b,sizeof b,tr("В работе %ld ч %02ld мин"),si.uptime/3600,si.uptime/60%60);
         center(120,169,0,WHITE,b);
-        if(charge>=0)snprintf(b,sizeof b,"Батарея %d%% %s",charge,charging?"· USB":"");else copy_text(b, sizeof b, "Питание от сети");
+        if(charge>=0)snprintf(b,sizeof b,tr("Батарея %d%% %s"),charge,charging?"· USB":"");else copy_text(b, sizeof b, tr("Питание от сети"));
         center(120,195,0,WHITE,b);
         struct statvfs sp;
         if(!statvfs("/usr",&sp)){
-            snprintf(b,sizeof b,"Свободно %llu МБ",(unsigned long long)sp.f_bavail*sp.f_frsize>>20);
+            snprintf(b,sizeof b,tr("Свободно %llu МБ"),(unsigned long long)sp.f_bavail*sp.f_frsize>>20);
             center(120,220,0,WHITE,b);
         }
     }
-    center(120,266,0,0x89ebe4,about_tab?"←  Система   2/2  →":"←  Телефон   1/2  →");
-    soft("","ОК","Назад");
+    center(120,266,0,0x89ebe4,about_tab?tr("←  Система   2/2  →"):tr("←  Телефон   1/2  →"));
+    soft("",tr("ОК"),tr("Назад"));
 }
 static void update_screen(int confirm){
-    header(confirm?"Подтверждение":"Обновление",0);
+    header(confirm?tr("Подтверждение"):tr("Обновление"),0);
     box(5,54,230,230,0x061632,235);
-    center(120,86,1,0x89ebe4,confirm?update_names[update_op]:"SymLinux " SYM_VERSION);
-    const char *msg=update_status;
-    if(confirm)msg=update_op==3?"Вернуть предыдущую версию программ?":
-        update_op==2?"Открыть SymLinux-CT07.ota из E:/Downloads или корня карты F?":
-        "Скачать подписанный пакет с GitHub и установить его на диск C?";
+    center(120,86,1,0x89ebe4,confirm?tr(update_names[update_op]):"SymLinux " SYM_VERSION);
+    const char *msg=tr(update_status);
+    if(confirm)msg=update_op==3?tr("Вернуть предыдущую версию программ?"):
+        update_op==2?tr("Открыть SymLinux-CT07.ota из E:/Downloads или корня карты F?"):
+        tr("Скачать подписанный пакет с GitHub и установить его на диск C?");
     wrap(msg,121,1,204,212,WHITE);
-    center(120,256,0,0xaed5ff,confirm?"Личные файлы сохранятся":update_pid?"Можно выйти на рабочий стол":"");
-    soft("",confirm?"Да":"ОК",confirm?"Отмена":"Назад");
+    center(120,256,0,0xaed5ff,confirm?tr("Личные файлы сохранятся"):update_pid?tr("Можно выйти на рабочий стол"):"");
+    soft("",confirm?tr("Да"):tr("ОК"),confirm?tr("Отмена"):tr("Назад"));
 }

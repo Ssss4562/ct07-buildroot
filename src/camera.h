@@ -164,26 +164,26 @@ static void viewfinder(void) {
         if (shutter_pid && tick-shot_tick < 160)
             box(11, 0, 218, 290, WHITE, 120);
     } else {
-        center(120, 146, 2, WHITE, cam_switching ? "Смена камеры…" : "Запуск камеры…");
+        center(120, 146, 2, WHITE, cam_switching ? tr("Смена камеры…") : tr("Запуск камеры…"));
     }
     box(11, 0, 218, 24, 0, 155);
     if(qr_mode()){
-        center(120,18,1,WHITE,"QR подписки");
-        soft("",cam_seq?"Считать":"","Назад");
+        center(120,18,1,WHITE,tr("QR подписки"));
+        soft("",cam_seq?tr("Считать"):"",tr("Назад"));
         return;
     }
-    text(18, 18, 1, WHITE, cam_front ? "Фронтальная" : "Основная");
+    text(18, 18, 1, WHITE, cam_front ? tr("Фронтальная") : tr("Основная"));
     if (movie.f) {
         char status[32];
         int sec = movie.frames / MOV_FPS;
-        snprintf(status, sizeof status, "%s %02d:%02d", movie.mic ? "REC" : "БЕЗ ЗВ.", sec/60, sec%60);
+        snprintf(status, sizeof status, "%s %02d:%02d", movie.mic ? "REC" : tr("БЕЗ ЗВ."), sec/60, sec%60);
         box(113, 1, 115, 22, 0xbc152b, 230);
         right(222, 18, 1, WHITE, status);
-    } else right(222, 18, 1, WHITE, video_mode ? "0: Фото" : "0: Видео");
+    } else right(222, 18, 1, WHITE, video_mode ? tr("0: Фото") : tr("0: Видео"));
     if (cam_saved && tick-shot_tick < 1300) {
         box(14, 255, 212, 30, 0, 195);
-        center(120, 276, 1, WHITE, cam_saved>0 ? "Сохранено" : "Ошибка записи");
+        center(120, 276, 1, WHITE, cam_saved>0 ? tr("Сохранено") : tr("Ошибка записи"));
     }
-    soft(movie.f ? "" : "Смена", movie.f ? "Стоп" : !cam_seq ? "" :
-         video_mode ? "Запись" : "Снять", "Назад");
+    soft(movie.f ? "" : tr("Смена"), movie.f ? tr("Стоп") : !cam_seq ? "" :
+         video_mode ? tr("Запись") : tr("Снять"), tr("Назад"));
 }

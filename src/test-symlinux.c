@@ -170,10 +170,70 @@ static void style_test(void){
     saver_style[BOOT_PAPER]=saver_style[SLEEP_PAPER]=0;
     puts("Sleep and startup animations, preview, cancel, apply and reload OK");
 }
+static void regional_test(void){
+    // Use simulated time throughout. Enable persistence only for the scratch file.
+    real=0;physical_key=1;
+    size_t rows=sizeof ui_strings/sizeof *ui_strings;
+    for(size_t i=0;i<rows;i++){
+        if(i)assert(strcmp(ui_strings[i-1][0],ui_strings[i][0])<0);
+        for(ui_language=0;ui_language<LANG_COUNT;ui_language++){
+            const char *s=tr(ui_strings[i][0]);
+            assert(*s && !strcmp(s,ui_strings[i][ui_language]));
+            for(const char *p=s;*p;){
+                unsigned char c=*p;
+                const struct glyph *g=glyph(0,&p);
+                if(c>=128)assert(g!=&atlas[0]['?'-32]);
+            }
+        }
+    }
+    ui_language=0;
+    send_keys("o4UUUUUUo2");
+    assert(page==SETTINGS && !strcmp(title,"Settings") && !strcmp(labels[14],"Date and time"));
+    assert(default_mode(0)==2 && default_mode(1)==3);
+    update_message("Доступна 0.5.6 · 8.2 МБ");
+    assert(!strcmp(update_status,"Available 0.5.6 · 8.2 MB"));
+    update_message("Загрузка 0.5.6 · 75%");
+    assert(!strcmp(update_status,"Downloading 0.5.6 · 75%"));
+    send_keys("o3");
+    assert(page==SETTINGS && !strcmp(title,"Налаштування") && !strcmp(labels[15],"Клавіатура"));
+    edit(0);assert(page==EDITOR && mode==5);
+    send_keys("2222233344");
+    assert(!strcmp(entry,"ґєі"));
+    tick+=1500;
+    send_keys("444");
+    assert(!strcmp(entry,"ґєії"));
+    send_keys("#22222");
+    assert(!strcmp(entry,"ґєіїҐ"));
+    send_keys("eo4UUUUo1321");
+    assert(page==KEYBOARD_PREFS && input_language==LANG_EN && tap_speed==0);
+    edit(0);send_keys("2");tick+=500;send_keys("2");
+    assert(!strcmp(entry,"aa"));
+    send_keys("eo4UUUUUo");
+    assert(page==DATE_TIME && !manual_clock);
+    send_keys("12400o");assert(page==INFO && !manual_clock);
+    send_keys("rr");assert(page==DATE_TIME && !manual_clock);
+    send_keys("229022027o");assert(page==INFO && !manual_clock);
+    send_keys("r29022028o");
+    assert(page==DATE_TIME && manual_clock && today.tm_mday==29 && today.tm_mon==1 && today.tm_year==128);
+    send_keys("12359o");
+    assert(page==DATE_TIME && !strcmp(clocktext,"23:59"));
+    send_keys("1UDr");assert(page==DATE_TIME && !strcmp(clocktext,"23:59"));
+    real=1;save();ui_language=0;input_language=-1;tap_speed=1;manual_clock=0;load();real=0;
+    assert(ui_language==LANG_UK && input_language==LANG_EN && tap_speed==0 && manual_clock);
+    load_preferences("4 -2 9 -9");
+    assert(ui_language==LANG_UK && manual_clock);
+    send_keys("3e");
+    assert(!manual_clock && !sim_offset);
+    load_preferences("0 -1 1 0");
+    assert(default_mode(0)==0 && page==HOME);
+    real=1;save();real=0;
+    puts("Three languages, Ukrainian keypad, timing, persistence, leap dates and manual clock OK");
+}
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
     text_test();
     keypad_test();
+    regional_test();
     style_test();
     checklist_test();
     load_motion("0");assert(icon_mode==MOTION_JUMP);
@@ -224,7 +284,7 @@ int main(void){
     close(radio[0]);close(radio[1]);
     send_keys("o4UUUo");assert(page==UPDATES);
     send_keys("2");assert(page==UPDATE_CONFIRM && update_op==1);
-    send_keys("rrUUUo");assert(page==ABOUT);
+    send_keys("rrUUUUUUo");assert(page==ABOUT);
     send_keys("R");assert(about_tab==1);send_keys("e");
     send_keys("o4614");assert(profile==3 && level==5 && !profile_muted());
     level=4;vibration=0;menu_sound=0;ringtone=2;

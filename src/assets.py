@@ -131,7 +131,7 @@ def generate(out):
         for i in range(0,len(b),40): print(','.join(map(str,b[i:i+40]))+',',file=out)
         print('};',file=out)
     # Fonts use a shared baseline. UTF-8 is decoded by the renderer.
-    letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓·'
+    letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓·ЄєІіЇїҐґ’—«»'
     fontdir = Path(os.environ.get("FONTS", "/usr/share/fonts/TTF"))
     if "FONTS" not in os.environ and not (fontdir / "DejaVuSansCondensed.ttf").is_file():
         fontdir = Path("/usr/share/fonts/truetype/dejavu")
@@ -140,11 +140,13 @@ def generate(out):
     for variant,(size,bold) in enumerate([(14,0),(17,0),(18,1),(21,1),(29,1),(13,0),(16,0),(17,0),(19,1),(27,0)]):
         f=ImageFont.truetype(str(fontdir/('DejaVuSansCondensed'+('-Bold' if bold else '')+'.ttf')),size)
         print('{',file=out)
+        fallback = f
         if variant<5 and Path(os.environ.get('NOKIA_FONT','private/nokia.ttf')).is_file():
             f=ImageFont.truetype(os.environ.get('NOKIA_FONT','private/nokia.ttf'),size)
         for ch in letters:
-            mask,(x,y)=f.getmask2(ch,mode='L',anchor='ls')
-            print('{%d,%d,%d,%d,%d},'%(len(bits),*mask.size,y,round(f.getlength(ch))),file=out)
+            face = fallback if ch in "ЄєІіЇїҐґ’—«»" else f
+            mask,(x,y)=face.getmask2(ch,mode='L',anchor='ls')
+            print('{%d,%d,%d,%d,%d},'%(len(bits),*mask.size,y,round(face.getlength(ch))),file=out)
             bits.extend(bytes(min(255,round(v*1.52)) for v in bytes(mask)) if variant<5 and bold else bytes(mask))
         print('},',file=out)
     print('};',file=out)

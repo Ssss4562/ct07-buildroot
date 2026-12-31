@@ -19,13 +19,13 @@ static void torch_toggle(void) {
         return;
     int state = readnum(torch_device, -1);
     if (state < 0 || !torch_write(!state)) {
-        info("Фонарик недоступен");
+        info(tr("Фонарик недоступен"));
         return;
     }
     torch_on = !state;
 }
 static const char *torch_label(void) {
-    return torch_on ? "Фонарик вкл." : "Фонарик выкл.";
+    return torch_on ? tr("Фонарик вкл.") : tr("Фонарик выкл.");
 }
 static void torch_indicator(void) {
     if (!torch_on)
@@ -37,5 +37,5 @@ static void torch_indicator(void) {
     box(x + 15, y + 8, 3, 9, WHITE, 255);
     for (int i = 0; i < 8; i++)
         box(x + 20 + i, y + 10 - i / 2, 1, 5 + 2 * (i / 2), 0xffe069, 255 - 18 * i);
-    text(x + 33, y + 17, 1, 0xffea8c, "Фонарик");
+    text(x + 33, y + 17, 1, 0xffea8c, tr("Фонарик"));
 }

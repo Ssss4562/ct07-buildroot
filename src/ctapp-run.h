@@ -4,7 +4,7 @@ static void cta_open(int fd) {
     if (cta_fd>=0 || access("/usr/bin/ct07-app", X_OK) ||
         (mkdir("/run/ct07-app-empty",0700) && errno!=EEXIST) ||
         socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) {
-        info("CT Apps недоступны");
+        info(tr("CT Apps недоступны"));
         return;
     }
     pid_t p=fork();
@@ -20,7 +20,7 @@ static void cta_open(int fd) {
     close(pair[1]);
     if (p<0) {
         close(pair[0]);
-        info("Ошибка запуска");
+        info(tr("Ошибка запуска"));
         return;
     }
     cta_pid=p;
@@ -34,7 +34,7 @@ static void cta_receive(void) {
         cta_close();
         if (page == CT_APP) {
             back();
-            info("Ошибка CT App\nПроверьте файл");
+            info(tr("Ошибка CT App\nПроверьте файл"));
         }
         return;
     }

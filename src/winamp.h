@@ -47,18 +47,18 @@ static void media_widget(void) {
             int h=(int[]){6,13,20,10,6}[i];
             box(19+i*5,y+24-h/2,2,h,accent,255);
         }
-        snprintf(buf,sizeof buf,"%d,%d МГц",radio_fm.freq/10,radio_fm.freq%10);
-        text(51,y+21,0,accent,radio_fm.recording?"FM   REC":radio_fm.seeking?"FM   Поиск":"FM-радио");
+        snprintf(buf,sizeof buf,tr("%d,%d МГц"),radio_fm.freq/10,radio_fm.freq%10);
+        text(51,y+21,0,accent,radio_fm.recording?"FM   REC":radio_fm.seeking?tr("FM   Поиск"):tr("FM-радио"));
         text(51,y+42,2,WHITE,buf);
-        snprintf(timer,sizeof timer,"Звук %d/5",radio_fm.level);
+        snprintf(timer,sizeof timer,tr("Звук %d/5"),radio_fm.level);
     } else {
         if (!draw_cover(14,y+8,32)) play_symbol(29,y+24,progress.paused,accent);
-        text(51,y+21,0,accent,progress.paused?"Пауза":winamp?"WINAMP":"Музыка");
+        text(51,y+21,0,accent,progress.paused?tr("Пауза"):winamp?"WINAMP":tr("Музыка"));
         compact_title(51,y+42,171,1,WHITE,track);
         player_time(timer,sizeof timer,progress.elapsed);
     }
     right(222,y+21,0,0xe6f0ff,timer);
-    text(16,y+61,0,0xe2efff,"↑ Открыть");
+    text(16,y+61,0,0xe2efff,tr("↑ Открыть"));
     box(103,y+54,118,3,WHITE,58);
     if (radio) {
         int f=radio_fm.freq;
@@ -104,10 +104,10 @@ static void amp_screen(void) {
     text(131,83,0,shuffle_on?gold:0x97a4a9,"SHUF");
     right(224,83,0,repeat_mode?gold:0x97a4a9,repeat_mode==1?"REP 1":"REP");
     box(14,89,210,1,green,64);
-    compact_title(14,110,211,1,green,active?track:"ОК   Открыть музыку");
+    compact_title(14,110,211,1,green,active?track:tr("ОК   Открыть музыку"));
     box(14,116,210,3,green,54);
     box(14,116,active?bar_fill(210):0,3,gold,255);
-    const char *buttons[]={"*","←",!active?"ОК":paused?"Пуск":"Пауза","→","#"};
+    const char *buttons[]={"*","←",!active?tr("ОК"):paused?tr("Пуск"):tr("Пауза"),"→","#"};
     for(int i=0;i<5;i++) {
         int x=(int[]){7,47,87,153,193}[i], w=i==2?64:38;
         amp_bevel(x,130,w,26,i==2?0xffcc61:0xb3bdcc);
@@ -133,12 +133,12 @@ static void amp_screen(void) {
             compact_title(start+30,y+17,194-start,0,i==queue.index?WHITE:green,queue.name[i]);
         }
     } else {
-        center(120,212,1,green,"Выберите трек");
-        center(120,234,0,0xb7c9c5,"из памяти или с карты");
+        center(120,212,1,green,tr("Выберите трек"));
+        center(120,234,0,0xb7c9c5,tr("из памяти или с карты"));
     }
-    center(120,277,0,0xffdf98,"1 Файлы    2 Повтор    3 Микс");
+    center(120,277,0,0xffdf98,tr("1 Файлы    2 Повтор    3 Микс"));
     if (!SE && !nth_v3()) box(0,290,240,30,0xd7e6f5,255);
-    soft("Функции",active?(paused?"Пуск":"Пауза"):"ОК",active?"Сверн.":"Назад");
+    soft(tr("Функции"),active?(paused?tr("Пуск"):tr("Пауза")):tr("ОК"),active?tr("Сверн."):tr("Назад"));
 }
 
 static void amp_key(char k) {

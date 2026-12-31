@@ -9,7 +9,7 @@
 enum { PIPE_ID=CLIENT_COUNT, PKG_COUNT=CLIENT_COUNT+1 };
 static int pkg_rows[PKG_COUNT], pkg_selected;
 static const char *pkg_title(int i) {
-    return i==PIPE_ID ? "notPipe (YouTube)" : client_names[i];
+    return i==PIPE_ID ? "notPipe (YouTube)" : tr(client_names[i]);
 }
 static const char *pkg_source(int i) {
     return i==PIPE_ID ? PACKAGE_ROOT "/ct07-art/notpipe/launch"

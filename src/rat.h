@@ -32,7 +32,7 @@ static int rat_plmn(void){
 static void rat_start(int mode,int automatic){
     if(!real || (!automatic && !physical_key))return;
     if(rat_pid || phone_state || call_pending || update_pid || (mode && pdp>0)){
-        if(!automatic)info("Завершите вызов или отключите мобильный интернет");
+        if(!automatic)info(tr("Завершите вызов или отключите мобильный интернет"));
         return;
     }
     rat_operator=rat_plmn();
@@ -49,7 +49,7 @@ static void rat_start(int mode,int automatic){
             result=rat_set(fd,mode);
         tcsetattr(fd,TCSANOW,&old);close(fd);_exit(result);
     }
-    if(p<0){if(!automatic)info("Ошибка запуска");return;}
+    if(p<0){if(!automatic)info(tr("Ошибка запуска"));return;}
     rat_pid=p;rat_request=mode;rat_background=automatic;
     if(mode)rat_checked=1;
 }
@@ -57,9 +57,9 @@ static void rat_done(int status){
     rat_pid=0;
     int mode=WIFEXITED(status)?WEXITSTATUS(status):0;
     int ok=mode && (!rat_request || rat_request==mode);
-    if(rat_background){if(!ok)home_notice("Проверьте режим сети SIM1");return;}
-    const char *s=!ok?"Не удалось определить режим сети":
-        mode==2?"SIM1 · 3G/2G\nLTE выключен":"SIM1 · 4G/3G/2G\nАвтовыбор";
+    if(rat_background){if(!ok)home_notice(tr("Проверьте режим сети SIM1"));return;}
+    const char *s=!ok?tr("Не удалось определить режим сети"):
+        mode==2?tr("SIM1 · 3G/2G\nLTE выключен"):tr("SIM1 · 4G/3G/2G\nАвтовыбор");
     if(rat_request && ok){
         if(!rat_operator)unlink(RAT_FILE);
         else {

@@ -198,7 +198,7 @@ static const struct glyph *glyph(int f, const char **pp) {
     else if (c >= 1040 && c <= 1103)
         index = 95 + c - 1040;
     else {
-        const unsigned codes[] = {1025, 1105, 8230, 215, 247, 8722, 8592, 8594, 176, 8593, 8595, 183};
+        const unsigned codes[] = {1025, 1105, 8230, 215, 247, 8722, 8592, 8594, 176, 8593, 8595, 183, 1028, 1108, 1030, 1110, 1031, 1111, 1168, 1169, 8217, 8212, 171, 187};
         for (unsigned i = 0; i < sizeof(codes) / sizeof(*codes); i++)
             if (c == codes[i])
                 index = 159 + i;

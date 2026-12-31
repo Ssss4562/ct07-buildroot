@@ -31,7 +31,7 @@ static void reply_pick(void){
     struct stat chosen=file_stat[sel];
     if(!reply_unchanged(fd,&chosen) || chosen.st_size<1 || chosen.st_size>(16<<20)){
         if(fd>=0)close(fd);
-        info("Файл недоступен\nили больше 16 МБ");
+        info(tr("Файл недоступен\nили больше 16 МБ"));
         return;
     }
     open_picture(fd);
@@ -46,26 +46,26 @@ static void reply_pick(void){
 }
 static void client_confirm_screen(void){
     if(client_id==0 && (kind==16 || reply_fd>=0)){
-        header("Выложить на 4PDA?",0);
+        header(tr("Выложить на 4PDA?"),0);
         selection(4,52,232,235,0);
         compact_title(10,74,215,1,INK,client_data+1);
         for(int y=0;y<160;y++)for(int x=0;x<120;x++){
             const unsigned char *p=reply_fd>=0?reply_thumb[y][x]:rgb+(2*y*W+2*x)*3;
             fb[81+y][60+x]=(p[0]<<16)|(p[1]<<8)|p[2];
         }
-        compact_title(10,258,215,0,INK,reply_fd>=0?(*entry?entry:"Без текста"):files[client_index]);
-        center(120,279,0,INK,"Публично под спойлером");
-        soft("","Отправ.",reply_fd>=0?"Назад":"Отмена");
+        compact_title(10,258,215,0,INK,reply_fd>=0?(*entry?entry:tr("Без текста")):files[client_index]);
+        center(120,279,0,INK,tr("Публично под спойлером"));
+        soft("",tr("Отправ."),reply_fd>=0?tr("Назад"):tr("Отмена"));
         return;
     }
-    header("Отправить файл?",0);
+    header(tr("Отправить файл?"),0);
     selection(4,55,232,230,0);
     compact_title(12,86,212,1,INK,client_data+1);
     wrap(files[client_index],122,0,212,193,INK);
     char size[64];
-    snprintf(size,sizeof size,"%lld КБ",(long long)(file_stat[client_index].st_size+1023)/1024);
+    snprintf(size,sizeof size,tr("%lld КБ"),(long long)(file_stat[client_index].st_size+1023)/1024);
     center(120,238,0,INK,size);
-    soft("","Отправ.","Назад");
+    soft("",tr("Отправ."),tr("Назад"));
 }
 static void client_confirm_key(char k){
     if(k=='e'){home();return;}
@@ -75,10 +75,10 @@ static void client_confirm_key(char k){
            !depth||stack[depth-1][0]!=EDITOR||editing!=9)return;
         back();
         if(!reply_unchanged(reply_fd,&reply_stat)||lseek(reply_fd,0,SEEK_SET)<0){
-            info("Файл изменён. Выберите фото заново");
+            info(tr("Файл изменён. Выберите фото заново"));
             return;
         }
-        if(!client_share_fd(reply_fd,'a',entry)){info("Ошибка отправки");return;}
+        if(!client_share_fd(reply_fd,'a',entry)){info(tr("Ошибка отправки"));return;}
         reply_sending=1;
         back();
         return;
@@ -96,22 +96,22 @@ static void client_confirm_key(char k){
     if(fd<0||fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_ino!=file_stat[i].st_ino||
        st.st_dev!=file_stat[i].st_dev||st.st_size<1||st.st_size>16*1024*1024){
         if(fd>=0)close(fd);
-        info("Файл изменён, пуст\nили больше 16 МБ");return;
+        info(tr("Файл изменён, пуст\nили больше 16 МБ"));return;
     }
     int sent=client_share_fd(fd,forum?'p':'u',files[i]);close(fd);
-    if(sent)back();else info("Ошибка выбора файла");
+    if(sent)back();else info(tr("Ошибка выбора файла"));
 }
 static void client_download(void){
-    if(access("/run/internal-ready",F_OK)){info("Диск E недоступен");return;}
+    if(access("/run/internal-ready",F_OK)){info(tr("Диск E недоступен"));return;}
     int dir=open("/run/internal/Downloads",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
-    if(dir<0){info("Нет E:/Downloads");return;}
+    if(dir<0){info(tr("Нет E:/Downloads"));return;}
     char index[16];
     snprintf(index,sizeof index,"%d",client_sel);
     snprintf(client_part,sizeof client_part,".ct07-%ld-%lld.part",(long)getpid(),(long long)tick);
     int fd=openat(dir,client_part,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(fd<0){close(dir);info("Не удалось создать файл");return;}
+    if(fd<0){close(dir);info(tr("Не удалось создать файл"));return;}
     client_dir=dir;
-    if(!client_share_fd(fd,'d',index)){client_cleanup();info("Сбой загрузки");}
+    if(!client_share_fd(fd,'d',index)){client_cleanup();info(tr("Сбой загрузки"));}
     close(fd);
 }
 static int client_save_as(const char *name,char *result,size_t size){
@@ -121,7 +121,7 @@ static int client_save_as(const char *name,char *result,size_t size){
         if(i)snprintf(file,sizeof file,"%d-%.190s",i,name);
         else if (!copy_text(file, sizeof file, name)) return 0;
         if(!linkat(client_dir,client_part,client_dir,file,0)){
-            snprintf(result,size,"Сохранено в E:/Downloads\n%s",file);
+            snprintf(result,size,tr("Сохранено в E:/Downloads\n%s"),file);
             return 1;
         }
         if(errno!=EEXIST)break;

@@ -33,7 +33,7 @@ static void gps_start(int retry) {
     gps_stopping = 0;
     gps_retry_at = 0;
     gps_start_time = tick;
-    gps_message = "Ошибка запуска";
+    gps_message = tr("Ошибка запуска");
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, pair))
         return;
@@ -63,12 +63,12 @@ static void gps_done(int status) {
         int code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
         if (code == 6 && !gps_retry)
             gps_retry_at = tick + 1200;
-        gps_message = code == 2   ? "Нет драйвера WMT"
-                      : code == 3 ? "GPS занят"
-                      : code == 4 ? "Нет прошивки GPS"
-                      : code == 5 ? "Нет калибровки"
-                      : code == 6 ? "Нет ответа GPS"
-                                  : "Ошибка GPS";
+        gps_message = code == 2   ? tr("Нет драйвера WMT")
+                      : code == 3 ? tr("GPS занят")
+                      : code == 4 ? tr("Нет прошивки GPS")
+                      : code == 5 ? tr("Нет калибровки")
+                      : code == 6 ? tr("Нет ответа GPS")
+                                  : tr("Ошибка GPS");
     }
     gps_stopping = 0;
 }
@@ -87,7 +87,7 @@ static int gps_poll(void) {
         return 0;
     if (page != GPS_PANEL || phone_state || alerting || tick - last_input >= 600000) {
         gps_stop();
-        gps_message = "Приём остановлен";
+        gps_message = tr("Приём остановлен");
         return 1;
     }
     if (gps_retry_at) {
@@ -110,7 +110,7 @@ static int gps_poll(void) {
         position.valid = 0;
     if (tick - (gps_last ? gps_last : gps_start_time) > 12000) {
         gps_stop();
-        gps_message = "Нет данных GPS";
+        gps_message = tr("Нет данных GPS");
     }
     return 1;
 }
@@ -118,13 +118,13 @@ static void gps_screen(void) {
     char b[96];
     header("GPS", 0);
     int fresh = gps_last && tick - gps_last <= 3400;
-    const char *status = gps_stopping     ? "Остановка…"
-                         : gps_retry_at   ? "Повторный запуск…"
-                         : !gps_pid       ? (gps_message ? gps_message : "GPS выключен")
-                         : !gps_last      ? "Запуск GPS…"
-                         : !fresh         ? "Жду данные…"
-                         : position.valid ? "Позиция найдена"
-                                          : "Поиск спутников";
+    const char *status = gps_stopping     ? tr("Остановка…")
+                         : gps_retry_at   ? tr("Повторный запуск…")
+                         : !gps_pid       ? (gps_message ? gps_message : tr("GPS выключен"))
+                         : !gps_last      ? tr("Запуск GPS…")
+                         : !fresh         ? tr("Жду данные…")
+                         : position.valid ? tr("Позиция найдена")
+                                          : tr("Поиск спутников");
     center(120, 74, 2, WHITE, status);
     selection(5, 89, 230, 177, 0);
     if (!gps_pid || gps_stopping) {
@@ -136,8 +136,8 @@ static void gps_screen(void) {
         box(119, 95, 2, 102, INK, 180);
         box(69, 145, 102, 2, INK, 180);
         box(116, 142, 8, 8, 0x189265, 255);
-        center(120, 222, 1, INK, "Для первого поиска");
-        center(120, 245, 1, INK, "выйдите на улицу");
+        center(120, 222, 1, INK, tr("Для первого поиска"));
+        center(120, 245, 1, INK, tr("выйдите на улицу"));
     } else {
         for (int i = 0; i < 12; i++) {
             int h = fresh ? position.strength[i] * 42 / 50 : 0;
@@ -146,27 +146,27 @@ static void gps_screen(void) {
             box(14 + i * 18, 100, 13, 42, INK, 27);
             box(14 + i * 18, 142 - h, 13, h, h > 25 ? 0x008455 : 0x155baa, 255);
         }
-        snprintf(b, sizeof b, "Каналы %d    В расчёте %d", fresh ? position.channels : 0,
+        snprintf(b, sizeof b, tr("Каналы %d    В расчёте %d"), fresh ? position.channels : 0,
                  fresh ? position.used : 0);
         center(120, 164, 1, INK, b);
         if (fresh && position.valid) {
-            snprintf(b, sizeof b, "Широта  %.6f", position.lat);
+            snprintf(b, sizeof b, tr("Широта  %.6f"), position.lat);
             center(120, 194, 1, INK, b);
-            snprintf(b, sizeof b, "Долгота  %.6f", position.lon);
+            snprintf(b, sizeof b, tr("Долгота  %.6f"), position.lon);
             center(120, 220, 1, INK, b);
-            snprintf(b, sizeof b, "%.0f м   HDOP %.1f", position.alt, position.hdop);
+            snprintf(b, sizeof b, tr("%.0f м   HDOP %.1f"), position.alt, position.hdop);
             center(120, 248, 1, INK, b);
         } else {
             int sec = (tick - gps_start_time) / 1000;
             snprintf(b, sizeof b, "%02d:%02d", sec / 60, sec % 60);
             center(120, 200, 2, INK, b);
-            center(120, 227, 1, INK, "Координат пока нет");
-            center(120, 248, 0, INK, "Нужен открытый обзор неба");
+            center(120, 227, 1, INK, tr("Координат пока нет"));
+            center(120, 248, 0, INK, tr("Нужен открытый обзор неба"));
         }
     }
     if (gps_pid)
-        center(120, 283, 0, WHITE, "Выход отключает GPS");
-    soft("", gps_stopping ? "" : gps_pid || gps_retry_at ? "Стоп" : "Пуск", "Назад");
+        center(120, 283, 0, WHITE, tr("Выход отключает GPS"));
+    soft("", gps_stopping ? "" : gps_pid || gps_retry_at ? tr("Стоп") : tr("Пуск"), tr("Назад"));
 }
 
 static void gps_key(char k) {

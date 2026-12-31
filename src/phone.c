@@ -20,10 +20,11 @@
 #include <stdint.h>
 #include <signal.h>
 #include "text-copy.h"
+#include "preferences.h"
 #include "draw.h"
 static int show_functions(void);
 static int panel_render(void);
-#define soft(l,c,r) soft(show_functions()?"Функции":(l),c,r)
+#define soft(l,c,r) soft(show_functions()?tr("Функции"):(l),c,r)
 #include "../audio/volume.h"
 #include "../modem/sms.h"
 static struct sms_request message;
@@ -117,7 +118,9 @@ enum Page {
     CHROME_CONFIRM,
     VNC_PANEL,
     HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES,
-    TODO_LIST, TODO_DELETE, TODO_CLEAR, KEYPAD_LIGHT, SLEEP_STYLE, INTRO_STYLE, STYLE_PREVIEW, PAGE_COUNT
+    TODO_LIST, TODO_DELETE, TODO_CLEAR, KEYPAD_LIGHT, SLEEP_STYLE, INTRO_STYLE, STYLE_PREVIEW,
+    UI_LANGUAGE, INPUT_LANGUAGE, KEYBOARD_PREFS, KEY_DELAY, KEY_LOCK_DELAY,
+    DATE_TIME, TIME_EDIT, DATE_EDIT, PAGE_COUNT
 };
 // Unregistered pages still use the common menu and the legacy switches.
 // List pages can supply items and select while sharing navigation and drawing.
@@ -138,7 +141,7 @@ static const char *apps[] = {"Сообщения",   "Контакты",   "Жу
 static const char *days[] = {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"};
 static const char *months[] = {"Январь", "Февраль", "Март",     "Апрель",  "Май",    "Июнь",
                                "Июль",   "Август",  "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"};
-static const char *modes[] = {"абв", "АБВ", "abc", "ABC", "123"};
+static const char *modes[] = {"абв", "АБВ", "abc", "ABC", "123", "укр", "УКР"};
 static const char *themes[] = {"Nokia S40", "Бирюзовая", "Сиреневая", "Sony Ericsson K800"};
 static const int se_items[] = {BROWSER, NET,  APPS,  CAMERA, MSG, MEDIA,
                                FILES,   BOOK, RADIO, LOG,    ORG, SETTINGS};
@@ -201,16 +204,14 @@ static void info(const char *s);
 #include "torch.h"
 static int bt_ready;
 static void bt_poll(void);
+#include <dirent.h>
+#include "system-clock.h"
 static void stats(void) {
     if (real && page != BLUETOOTH && page != BT_PAIR) bt_poll();
     int torch = readnum(torch_device, -1);
     if (torch >= 0) torch_on = !!torch;
     cellular();
-    time_t t = time(NULL);
-    localtime_r(&t, &today);
-    strftime(clocktext, sizeof(clocktext), "%H:%M", &today);
-    snprintf(datetext, sizeof(datetext), "%s %02d.%02d.%04d", days[today.tm_wday], today.tm_mday,
-             today.tm_mon + 1, today.tm_year + 1900);
+    clock_labels_refresh();
     charge = readnum("/sys/class/power_supply/battery/capacity", -1);
     FILE *f = fopen("/sys/class/power_supply/battery/status", "r");
     char s[32];
@@ -287,7 +288,7 @@ static void header(const char *title, int index) {
     if (bt_ready) sprite(status_bt,130,10,17);
     headset_icon(141);
     if (page == LOCK)
-        text(wired_headphones ? 157 : 145, 17, 0, WHITE, "Блок.");
+        text(wired_headphones ? 157 : 145, 17, 0, WHITE, tr("Блок."));
     if (page != HOME && page != LOCK)
         right(238, 18, 2, nth_v3()?WHITE:INK, clocktext);
     if (title) {
@@ -327,7 +328,7 @@ static const char *contact_name(const char *num) {
     for (int i = 0; i < nc; i++)
         if (*num && !strcmp(num, numbers[i]))
             return names[i];
-    return *num ? num : "Скрытый номер";
+    return *num ? num : tr("Скрытый номер");
 }
 static void media_widget(void);
 static int sms_visible(void);
@@ -336,7 +337,7 @@ static void standby(void) {
     header(NULL, 0);
     torch_indicator();
     if (profile && page != LOCK)
-        text(SE ? (bt_ready ? 109 : 104) : wired_headphones ? 157 : 145, 17, 0, WHITE, ((const char*[]){"","Вибр","Тихо","Ул.","Встр","Мой"})[profile]);
+        text(SE ? (bt_ready ? 109 : 104) : wired_headphones ? 157 : 145, 17, 0, WHITE, ((const char*[]){"",tr("Вибр"),tr("Тихо"),tr("Ул."),tr("Встр"),tr("Мой")})[profile]);
     if (alarm_enabled || alarm_again || timer_end)
         sprite(timer_end ? status_timer : status_alarm, SE ? 148 : 200, 10, 17);
     if (unread) {
@@ -354,7 +355,7 @@ static void standby(void) {
     int note=page==HOME && !banner && !missed && tick<toast_end;
     if(call_banner||note){
         char b[112];
-        if(call_banner)snprintf(b,sizeof b,"Пропущено вызовов  %d",missed);
+        if(call_banner)snprintf(b,sizeof b,tr("Пропущено вызовов  %d"),missed);
         else snprintf(b,sizeof b,"%s",toast_text);
         box(8,131,224,56,0x04162b,235);
         box(8,131,3,56,call_banner?0xff8c68:0x70e4cc,255);
@@ -367,9 +368,9 @@ static void standby(void) {
         right(232, 274, 1, WHITE, datetext);
         if (banner) {
             sms_notice_draw();
-            soft("Вход.", "Читать", "Скрыть");
-        } else if(call_banner)soft("Журнал","Вызовы","Скрыть");
-        else soft("Актив", "Меню", "Имена");
+            soft(tr("Вход."), tr("Читать"), tr("Скрыть"));
+        } else if(call_banner)soft(tr("Журнал"),tr("Вызовы"),tr("Скрыть"));
+        else soft(tr("Актив"), tr("Меню"), tr("Имена"));
         return;
     }
     right(238, 45, 4, INK, clocktext);
@@ -380,13 +381,13 @@ static void standby(void) {
     if (banner) sms_notice_draw();
     if (page == LOCK) {
         selection(8, 203, 224, 69, 0);
-        center(120, 230, 2, INK, "Клавиатура");
-        center(120, 254, 1, INK, unlock ? "Нажмите *" : "заблокирована");
-        soft("Откл. бл.", "", "");
+        center(120, 230, 2, INK, tr("Клавиатура"));
+        center(120, 254, 1, INK, unlock ? tr("Нажмите *") : tr("заблокирована"));
+        soft(tr("Откл. бл."), "", "");
     } else if (banner)
-        soft("Вход.", "Читать", "Скрыть");
-    else if(call_banner)soft("Журнал","Вызовы","Скрыть");
-    else soft("Актив", "Меню", "Имена");
+        soft(tr("Вход."), tr("Читать"), tr("Скрыть"));
+    else if(call_banner)soft(tr("Журнал"),tr("Вызовы"),tr("Скрыть"));
+    else soft(tr("Актив"), tr("Меню"), tr("Имена"));
 }
 static int count;
 static const char *labels[66], *title;
@@ -414,92 +415,92 @@ static void items(void) {
     }
 #define ITEM(s) labels[count++] = (s)
     if (page >= MSG && page <= NET)
-        title = apps[page - MSG];
+        title = tr(apps[page - MSG]);
     switch (page) {
     case MENU:
-        title = "Меню";
+        title = tr("Меню");
         if (SE) {
             for (int i = 0; i < 12; i++)
-                ITEM(se_names[i]);
+                ITEM(tr(se_names[i]));
         } else
             for (int i = 0; i < 9; i++)
-                ITEM(apps[i]);
+                ITEM(tr(apps[i]));
         break;
     case QUICK:
-        title = "Актив";
-        ITEM("Блок. клавиатуры");
-        ITEM("Калькулятор");
-        ITEM("Календарь");
-        ITEM("Диктофон");
-        ITEM("Яркость");
-        ITEM("Питание");
-        ITEM("Звуки");
-        ITEM("Будильник");
-        ITEM("Таймер");
-        ITEM("SIM-карты");
-        ITEM("Открытые приложения");
+        title = tr("Актив");
+        ITEM(tr("Блок. клавиатуры"));
+        ITEM(tr("Калькулятор"));
+        ITEM(tr("Календарь"));
+        ITEM(tr("Диктофон"));
+        ITEM(tr("Яркость"));
+        ITEM(tr("Питание"));
+        ITEM(tr("Звуки"));
+        ITEM(tr("Будильник"));
+        ITEM(tr("Таймер"));
+        ITEM(tr("SIM-карты"));
+        ITEM(tr("Открытые приложения"));
         ITEM(torch_label());
         break;
     case MSG:
-        ITEM("Создать сообщение");
-        ITEM("Черновики");
-        ITEM(unread ? "Входящие *" : "Входящие");
+        ITEM(tr("Создать сообщение"));
+        ITEM(tr("Черновики"));
+        ITEM(unread ? tr("Входящие *") : tr("Входящие"));
         break;
     case INBOX:
-        title = "Входящие";
+        title = tr("Входящие");
         for (int i = 0; i < mailcount; i++)
             ITEM(mailtitle[i]);
         break;
     case STK_MENU:
-        title = *stk_title && width(2, stk_title) < 212 ? stk_title : "Меню оператора";
+        title = *stk_title && width(2, stk_title) < 212 ? stk_title : tr("Меню оператора");
         for (int i = 0; i < stk_count; i++)
             ITEM(stk_items[i]);
         if (stk_kind == 33)
-            ITEM("Прочитать");
+            ITEM(tr("Прочитать"));
         break;
     case SIM_MENU:
-        title = "SIM-меню";
+        title = tr("SIM-меню");
         ITEM(slots[0].label);
         ITEM(slots[1].label);
-        ITEM("SIM1  Баланс *105#");
-        ITEM("SIM1  Запрос USSD");
-        ITEM("SIM1  Мобильная сеть");
-        ITEM("SIM1  Меню оператора");
-        ITEM("SIM1  Режим сети");
+        ITEM(tr("SIM1  Баланс *105#"));
+        ITEM(tr("SIM1  Запрос USSD"));
+        ITEM(tr("SIM1  Мобильная сеть"));
+        ITEM(tr("SIM1  Меню оператора"));
+        ITEM(tr("SIM1  Режим сети"));
         break;
     case SIM_NETWORK:
-        title = rat_pid ? "Проверка сети…" : "Сеть SIM1";
-        ITEM("Текущий режим");
-        ITEM("3G/2G для звонков");
-        ITEM("4G/3G/2G авто");
+        title = rat_pid ? tr("Проверка сети…") : tr("Сеть SIM1");
+        ITEM(tr("Текущий режим"));
+        ITEM(tr("3G/2G для звонков"));
+        ITEM(tr("4G/3G/2G авто"));
         break;
     case SPEED_KEYS:
-        title = "Быстрый набор";
+        title = tr("Быстрый набор");
         for (int i = 0; i < 9; i++) {
             int n = speed_contact[i];
             snprintf(speed_labels[i], sizeof speed_labels[i], "%d   %s", i+1,
-                     n > 0 && n <= nc ? names[n-1] : "Свободно");
+                     n > 0 && n <= nc ? names[n-1] : tr("Свободно"));
             ITEM(speed_labels[i]);
         }
         break;
     case SPEED_PICK:
-        snprintf(speed_title, sizeof speed_title, "Клавиша %d", speed_index+1);
+        snprintf(speed_title, sizeof speed_title, tr("Клавиша %d"), speed_index+1);
         title = speed_title;
         for (int i = 0; i < nc; i++) ITEM(names[i]);
-        if (speed_contact[speed_index]) ITEM("Снять назначение");
-        if (nc < 64) ITEM("Создать контакт");
+        if (speed_contact[speed_index]) ITEM(tr("Снять назначение"));
+        if (nc < 64) ITEM(tr("Создать контакт"));
         break;
     case BOOK:
-        ITEM("Добавить контакт");
+        ITEM(tr("Добавить контакт"));
         for (int i = 0; i < nc; i++)
             ITEM(names[i]);
         break;
     case LOG:
         for (int i = 0; i < 3; i++)
-            ITEM(call_groups[i]);
+            ITEM(tr(call_groups[i]));
         break;
     case HISTORY:
-        title = call_groups[log_type];
+        title = tr(call_groups[log_type]);
         for (int i = 0; i < nlog; i++)
             if (logbook[i].type == log_type) {
                 time_t stamp = logbook[i].stamp;
@@ -513,167 +514,170 @@ static void items(void) {
             }
         break;
     case CONTACT_ACTION:
-        title = "Контакт";
-        ITEM("Написать SMS");
-        ITEM("Изменить");
-        ITEM("Удалить");
-        ITEM("Копировать номер");
+        title = tr("Контакт");
+        ITEM(tr("Написать SMS"));
+        ITEM(tr("Изменить"));
+        ITEM(tr("Удалить"));
+        ITEM(tr("Копировать номер"));
         break;
     case ENTRY_ACTION:
-        title = viewtype ? "Заметка" : "Черновик";
-        ITEM("Изменить");
-        ITEM("Удалить");
-        ITEM("Копировать");
+        title = viewtype ? tr("Заметка") : tr("Черновик");
+        ITEM(tr("Изменить"));
+        ITEM(tr("Удалить"));
+        ITEM(tr("Копировать"));
         break;
     case MAIL_ACTION:
-        title = "Сообщение";
-        ITEM("Ответить");
-        ITEM("Позвонить");
-        ITEM("В контакты");
-        ITEM("Удалить");
-        ITEM("Копировать");
+        title = tr("Сообщение");
+        ITEM(tr("Ответить"));
+        ITEM(tr("Позвонить"));
+        ITEM(tr("В контакты"));
+        ITEM(tr("Удалить"));
+        ITEM(tr("Копировать"));
         break;
     case SOUNDS:
-        title = "Звуки";
+        title = tr("Звуки");
         sound_labels();
         for (int i = 0; i < 5; i++)
             ITEM(sound_rows[i]);
-        ITEM("MP3 для звонка");
-        ITEM(menu_sound&&!profile_muted()?"Звук меню вкл.":"Звук меню выкл.");
+        ITEM(tr("MP3 для звонка"));
+        ITEM(menu_sound&&!profile_muted()?tr("Звук меню вкл."):tr("Звук меню выкл."));
         break;
     case PROFILES:
-        title = "Профиль";
+        title = tr("Профиль");
         for (int i = 0; i < PROFILE_COUNT; i++)
-            ITEM(profiles[i]);
+            ITEM(tr(profiles[i]));
         break;
     case RING_LIST:
     case SMS_LIST:
-        title = page == RING_LIST ? "Мелодия звонка" : "Сигнал SMS";
+        title = page == RING_LIST ? tr("Мелодия звонка") : tr("Сигнал SMS");
         for (int i = 0; i < 3; i++)
-            ITEM(melodies[i]);
+            ITEM(tr(melodies[i]));
         if ((page == RING_LIST ? ringtone : sms_tone) == 3 ||
             (real && !access(clips[3 + (page == SMS_LIST)], R_OK)))
-            ITEM(melodies[3]);
-        ITEM("Импорт MP3…");
+            ITEM(tr(melodies[3]));
+        ITEM(tr("Импорт MP3…"));
         break;
     case DISPLAY:
-        title = "Экран";
-        snprintf(sound_rows[5], 80, "До сна: %d с", screen_time);
+        title = tr("Экран");
+        snprintf(sound_rows[5], 80, tr("До сна: %d с"), screen_time);
         if (lock_seconds)
-            snprintf(sound_rows[6], 80, "Автоблок.: %d с", lock_seconds);
+            snprintf(sound_rows[6], 80, tr("Автоблок.: %d с"), lock_seconds);
         else
-            copy_text(sound_rows[6], sizeof sound_rows[6], "Автоблок.: выкл.");
+            copy_text(sound_rows[6], sizeof sound_rows[6], tr("Автоблок.: выкл."));
         ITEM(sound_rows[5]);
         ITEM(sound_rows[6]);
-        ITEM("Обои и GIF");
-        ITEM("Яркость");
-        ITEM("Анимация иконок");
-        ITEM("Подсветка клавиш");
-        ITEM(paper_label[SLEEP_PAPER]);
-        ITEM(paper_label[BOOT_PAPER]);
+        ITEM(tr("Обои и GIF"));
+        ITEM(tr("Яркость"));
+        ITEM(tr("Анимация иконок"));
+        ITEM(tr("Подсветка клавиш"));
+        ITEM(tr(paper_label[SLEEP_PAPER]));
+        ITEM(tr(paper_label[BOOT_PAPER]));
         break;
     case SETTINGS:
-        ITEM("Темы");
-        ITEM("Яркость дисплея");
-        ITEM("Вид главного меню");
-        ITEM("Блок. клавиатуры");
-        ITEM("USB-подключение");
-        ITEM("Звуки");
-        ITEM("Экран");
-        ITEM("Память");
-        ITEM("Питание");
-        ITEM("SIM-карты");
-        ITEM("Об устройстве");
+        ITEM(tr("Темы"));
+        ITEM(tr("Яркость дисплея"));
+        ITEM(tr("Вид главного меню"));
+        ITEM(tr("Блок. клавиатуры"));
+        ITEM(tr("USB-подключение"));
+        ITEM(tr("Звуки"));
+        ITEM(tr("Экран"));
+        ITEM(tr("Память"));
+        ITEM(tr("Питание"));
+        ITEM(tr("SIM-карты"));
+        ITEM(tr("Об устройстве"));
         ITEM("Wi-Fi");
         ITEM("Bluetooth");
-        if(DEVICE_OTA)ITEM("Обновление ПО");
-        ITEM("Перенос контактов");
-        ITEM("Для разработчиков");
+        ITEM(tr("Язык меню"));
+        ITEM(tr("Дата и время"));
+        ITEM(tr("Клавиатура"));
+        if(DEVICE_OTA)ITEM(tr("Обновление ПО"));
+        ITEM(tr("Перенос контактов"));
+        ITEM(tr("Для разработчиков"));
         break;
     case DEVELOPERS:
-        title = "Для разработчиков";
+        title = tr("Для разработчиков");
         ITEM("Shell");
-        ITEM(vnc_ready ? "VNC (включён)" : "VNC");
-        ITEM("Мультитул");
+        ITEM(vnc_ready ? tr("VNC (включён)") : "VNC");
+        ITEM(tr("Мультитул"));
         break;
     case VNC_PANEL:
-        title=vnc_ready?(vnc_auth?"VNC с паролем":"VNC без пароля"):vnc_wifi?"VNC по Wi-Fi":"VNC по USB";
-        ITEM(vnc_ready?"Сменить пароль":"Вкл. с паролем");
-        ITEM("Вкл. без пароля");
-        ITEM("Выключить");
+        title=vnc_ready?(vnc_auth?tr("VNC с паролем"):tr("VNC без пароля")):vnc_wifi?tr("VNC по Wi-Fi"):tr("VNC по USB");
+        ITEM(vnc_ready?tr("Сменить пароль"):tr("Вкл. с паролем"));
+        ITEM(tr("Вкл. без пароля"));
+        ITEM(tr("Выключить"));
         ITEM(vnc_endpoint());
-        ITEM(vnc_wifi?"Перейти на USB":"Перейти на Wi-Fi");
+        ITEM(vnc_wifi?tr("Перейти на USB"):tr("Перейти на Wi-Fi"));
         break;
     case POWER_MENU:
-        title = "Питание";
-        ITEM("Выключить");
-        ITEM("Перезагрузить");
+        title = tr("Питание");
+        ITEM(tr("Выключить"));
+        ITEM(tr("Перезагрузить"));
         break;
     case USB_PANEL:
-        title = usb_worker ? "Подключение…" : usb_popup ? "USB подключён" : "Режим USB";
+        title = usb_worker ? tr("Подключение…") : usb_popup ? tr("USB подключён") : tr("Режим USB");
         usb_mode = readnum("/run/usb-mode", 0);
-        ITEM("Файлы (MTP)");
-        ITEM("USB-сеть (RNDIS)");
-        ITEM("Отладка USB (ADB)");
-        ITEM("Только зарядка");
+        ITEM(tr("Файлы (MTP)"));
+        ITEM(tr("USB-сеть (RNDIS)"));
+        ITEM(tr("Отладка USB (ADB)"));
+        ITEM(tr("Только зарядка"));
         if (!usb_popup && !access("/run/phone/.adb-trusted", F_OK))
-            ITEM("Забыть ПК ADB");
+            ITEM(tr("Забыть ПК ADB"));
         break;
     case GALLERY:
-        ITEM("Изображения");
-        ITEM("Все файлы");
-        ITEM("Обои и GIF");
-        ITEM("Записи диктофона");
-        ITEM("Камера");
-        ITEM("Видео");
-        ITEM("Снимки экрана");
+        ITEM(tr("Изображения"));
+        ITEM(tr("Все файлы"));
+        ITEM(tr("Обои и GIF"));
+        ITEM(tr("Записи диктофона"));
+        ITEM(tr("Камера"));
+        ITEM(tr("Видео"));
+        ITEM(tr("Снимки экрана"));
         break;
     case PHOTO:
-        title = "Фоновые рисунки";
+        title = tr("Фоновые рисунки");
         for (int i = 0; i < 4; i++)
-            ITEM(backgrounds[i]);
-        ITEM("Как в теме");
-        ITEM("Фото или GIF…");
+            ITEM(tr(backgrounds[i]));
+        ITEM(tr("Как в теме"));
+        ITEM(tr("Фото или GIF…"));
         break;
     case MEDIA:
-        ITEM("Диктофон");
-        ITEM("Записи диктофона");
-        ITEM("Музыка");
-        ITEM("Звуки");
-        ITEM("Галерея");
-        ITEM("Видео");
-        ITEM("FM-радио");
+        ITEM(tr("Диктофон"));
+        ITEM(tr("Записи диктофона"));
+        ITEM(tr("Музыка"));
+        ITEM(tr("Звуки"));
+        ITEM(tr("Галерея"));
+        ITEM(tr("Видео"));
+        ITEM(tr("FM-радио"));
         ITEM("Winamp");
         break;
     case ORG:
-        ITEM("Календарь");
-        ITEM("Заметки");
-        ITEM("Калькулятор");
-        ITEM("Секундомер");
+        ITEM(tr("Календарь"));
+        ITEM(tr("Заметки"));
+        ITEM(tr("Калькулятор"));
+        ITEM(tr("Секундомер"));
         clock_labels();
         ITEM(alarm_label);
         ITEM(timer_label);
         ITEM("GPS");
         ITEM(torch_label());
-        ITEM("Список дел");
+        ITEM(tr("Список дел"));
         break;
     case APPS:
-        ITEM("Калькулятор");
-        ITEM("Секундомер");
-        ITEM("Заметки");
-        ITEM("Об устройстве");
+        ITEM(tr("Калькулятор"));
+        ITEM(tr("Секундомер"));
+        ITEM(tr("Заметки"));
+        ITEM(tr("Об устройстве"));
         ITEM("Java ME");
-        ITEM("Файлы");
-        ITEM("Камера");
-        ITEM("Связь");
-        ITEM("Галерея");
+        ITEM(tr("Файлы"));
+        ITEM(tr("Камера"));
+        ITEM(tr("Связь"));
+        ITEM(tr("Галерея"));
         ITEM("MRE");
         ITEM("CT Apps");
         if (!access("/ct07-system/ct07-art/launch", X_OK)) ITEM("Android APK");
         break;
     case APP_LIBRARY:
     case APP_CATALOG:
-        title=page==APP_LIBRARY?"CT Apps":"Установка";
+        title=page==APP_LIBRARY?"CT Apps":tr("Установка");
         for(int i=0;i<PKG_COUNT;i++){
             if(!access(pkg_source(i),X_OK) && pkg_installed(i)==(page==APP_LIBRARY)){
                 pkg_rows[count]=i;
@@ -682,96 +686,96 @@ static void items(void) {
         }
         if(page==APP_LIBRARY){
             ITEM("Java ME");
-            ITEM("Файлы CT Apps");
-            ITEM("Установить…");
-        }else ITEM("Из файла JAR / CT App");
+            ITEM(tr("Файлы CT Apps"));
+            ITEM(tr("Установить…"));
+        }else ITEM(tr("Из файла JAR / CT App"));
         break;
     case APP_REMOVE:
-        title="Удалить приложение?";
+        title=tr("Удалить приложение?");
         ITEM(pkg_title(pkg_selected));
-        ITEM("Отмена");
+        ITEM(tr("Отмена"));
         break;
     case WIFI_PANEL:
         title = "Wi-Fi";
-        ITEM(wifi_pid ? "Подождите…" : wifi ? "Отключиться" : "Подключиться");
-        ITEM("Состояние сети");
-        ITEM(wifi_scanned ? "Поиск сетей…" : "Искать сети");
+        ITEM(wifi_pid ? tr("Подождите…") : wifi ? tr("Отключиться") : tr("Подключиться"));
+        ITEM(tr("Состояние сети"));
+        ITEM(wifi_scanned ? tr("Поиск сетей…") : tr("Искать сети"));
         for (int i = 0; i < profile_count; i++)
             ITEM(wifi_profiles[i]);
         break;
     case NET:
         ITEM("Wi-Fi");
-        ITEM("Состояние сети");
-        ITEM("Браузер");
-        ITEM("Связь");
-        ITEM("Мобильная сеть");
+        ITEM(tr("Состояние сети"));
+        ITEM(tr("Браузер"));
+        ITEM(tr("Связь"));
+        ITEM(tr("Мобильная сеть"));
         ITEM(vpn_tun()?"Happ VPN (TUN)":"Happ VPN");
         break;
     case HAPP:
-        title=vpn_importing?"Импорт…":vpn_stopping?"Отключение…":vpn_tun()?"Туннель активен":vpn_pid?"Запуск…":"Happ VPN";
-        ITEM(vpn_pid?"Отключить":"Включить");
+        title=vpn_importing?tr("Импорт…"):vpn_stopping?tr("Отключение…"):vpn_tun()?tr("Туннель активен"):vpn_pid?tr("Запуск…"):"Happ VPN";
+        ITEM(vpn_pid?tr("Отключить"):tr("Включить"));
         ITEM(vpn_label);
-        ITEM("Сканировать QR");
-        ITEM("Из буфера");
-        ITEM("Из файла Happ.txt");
-        ITEM("Обновить подписку");
-        ITEM("Очистить буфер");
-        ITEM("Как подключить");
+        ITEM(tr("Сканировать QR"));
+        ITEM(tr("Из буфера"));
+        ITEM(tr("Из файла Happ.txt"));
+        ITEM(tr("Обновить подписку"));
+        ITEM(tr("Очистить буфер"));
+        ITEM(tr("Как подключить"));
         break;
     case VPN_SERVERS:
-        title="Сервер VLESS";
+        title=tr("Сервер VLESS");
         for(int i=0;i<vpn_count;i++)ITEM(vpn_servers[i]);
         break;
     case BROWSER:
-        title = "Браузер";
-        ITEM("Адрес или поиск");
-        ITEM("Википедия");
+        title = tr("Браузер");
+        ITEM(tr("Адрес или поиск"));
+        ITEM(tr("Википедия"));
         ITEM("Hacker News");
-        ITEM("Поиск DuckDuckGo");
-        ITEM("Загрузки");
-        ITEM(chrome_text || access(CHROME_DIR "/chrome",X_OK) ? "Режим: текстовый" : "Режим: Chromium");
+        ITEM(tr("Поиск DuckDuckGo"));
+        ITEM(tr("Загрузки"));
+        ITEM(chrome_text || access(CHROME_DIR "/chrome",X_OK) ? tr("Режим: текстовый") : tr("Режим: Chromium"));
         if (pkg_installed(PIPE_ID)) ITEM("notPipe (YouTube)");
         break;
     case CAMERA:
-        title = "Камера";
-        ITEM("Основная камера");
-        ITEM("Фронтальная камера");
-        ITEM("Видео · основная");
-        ITEM("Видео · фронтальная");
+        title = tr("Камера");
+        ITEM(tr("Основная камера"));
+        ITEM(tr("Фронтальная камера"));
+        ITEM(tr("Видео · основная"));
+        ITEM(tr("Видео · фронтальная"));
         break;
     case RADIO:
-        title = "Связь";
+        title = tr("Связь");
         ITEM(slots[0].label);
         ITEM(slots[1].label);
         ITEM("Wi-Fi");
         ITEM("Bluetooth");
-        ITEM("Мобильная сеть");
-        ITEM("SIM-меню");
-        ITEM("Сотовый модем");
-        ITEM("USB-подключение");
+        ITEM(tr("Мобильная сеть"));
+        ITEM(tr("SIM-меню"));
+        ITEM(tr("Сотовый модем"));
+        ITEM(tr("USB-подключение"));
         ITEM("GPS");
         break;
     case OPTIONS:
-        title = "Вид гл. меню";
-        ITEM("Список");
-        ITEM("Таблица с подписями");
+        title = tr("Вид гл. меню");
+        ITEM(tr("Список"));
+        ITEM(tr("Таблица с подписями"));
         break;
     case THEME:
-        title = "Темы";
+        title = tr("Темы");
         for (int i = 0; i < 4; i++)
-            ITEM(themes[i]);
-        if (real && !access(NTH_FILE, R_OK)) ITEM("Моя тема NTH");
+            ITEM(tr(themes[i]));
+        if (real && !access(NTH_FILE, R_OK)) ITEM(tr("Моя тема NTH"));
         for (int i=0;i<nth_count;i++) ITEM(nth_labels[i]);
-        ITEM("Открыть .nth");
+        ITEM(tr("Открыть .nth"));
         break;
     case NOTEBOOK:
-        title = "Заметки";
-        ITEM("Создать заметку");
+        title = tr("Заметки");
+        ITEM(tr("Создать заметку"));
         for (int i = 0; i < nn; i++)
             ITEM(notes[i]);
         break;
     case DRAFTS:
-        title = "Черновики";
+        title = tr("Черновики");
         for (int i = 0; i < nd; i++)
             ITEM(drafts[i]);
         break;
@@ -784,7 +788,7 @@ static void menu(void) {
     if(page==ICON_MODES){motion_picker(ms);return;}
 
     if (page == MENU && grid && SE) {
-        header(se_names[sel], 0);
+        header(tr(se_names[sel]), 0);
         for (int i = 0; i < 12; i++) {
             int x = 39 + (i % 3) * 81, y = 79 + i / 3 * 60;
             if (i == sel) {
@@ -795,7 +799,7 @@ static void menu(void) {
             }
             if(i==sel)focus_icon(se_icons[i],x,y,ms,icon_mode);else icon(se_icons[i],x,y,54);
         }
-        soft("Выбрать", "", "Назад");
+        soft(tr("Выбрать"), "", tr("Назад"));
         return;
     }
     header(title, sel + 1);
@@ -806,13 +810,15 @@ static void menu(void) {
                 selection(x - 38, y, 77, 79, 1);
             if(i==sel)focus_icon(i,x,y+29,ms,icon_mode);else menu_icon(i,x,y+29,54);
             int f = 0;
-            const char *name = apps[i];
+            const char *name = tr(apps[i]);
             if (i == MEDIA - MSG)
-                name = "Медиа";
+                name = tr("Медиа");
             if (i == ORG - MSG)
-                name = "Органайз.";
+                name = tr("Органайз.");
             if (i == APPS - MSG)
-                name = "Прилож.";
+                name = tr("Прилож.");
+            if (ui_language==LANG_UK && i==0) name="Повідомл.";
+            if (ui_language==LANG_UK && i==SETTINGS-MSG) name="Налашт.";
             center(x, y + 74, f, i == sel ? INK : nth_v3() ? nth.ink : WHITE, name);
         }
     } else {
@@ -832,7 +838,7 @@ static void menu(void) {
             int x = 6;
             int idx = page == MENU       ? (SE ? se_icons[i] : i)
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17, 19}[i]
-                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12, 8, 1, 3}[i]
+                      : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12, 8, 16, 17, DEVICE_OTA?8:1, DEVICE_OTA?1:3, 3}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5, 4}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 7, 14, 20, 10, 0, 0, 18}[i]
@@ -852,6 +858,10 @@ static void menu(void) {
             }
             const char *s = labels[i];
             if (((page==SLEEP_STYLE || page==INTRO_STYLE) && i==saver_style[style_target()]) ||
+                (page == UI_LANGUAGE && i == ui_language) ||
+                (page == INPUT_LANGUAGE && i == input_language+1) ||
+                (page == KEY_DELAY && i == tap_speed) ||
+                (page == KEY_LOCK_DELAY && i<4 && lock_intervals[i] == lock_seconds) ||
                 (page == KEYPAD_LIGHT && i == keypad_mode) ||
                 (page == USB_PANEL && i < 4 && usb_modes[i] == usb_mode) || (page == PROFILES && i == profile) || (page == RING_LIST && i == ringtone) ||
                 (page == SMS_LIST && i == sms_tone) ||
@@ -872,25 +882,25 @@ static void menu(void) {
             text(x, y + 28, width(1, s) > 222 - x ? 0 : 1, i == sel && !SE ? INK : WHITE, s);
         }
         if (!count)
-            center(120,152,1,WHITE,page==INBOX?"Нет входящих SMS":
-                   page==DRAFTS?"Нет черновиков":page==HISTORY?"Нет вызовов":"Нет записей");
+            center(120,152,1,WHITE,page==INBOX?tr("Нет входящих SMS"):
+                   page==DRAFTS?tr("Нет черновиков"):page==HISTORY?tr("Нет вызовов"):tr("Нет записей"));
         if (count > 5) {
             box(234, 51, 3, 233, WHITE, 90);
             box(233, 51 + sel * 233 / count, 5, 233 / count, WHITE, 255);
         }
     }
-    soft(page == MENU                            ? "Функции"
-         : page == RING_LIST || page == SMS_LIST ? "Слушать"
+    soft(page == MENU                            ? tr("Функции")
+         : page == RING_LIST || page == SMS_LIST ? tr("Слушать")
                                                  : "",
-         count ? "Выбрать" : "", page == MENU ? "Выйти" : "Назад");
+         count ? tr("Выбрать") : "", page == MENU ? tr("Выйти") : tr("Назад"));
 }
 static char calc[20] = "0", op;
 static double acc;
 static int fresh = 1;
 static void calendar(void) {
     char b[80];
-    snprintf(b, sizeof b, "%s %d", months[month], year);
-    header("Календарь", 0);
+    snprintf(b, sizeof b, "%s %d", tr(months[month]), year);
+    header(tr("Календарь"), 0);
     center(120, 72, 2, WHITE, b);
     struct tm t = {.tm_year = year - 1900, .tm_mon = month, .tm_mday = 1, .tm_hour = 12};
     mktime(&t);
@@ -900,7 +910,7 @@ static void calendar(void) {
     mktime(&t);
     selection(4, 82, 232, 199, 0);
     for (int i = 0; i < 7; i++)
-        center(21 + 33 * i, 103, 1, i < 5 ? INK : 0xa0392c, days[(i + 1) % 7]);
+        center(21 + 33 * i, 103, 1, i < 5 ? INK : 0xa0392c, tr(days[(i + 1) % 7]));
     for (int i = 0; i < t.tm_mday; i++) {
         int x = 21 + 33 * ((shift + i) % 7), y = 131 + 28 * ((shift + i) / 7);
         int here = i + 1 == day && month == today.tm_mon && year == today.tm_year + 1900;
@@ -909,7 +919,7 @@ static void calendar(void) {
         snprintf(b, sizeof b, "%d", i + 1);
         center(x, y, 1, here ? WHITE : INK, b);
     }
-    soft("", "Сегодня", "Назад");
+    soft("", tr("Сегодня"), tr("Назад"));
 }
 #include "telephone.h"
 #include "identity.h"
@@ -948,22 +958,22 @@ static void render(void) {
         return;
     }
     if (page == STK_CONFIRM && !phone_state) {
-        header("Команда SIM1", 0);
+        header(tr("Команда SIM1"), 0);
         selection(4, 76, 232, 175, 0);
         if (depth)
             wrap(stk_items[stack[depth - 1][1]], 107, 1, 168, 215, INK);
-        center(120, 207, 1, INK, "Возможна оплата");
-        soft("", "Да", "Назад");
+        center(120, 207, 1, INK, tr("Возможна оплата"));
+        soft("", tr("Да"), tr("Назад"));
         return;
     }
     if ((page == USSD_CHECK || page == USSD_WAIT) && !phone_state) {
-        header("Запрос USSD", 0);
+        header(tr("Запрос USSD"), 0);
         selection(4, 77, 232, 153, 0);
         center(120, 119, width(2, number) > 216 ? 1 : 2, INK, number);
-        center(120, 160, 1, INK, page == USSD_WAIT ? "Ожидание сети…" : "Запрос через SIM1");
+        center(120, 160, 1, INK, page == USSD_WAIT ? tr("Ожидание сети…") : tr("Запрос через SIM1"));
         if (page == USSD_CHECK)
-            center(120, 192, 1, INK, "Возможна оплата");
-        soft("", page == USSD_CHECK ? "Да" : "", "Отмена");
+            center(120, 192, 1, INK, tr("Возможна оплата"));
+        soft("", page == USSD_CHECK ? tr("Да") : "", tr("Отмена"));
         return;
     }
     if (phone_state || page == DIAL_CONFIRM) {
@@ -998,65 +1008,65 @@ static void render(void) {
         break;
     case REMOVE:
     case PICK_RING:
-        header(page == REMOVE ? "Удалить?" : import_sms ? "Сигнал SMS" : "Мелодия звонка", 0);
+        header(page == REMOVE ? tr("Удалить?") : import_sms ? tr("Сигнал SMS") : tr("Мелодия звонка"), 0);
         selection(4, 83, 232, 146, 0);
-        wrap(page == PICK_RING  ? (import_sms ? "Использовать этот MP3 для SMS?" : "Использовать этот MP3 для звонков?")
-             : remove_type == 1 ? "Удалить контакт?"
-             : remove_type == 2 ? "Удалить заметку?"
-             : remove_type == 3 ? "Удалить черновик?"
-                                : "Удалить SMS?",
+        wrap(page == PICK_RING  ? (import_sms ? tr("Использовать этот MP3 для SMS?") : tr("Использовать этот MP3 для звонков?"))
+             : remove_type == 1 ? tr("Удалить контакт?")
+             : remove_type == 2 ? tr("Удалить заметку?")
+             : remove_type == 3 ? tr("Удалить черновик?")
+                                : tr("Удалить SMS?"),
              120, 1, 206, 214, INK);
-        soft("", "Да", "Отмена");
+        soft("", tr("Да"), tr("Отмена"));
         break;
     case LIGHT:
-        header("Яркость", 0);
+        header(tr("Яркость"), 0);
         snprintf(b, sizeof b, "%d%%", brightness);
         center(120, 120, 4, WHITE, b);
         for (int i = 0; i < 10; i++)
             box(21 + i * 20, 165 - i * 4, 17, 18 + i * 4, i < brightness / 10 ? WHITE : INK, 205);
-        center(120, 226, 1, INK, "←   Изменить   →");
-        soft("", "Готово", "Назад");
+        center(120, 226, 1, INK, tr("←   Изменить   →"));
+        soft("", tr("Готово"), tr("Назад"));
         break;
     case INFO:
     case POWER_OFF:
     case RESTART:
-        header(page == INFO ? "Информация" : page == POWER_OFF ? "Выключение" : "Перезагрузка", 0);
+        header(page == INFO ? tr("Информация") : page == POWER_OFF ? tr("Выключение") : tr("Перезагрузка"), 0);
         selection(4, 83, 232, 146, 0);
-        wrap(page == INFO ? notice : page == POWER_OFF ? "Выключить телефон?\nОтключите зарядку." : "Перезагрузить телефон?", 114, 1, 214, 220, INK);
-        soft("", page == INFO ? "ОК" : "Да", page == INFO ? "Назад" : "Нет");
+        wrap(page == INFO ? notice : page == POWER_OFF ? tr("Выключить телефон?\nОтключите зарядку.") : tr("Перезагрузить телефон?"), 114, 1, 214, 220, INK);
+        soft("", page == INFO ? tr("ОК") : tr("Да"), page == INFO ? tr("Назад") : tr("Нет"));
         break;
     case NUMBER:
     case CARD:
-        header(page == NUMBER ? "Набор номера" : "Контакт", 0);
+        header(page == NUMBER ? tr("Набор номера") : tr("Контакт"), 0);
         if (page == CARD)
             center(120, 80, width(2, names[chosen]) > 224 ? 0 : 2, WHITE, names[chosen]);
         selection(4, 96, 232, 126, 0);
         wrap(page == CARD ? numbers[chosen] : number, 134, 3, 210, 216, INK);
-        soft(page == NUMBER ? "Сохр." : "Ещё",
-             page == NUMBER && ussd_valid(number) ? "USSD" : "Вызов",
-             page == NUMBER && *number ? "Стереть" : "Назад");
+        soft(page == NUMBER ? tr("Сохр.") : tr("Ещё"),
+             page == NUMBER && ussd_valid(number) ? "USSD" : tr("Вызов"),
+             page == NUMBER && *number ? tr("Стереть") : tr("Назад"));
         break;
     case SMS_TO:
     case SMS_CONFIRM:
     case SMS_WAIT:
-        header(page == SMS_TO     ? "Получатель"
-               : page == SMS_WAIT ? "Отправка SMS"
-                                  : "Отправить SMS?",
+        header(page == SMS_TO     ? tr("Получатель")
+               : page == SMS_WAIT ? tr("Отправка SMS")
+                                  : tr("Отправить SMS?"),
                0);
         selection(4, 64, 232, 189, 0);
         center(120, 101, width(2, message.number) > 215 ? 1 : 2, INK,
-               *message.number ? message.number : "Номер телефона");
+               *message.number ? message.number : tr("Номер телефона"));
         if (page == SMS_TO) {
-            center(120, 154, 1, INK, "*  ввести +");
-            center(120, 188, 1, INK, "От 7 до 15 цифр");
-            soft("", "Далее", *message.number ? "Стереть" : "Назад");
+            center(120, 154, 1, INK, tr("*  ввести +"));
+            center(120, 188, 1, INK, tr("От 7 до 15 цифр"));
+            soft("", tr("Далее"), *message.number ? tr("Стереть") : tr("Назад"));
         } else if (page == SMS_CONFIRM) {
-            center(120, 145, 1, INK, "1 SMS по тарифу SIM");
-            center(120, 184, 1, INK, "Зелёная кнопка");
-            center(120, 206, 1, INK, "для отправки");
-            soft("", "", "Отмена");
+            center(120, 145, 1, INK, tr("1 SMS по тарифу SIM"));
+            center(120, 184, 1, INK, tr("Зелёная кнопка"));
+            center(120, 206, 1, INK, tr("для отправки"));
+            soft("", "", tr("Отмена"));
         } else
-            center(120, 161, 1, INK, "Ожидание сети…");
+            center(120, 161, 1, INK, tr("Ожидание сети…"));
         break;
     case EDITOR:
     case VIEW: {
@@ -1073,19 +1083,19 @@ static void render(void) {
             }
             s = hidden;
         }
-        header(edit       ? (editing == EDIT_TODO ? "Дело"
+        header(edit       ? (editing == EDIT_TODO ? tr("Дело")
                              : editing==10 ? client_data+1
-                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?(client_mode=='H'?"Личное QMS":reply_fd>=0?"Ответ + фото":"Ответ в теме"):"Сообщение")
-                             : editing == 8 ? "Пароль VNC"
-                             : editing == 5   ? "Пароль Wi-Fi"
-                             : editing == 7   ? "Текст для сайта"
-                             : editing == 4   ? (web_search ? "Поиск" : "Адрес / поиск")
-                             : editing == 2 ? "Имя"
-                             : editing == 3 ? "Номер"
-                             : editing      ? "Заметка"
-                                            : "Сообщение")
-               : viewtype ? "Заметка"
-                          : "Черновик",
+                             : editing==9 ? (client_mode=='M'?tr("Поиск трека"):client_id==0?(client_mode=='H'?tr("Личное QMS"):reply_fd>=0?tr("Ответ + фото"):tr("Ответ в теме")):tr("Сообщение"))
+                             : editing == 8 ? tr("Пароль VNC")
+                             : editing == 5   ? tr("Пароль Wi-Fi")
+                             : editing == 7   ? tr("Текст для сайта")
+                             : editing == 4   ? (web_search ? tr("Поиск") : tr("Адрес / поиск"))
+                             : editing == 2 ? tr("Имя")
+                             : editing == 3 ? tr("Номер")
+                             : editing      ? tr("Заметка")
+                                            : tr("Сообщение"))
+               : viewtype ? tr("Заметка")
+                          : tr("Черновик"),
                0);
         if (edit)
             right(235, 43, 1, WHITE, modes[mode]);
@@ -1106,7 +1116,7 @@ static void render(void) {
         snprintf(b, sizeof b, edit && !editing ? "%d/70" : "%d", count);
         right(226, 263, 0, INK, b);
         if (edit && editing != 3)
-            text(12, 263, 0, INK, "* Знаки    # Язык");
+            text(12, 263, 0, INK, tr("* Знаки    # Язык"));
         int x = 12, y = 80;
         if(edit){
             const char *rows[9]={s};
@@ -1134,28 +1144,28 @@ static void render(void) {
         if (edit)
             box(x, y - 15, 2, 18, 0x004fb6, 255);
         if (!edit)
-            soft("Ещё", viewtype ? "ОК" : "SMS", "Назад");
+            soft(tr("Ещё"), viewtype ? tr("ОК") : "SMS", tr("Назад"));
         else if (!editing)
-            soft("SMS", edit ? "Сохр." : "ОК", edit && *entry ? "Стереть" : "Назад");
+            soft("SMS", edit ? tr("Сохр.") : tr("ОК"), edit && *entry ? tr("Стереть") : tr("Назад"));
         else
-            soft(edit && editing == 4 ? "Открыть"
-                 : edit               ? "Сохр."
+            soft(edit && editing == 4 ? tr("Открыть")
+                 : edit               ? tr("Сохр.")
                                       : "",
-                 edit ? (editing==9 ? (client_mode=='M'?"Искать":reply_fd>=0?"Далее":"Отправ.") : editing == 2 && !number[0] ? "Далее" : "Готово") : "ОК",
-                 edit && *entry ? "Стереть" : "Назад");
+                 edit ? (editing==9 ? (client_mode=='M'?tr("Искать"):reply_fd>=0?tr("Далее"):tr("Отправ.")) : editing == 2 && !number[0] ? tr("Далее") : tr("Готово")) : tr("ОК"),
+                 edit && *entry ? tr("Стереть") : tr("Назад"));
         break;
     }
     case WATCH: {
         int64_t ms = elapsed + (started ? tick - started : 0);
-        header("Секундомер", 0);
+        header(tr("Секундомер"), 0);
         snprintf(b, sizeof b, "%02lld:%02lld.%01lld", (long long)ms / 60000,
                  (long long)ms / 1000 % 60, (long long)ms / 100 % 10);
         center(120, 166, 4, WHITE, b);
-        soft("Сброс", started ? "Стоп" : "Старт", "Назад");
+        soft(tr("Сброс"), started ? tr("Стоп") : tr("Старт"), tr("Назад"));
         break;
     }
     case CALC:
-        header("Калькулятор", 0);
+        header(tr("Калькулятор"), 0);
         selection(4, 65, 232, 74, 0);
         if (op) {
             snprintf(b, sizeof b, "%.8g %c", acc, op);
@@ -1165,23 +1175,23 @@ static void render(void) {
         center(120, 177, 3, WHITE, "↑  +");
         center(120, 204, 3, WHITE, "←  *       /  →");
         center(120, 231, 3, WHITE, "↓  −");
-        center(120, 267, 0, INK, "*  запятая       #  знак");
-        soft("Сброс", "=", "Назад");
+        center(120, 267, 0, INK, tr("*  запятая       #  знак"));
+        soft(tr("Сброс"), "=", tr("Назад"));
         break;
     case AUDIO:
         if (play_fd >= 0) {
             player_screen();
             break;
         }
-        header(job == 3 ? "Музыка" : "Диктофон", 0);
+        header(job == 3 ? tr("Музыка") : tr("Диктофон"), 0);
         icon(5, 120, 120, 64);
-        center(120, 183, 2, WHITE, job == 1 ? "Идёт запись…" : "Воспроизведение");
-        center(120, 215, 1, WHITE, job == 3 ? "Аудио" : wired_headphones == JACK_HEADSET ? "Микр. гарнитуры" : "До 30 секунд");
+        center(120, 183, 2, WHITE, job == 1 ? tr("Идёт запись…") : tr("Воспроизведение"));
+        center(120, 215, 1, WHITE, job == 3 ? tr("Аудио") : wired_headphones == JACK_HEADSET ? tr("Микр. гарнитуры") : tr("До 30 секунд"));
         if (job != 1) {
-            snprintf(b, sizeof b, "←  Громкость %d / 5  →", level);
+            snprintf(b, sizeof b, tr("←  Громкость %d / 5  →"), level);
             center(120, 253, 1, WHITE, b);
         }
-        soft("", "Стоп", "Назад");
+        soft("", tr("Стоп"), tr("Назад"));
         break;
     default:
         menu();
@@ -1259,6 +1269,7 @@ static void save(void) {
     if (!f)
         return;
     fprintf(f, "S\t%d\t%d\t%d\n", theme, brightness, grid);
+    fprintf(f,"L\t%d %d %d %d\n",ui_language,input_language,tap_speed,manual_clock);
     fprintf(f,"K\t%d\n",menu_sound);
     fprintf(f,"I\t%s\n",motion_ids[icon_mode]);
     fprintf(f, "B\t%d\n", keypad_seconds[keypad_mode]);
@@ -1286,6 +1297,7 @@ static void load(void) {
     char b[512];
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
+        if (!strncmp(b,"L\t",2)){load_preferences(b+2);continue;}
         if (!strncmp(b,"Z\t",2)){
             int a,bstyle;
             if(sscanf(b+2,"%d%d",&a,&bstyle)==2 && (unsigned)a<STYLE_COUNT && (unsigned)bstyle<STYLE_COUNT){
@@ -1341,7 +1353,7 @@ static void edit(int type) {
     replace_entry = -1;
     *prefill = 0;
     editing = type;
-    mode = type == 3 ? 4 : type == 2 ? 1 : 0;
+    mode = type == 3 ? 4 : default_mode(type == 2);
     *entry = 0;
     lastkey = -1;
     go(EDITOR);
@@ -1361,7 +1373,7 @@ static void finish(void) {
     if (editing == EDIT_TODO) { todo_finish(); return; }
     if (editing == 5) {
         if (!physical_key || !real) return;
-        if (strlen(entry)<8 || strlen(entry)>63) { info("Пароль от 8 до 63 байт"); return; }
+        if (strlen(entry)<8 || strlen(entry)>63) { info(tr("Пароль от 8 до 63 байт")); return; }
         back();
         wifi_join_new();
         return;
@@ -1369,12 +1381,12 @@ static void finish(void) {
     if (editing == 8) {
         if (!physical_key || !real) return;
         if (strlen(entry)>8 || strspn(entry,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=strlen(entry)) {
-            info("До 8 знаков: латиница или цифры");return;
+            info(tr("До 8 знаков: латиница или цифры"));return;
         }
         int ok=vnc_begin(entry);
         explicit_bzero(entry,sizeof entry);
         back();
-        if(!ok)info("Ошибка запуска VNC");
+        if(!ok)info(tr("Ошибка запуска VNC"));
         return;
     }
     if (editing==9||editing==10) {
@@ -1397,11 +1409,11 @@ static void finish(void) {
     }
     if (editing == 2) {
         if (nc == 64 && replace_entry < 0) {
-            info("Память заполнена");
+            info(tr("Память заполнена"));
             return;
         }
         if (!copy_text(tmpname, sizeof tmpname, entry)) {
-            info("Слишком длинное имя");
+            info(tr("Слишком длинное имя"));
             return;
         }
         if (!*number) {
@@ -1417,12 +1429,12 @@ static void finish(void) {
     if (editing >= 2) {
         int binding = depth && stack[depth-1][0] == SPEED_PICK;
         if (binding && !voice_number(entry)) {
-            info("Нужно от 3 до 15 цифр. С + от 7");
+            info(tr("Нужно от 3 до 15 цифр. С + от 7"));
             return;
         }
         int pos = replace_entry < 0 ? nc : replace_entry;
         if (pos >= 64 || !copy_text(numbers[pos], sizeof numbers[pos], editing == 2 ? number : entry)) {
-            info("Номер не помещается");
+            info(tr("Номер не помещается"));
             return;
         }
         copy_text(names[pos], sizeof names[pos], tmpname);
@@ -1434,18 +1446,18 @@ static void finish(void) {
             speed_contact[speed_index] = pos+1;
             back();
         }
-        info(binding ? "Клавиша назначена" : "Контакт сохранён");
+        info(binding ? tr("Клавиша назначена") : tr("Контакт сохранён"));
     } else {
         int *n = editing ? &nn : &nd;
         if (*n >= 24 && replace_entry < 0) {
-            info("Память заполнена");
+            info(tr("Память заполнена"));
             return;
         }
         int pos = replace_entry < 0 ? (*n)++ : replace_entry;
         if (editing) copy_text(notes[pos], sizeof notes[pos], entry);
         else copy_text(drafts[pos], sizeof drafts[pos], entry);
         back();
-        info(editing ? "Заметка сохранена" : "Сохранено в черновиках.");
+        info(editing ? tr("Заметка сохранена") : tr("Сохранено в черновиках."));
     }
     save();
 }
@@ -1465,7 +1477,10 @@ static void tapkey(int d) {
         {" 0", "./:-_?!@1", "АБВГ2", "ДЕЁЖЗ3", "ИЙКЛ4", "МНОП5", "РСТУ6", "ФХЦЧ7", "ШЩЪЫ8",
          "ЬЭЮЯ9"},
         {" 0", "./:-_?!@1", "abc2", "def3", "ghi4", "jkl5", "mno6", "pqrs7", "tuv8", "wxyz9"},
-        {" 0", "./:-_?!@1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9"}};
+        {" 0", "./:-_?!@1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9"},
+        {0},
+        {" 0", "./:-_?!@1", "абвгґ2", "деєжз3", "иіїйкл4", "мноп5", "рсту6", "фхцч7", "шщь8", "юя'9"},
+        {" 0", "./:-_?!@1", "АБВГҐ2", "ДЕЄЖЗ3", "ИІЇЙКЛ4", "МНОП5", "РСТУ6", "ФХЦЧ7", "ШЩЬ8", "ЮЯ'9"}};
     char num[2] = {'0' + d, 0};
     const char *a = mode == 4 ? num : map[mode][d], *s = a;
     if (lastkey == d && tick < deadline && mode != 4) {
@@ -1494,21 +1509,21 @@ static void tapkey(int d) {
     }
     strncat(entry, s, p - s);
     lastkey = d;
-    deadline = tick + 700;
+    deadline = tick + tap_ms[tap_speed];
 }
 #include "recorder.h"
 static void sound(int kind) {
     if (!real) {
-        info("Только на CT07");
+        info(tr("Только на CT07"));
         return;
     }
     if (kind == 1 && (audio_pid || fm_pid)) {
-        info("Остановите плеер или FM");
+        info(tr("Остановите плеер или FM"));
         return;
     }
     int dir=prepare_recordings();
     if (dir<0) {
-        info("Нет доступа к записям");
+        info(tr("Нет доступа к записям"));
         return;
     }
     if (kind==2) {
@@ -1517,7 +1532,7 @@ static void sound(int kind) {
         return;
     }
     if (!recording_begin(dir,time(NULL))) {
-        info("Нет места для записи");
+        info(tr("Нет места для записи"));
         return;
     }
     tone_stop();
@@ -1530,7 +1545,7 @@ static void sound(int kind) {
     }
     if (p<0) {
         recording_finish(0);
-        info("Ошибка запуска");
+        info(tr("Ошибка запуска"));
         return;
     }
     busy_audio_stop=0;
@@ -1577,12 +1592,12 @@ static void stopped(int status) {
             }
         }
         if (!ok && was_player)
-            info(WIFEXITED(status) && WEXITSTATUS(status) == 3 ? "Ошибка вывода звука" :
-                 WIFEXITED(status) && WEXITSTATUS(status) == 4 ? "Ошибка плеера" :
-                 "Формат не поддержан");
-        else if (!ok) info("Ошибка аудио");
+            info(WIFEXITED(status) && WEXITSTATUS(status) == 3 ? tr("Ошибка вывода звука") :
+                 WIFEXITED(status) && WEXITSTATUS(status) == 4 ? tr("Ошибка плеера") :
+                 tr("Формат не поддержан"));
+        else if (!ok) info(tr("Ошибка аудио"));
         else if (job==1) info(access("/run/internal-ready",F_OK) ?
-                              "Запись сохранена" : "Сохранено в E:/Recordings");
+                              tr("Запись сохранена") : tr("Сохранено в E:/Recordings"));
     }
     job=0;
 }
@@ -1597,13 +1612,13 @@ static void stop_song(void) {
 }
 static void play_file(int fd, const char *name, int mp3, int video, int wav, int use_amp) {
     if (fm_pid) {
-        info("Сначала выключите FM");
+        info(tr("Сначала выключите FM"));
         return;
     }
     stop_song();
     tone_stop();
     if (audio_pid) {
-        info("Аудио занято");
+        info(tr("Аудио занято"));
         return;
     }
     pid_t p;
@@ -1624,11 +1639,11 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
             _exit(127);
         }
     } else {
-        info("Установите плеер");
+        info(tr("Установите плеер"));
         return;
     }
     if (p < 0) {
-        info("Ошибка запуска");
+        info(tr("Ошибка запуска"));
         return;
     }
     winamp = use_amp && !video && play_fd >= 0;
@@ -1660,13 +1675,14 @@ static void extras_render(void) {
         picture();
         if (page == JAVA && android_app) mouse_draw();
     } else
-        center(120, 144, 2, WHITE, android_app == 2 ? "Запуск notPipe…" :
-               android_app ? "Запуск Android…" : mre_app ? "Запуск MRE…" : "Запуск Java…");
+        center(120, 144, 2, WHITE, android_app == 2 ? tr("Запуск notPipe…") :
+               android_app ? tr("Запуск Android…") : mre_app ? tr("Запуск MRE…") : tr("Запуск Java…"));
 }
 #include "actions.h"
 #include "usb.h"
 #include "contacts-vcf.h"
 #include "update-ui.h"
+#include "regional-settings.h"
 static void pick_speed(int index) {
     speed_index = index;
     go(SPEED_PICK);
@@ -1676,7 +1692,7 @@ static void show_mail(int index) {
     char *body = mail_body(&inbox[index]);
     if (!body) {
         back();
-        info("SMS не найдено");
+        info(tr("SMS не найдено"));
         return;
     }
     opened_mail = index;
@@ -1788,7 +1804,7 @@ static void selectitem(void) {
         else if (load_stk())
             go(STK_MENU);
         else
-            info("SIM не передала\nменю оператора");
+            info(tr("SIM не передала\nменю оператора"));
         break;
     case MSG:
         if (sel == 2)
@@ -1808,13 +1824,13 @@ static void selectitem(void) {
             break;
         }
         if (sel<nc && !voice_number(numbers[sel])) {
-            info("Нужно от 3 до 15 цифр. С + от 7");
+            info(tr("Нужно от 3 до 15 цифр. С + от 7"));
             break;
         }
         speed_contact[speed_index] = sel<nc ? sel+1 : 0;
         save();
         back();
-        info(speed_contact[speed_index] ? "Клавиша назначена" : "Назначение снято");
+        info(speed_contact[speed_index] ? tr("Клавиша назначена") : tr("Назначение снято"));
         break;
     case BOOK:
         if (!sel) {
@@ -1833,7 +1849,7 @@ static void selectitem(void) {
     case HISTORY: {
         const char *num = logbook[log_index[sel]].num;
         if (!*num)
-            info("Номер скрыт");
+            info(tr("Номер скрыт"));
         else {
             copy_text(number, sizeof number, num);
             go(NUMBER);
@@ -1855,15 +1871,15 @@ static void selectitem(void) {
     case VNC_PANEL:
         if(sel==3){
             if(vnc_wifi)info(vnc_endpoint());
-            else info("На ПК: adb forward\ntcp:5900 tcp:5900\nVNC: 127.0.0.1\nПорт 5900");
+            else info(tr("На ПК: adb forward\ntcp:5900 tcp:5900\nVNC: 127.0.0.1\nПорт 5900"));
         }
         else if (!real || !physical_key) break;
         else if(sel==4){vnc_stop();vnc_wifi=!vnc_wifi;sel=0;}
         else if(sel==2) vnc_stop();
-        else if(vnc_wifi && !wlan_address(vnc_addr)) info("Подключитесь к Wi-Fi");
-        else if(!vnc_wifi && readnum("/run/usb-mode",0)!=4) info("Выберите режим ADB");
+        else if(vnc_wifi && !wlan_address(vnc_addr)) info(tr("Подключитесь к Wi-Fi"));
+        else if(!vnc_wifi && readnum("/run/usb-mode",0)!=4) info(tr("Выберите режим ADB"));
         else if(sel==0){edit(8);mode=2;}
-        else if(!vnc_begin(""))info("Ошибка запуска VNC");
+        else if(!vnc_begin(""))info(tr("Ошибка запуска VNC"));
         break;
     case DEVELOPERS:
         if(sel==2){go(MULTITOOL);tool_open(TOOL_WIFI);}
@@ -1871,7 +1887,10 @@ static void selectitem(void) {
         break;
     case SETTINGS:
         if(sel==count-1)go(DEVELOPERS);
-        else if(sel>=13)go(sel==13 && DEVICE_OTA?UPDATES:TRANSFER);
+        else if(sel>=16)go(sel==16 && DEVICE_OTA?UPDATES:TRANSFER);
+        else if(sel==13){go(UI_LANGUAGE);sel=ui_language;}
+        else if(sel==14)go(DATE_TIME);
+        else if(sel==15)go(KEYBOARD_PREFS);
         else if (sel == 7)
             storage_info();
         else if (sel == 11) {
@@ -1897,12 +1916,12 @@ static void selectitem(void) {
         } else if (sel == 3)
             go(VOLUME);
         else if (sel == 4) {
-            if(profile_muted()){info("Вибрация задана профилем");break;}
+            if(profile_muted()){info(tr("Вибрация задана профилем"));break;}
             vibration = !vibration;
             save();
             if (vibration)
                 vibrate(150);
-        } else if (sel==6){if(profile_muted())info("Звук отключён профилем");else{menu_sound=!menu_sound;save();}}
+        } else if (sel==6)toggle_menu_sound();
         else { import_sms = 0; browse(4); }
         break;
     case PROFILES:
@@ -1985,7 +2004,7 @@ static void selectitem(void) {
     case ORG:
         if (sel == 8) {
             if (todo_read()) go(TODO_LIST);
-            else info("Не удалось открыть список");
+            else info(tr("Не удалось открыть список"));
         } else if (sel == 7)
             torch_toggle();
         else
@@ -2009,9 +2028,9 @@ static void selectitem(void) {
         else if(sel==count-3)browse(2);
         else if(real && physical_key){
             int id=pkg_rows[sel];
-            if(!pkg_installed(id))info("Приложение недоступно");
+            if(!pkg_installed(id))info(tr("Приложение недоступно"));
             else if(id!=PIPE_ID)client_start(id);
-            else if(audio_pid)info("Остановите музыку");
+            else if(audio_pid)info(tr("Остановите музыку"));
             else launch_vm(2);
         }
         break;
@@ -2019,11 +2038,11 @@ static void selectitem(void) {
         if(sel==count-1)browse(13);
         else if(real && physical_key){
             int id=pkg_rows[sel];
-            if(!pkg_install(id))info("Ошибка установки");
+            if(!pkg_install(id))info(tr("Ошибка установки"));
             else{
                 back();items();
                 for(int i=0;i<count-3;i++)if(pkg_rows[i]==id)sel=i;
-                info("Установлено");
+                info(tr("Установлено"));
             }
         }
         break;
@@ -2032,7 +2051,7 @@ static void selectitem(void) {
         else if(real && physical_key){
             int ok=pkg_installed(pkg_selected) && !unlink(pkg_entry(pkg_selected));
             back();
-            info(ok?"Удалено\nДанные сохранены":"Не удалось удалить");
+            info(ok?tr("Удалено\nДанные сохранены"):tr("Не удалось удалить"));
         }
         break;
     case VPN_SERVERS: {
@@ -2044,20 +2063,20 @@ static void selectitem(void) {
         break;
     }
     case HAPP:
-        if(sel==7)info("QR, буфер или файл\nE:/Downloads/Happ.txt\nСсылка HTTPS или VLESS.\nИмпорт заменит профиль.");
+        if(sel==7)info(tr("QR, буфер или файл\nE:/Downloads/Happ.txt\nСсылка HTTPS или VLESS.\nИмпорт заменит профиль."));
         else if(!real || !physical_key || vpn_importing || vpn_stopping)break;
-        else if(sel==6){clip_clear();info("Буфер очищен");}
-        else if(sel && vpn_pid)info("Отключите VPN");
+        else if(sel==6){clip_clear();info(tr("Буфер очищен"));}
+        else if(sel && vpn_pid)info(tr("Отключите VPN"));
         else if(sel==1){
             vpn_list();
-            if(!vpn_count)info("Сначала импортируйте подписку или VLESS");
+            if(!vpn_count)info(tr("Сначала импортируйте подписку или VLESS"));
             else{go(VPN_SERVERS);sel=vpn_selected;}
         } else if(sel==2){
             video_mode=0;
             if(camera_begin(0))go(VIEWFINDER);
-            else info("Камера занята");
+            else info(tr("Камера занята"));
         } else if(sel==3){
-            if(!*clipboard)info("Буфер пуст");
+            if(!*clipboard)info(tr("Буфер пуст"));
             else vpn_start("paste",clipboard,strlen(clipboard));
         } else if(sel==4)vpn_start("import",NULL,0);
         else if(sel==5)vpn_start("refresh",NULL,0);
@@ -2093,10 +2112,10 @@ static void selectitem(void) {
     case BROWSER:
         hist = 0;
         if (sel == 6) {
-            if(audio_pid) info("Остановите музыку");
+            if(audio_pid) info(tr("Остановите музыку"));
             else if(real && physical_key) launch_vm(2);
         } else if (sel == 5) {
-            if (access(CHROME_DIR "/chrome",X_OK)) info("Chromium не установлен");
+            if (access(CHROME_DIR "/chrome",X_OK)) info(tr("Chromium не установлен"));
             else chrome_text=!chrome_text;
         } else if (sel == 4)
             browse(9);
@@ -2111,7 +2130,7 @@ static void selectitem(void) {
         if (!real || camera_begin(sel & 1))
             go(VIEWFINDER);
         else
-            info("Камера занята");
+            info(tr("Камера занята"));
         break;
     case RADIO:
         if (sel < 2)
@@ -2134,7 +2153,7 @@ static void selectitem(void) {
         else {
             cellular();
             char detail[240];
-            snprintf(detail, sizeof detail, "Модем MD1  %d\n%s\nCSQ %d   REG %d\n%s\nCSQ %d   REG %d",
+            snprintf(detail, sizeof detail, tr("Модем MD1  %d\n%s\nCSQ %d   REG %d\n%s\nCSQ %d   REG %d"),
                      live_md(), slots[0].label, slots[0].csq, slots[0].reg,
                      slots[1].label, slots[1].csq, slots[1].reg);
             info(detail);
@@ -2152,7 +2171,7 @@ static void selectitem(void) {
             int index=sel-4-(!access(NTH_FILE,R_OK));
             if (index >= 0 && index < nth_count) {
                 int fd=nth_open(index);
-                if (fd<0) info("Тема недоступна");
+                if (fd<0) info(tr("Тема недоступна"));
                 else {import_nth(fd); close(fd);}
             } else browse(5);
             break;
@@ -2224,7 +2243,7 @@ static void calculate(char key) {
     if (op && !fresh) {
         if (op == '/' && v == 0) {
             calculate('l');
-            info("Деление на ноль");
+            info(tr("Деление на ноль"));
             return;
         }
         v = op == '+' ? acc + v : op == '-' ? acc - v : op == '*' ? acc * v : acc / v;
@@ -2281,8 +2300,8 @@ static void volume_press_key(char k) { volume_key(k, key_direction(k)); }
 static void clock_press(char k) { clock_key(k, k >= '0' && k <= '9' ? k - '0' : -1); }
 
 static void keypad_items(void) {
-    title = "Подсветка клавиш";
-    for (int i = 0; i < KEYPAD_CHOICES; i++) labels[count++] = keypad_labels[i];
+    title = tr("Подсветка клавиш");
+    for (int i = 0; i < KEYPAD_CHOICES; i++) labels[count++] = tr(keypad_labels[i]);
 }
 static void keypad_select(void) {
     keypad_mode = sel;
@@ -2291,7 +2310,7 @@ static void keypad_select(void) {
     back();
 }
 static void motion_items(void) {
-    for (int i = 0; i < MOTION_COUNT; i++) labels[count++] = motion_names[i];
+    for (int i = 0; i < MOTION_COUNT; i++) labels[count++] = tr(motion_names[i]);
 }
 static void motion_select(void) {
     icon_mode = sel;
@@ -2300,6 +2319,14 @@ static void motion_select(void) {
 }
 
 static const struct screen_ops screens[PAGE_COUNT] = {
+    [UI_LANGUAGE] = {.items=language_items,.select=language_select},
+    [INPUT_LANGUAGE] = {.items=language_items,.select=language_select},
+    [KEYBOARD_PREFS] = {.items=keyboard_items,.select=keyboard_select},
+    [KEY_DELAY] = {.items=keyboard_choice_items,.select=keyboard_choice_select},
+    [KEY_LOCK_DELAY] = {.items=keyboard_choice_items,.select=keyboard_choice_select},
+    [DATE_TIME] = {.items=date_items,.select=date_select},
+    [TIME_EDIT] = {date_screen,date_key},
+    [DATE_EDIT] = {date_screen,date_key},
     [TASKS] = {.items = task_list, .select = system_select},
     [UPDATES] = {.items = update_items, .select = system_select},
     [TRANSFER] = {.items = transfer_items, .select = system_select},
@@ -2452,7 +2479,7 @@ static void press(char k) {
             struct stat st;
             if (stat("/run/toolkit", &st) || st.st_ino != stk_inode || sel >= stk_count ||
                 !operate('t', stk_ids[sel]))
-                info("Команда недоступна");
+                info(tr("Команда недоступна"));
         }
         return;
     }
@@ -2470,7 +2497,7 @@ static void press(char k) {
                 page = USSD_WAIT;
                 ussd_limit = tick + 40000;
             } else
-                info("Модем недоступен");
+                info(tr("Модем недоступен"));
         }
         return;
     }
@@ -2481,7 +2508,7 @@ static void press(char k) {
             back();
         else if (k == 'o' && pdp != 2 && physical_key && real) {
             if (!operate(pdp == 1 ? 'x' : 'i', NULL))
-                info("Модем недоступен");
+                info(tr("Модем недоступен"));
             else
                 pdp = 2;
         }
@@ -2504,11 +2531,11 @@ static void press(char k) {
         else if (k == 'g' && physical_key && real) {
             cellular();
             if (!slots[selected_sim].online && !emergency_number(outgoing)) {
-                info("Нет сотовой сети");
+                info(tr("Нет сотовой сети"));
                 return;
             }
             if (!operate('d', outgoing)) {
-                info("Модем недоступен");
+                info(tr("Модем недоступен"));
                 return;
             }
             call_pending = tick + 6500;
@@ -2755,7 +2782,7 @@ static void press(char k) {
         }
         lastkey = -1;
         if(k=='*' && editing!=3){symbol_sel=0;symbol_page=1;return;}
-        if(k=='#' && editing!=3){mode=(mode+1)%5;return;}
+        if(k=='#' && editing!=3){mode=(mode+1)%7;lastkey=-1;return;}
         if(editing==3 && (k=='*'||k=='#')){
             size_t n=strlen(entry);
             if(n<30){entry[n]=k=='*'&&!n?'+':k;entry[n+1]=0;}
@@ -2793,7 +2820,7 @@ static void press(char k) {
                 return;
             }
             if (!voice_number(num) || !copy_text(outgoing, sizeof outgoing, num))
-                info("Введите от 3 до 15 цифр. С + от 7");
+                info(tr("Введите от 3 до 15 цифр. С + от 7"));
             else
                 go(DIAL_CONFIRM);
         }
@@ -3079,16 +3106,15 @@ int main(int argc, char **argv) {
         ioctl(tty, KDSETMODE, KD_GRAPHICS);
     keypad_dark();
     if (offline) return charge_loop(mem, &f, &v, keys);
-    if (!fork()) {
-        execl("/usr/bin/ct07-time", "ct07-time", (char *)0);
-        _exit(127);
-    }
     fprintf(stderr, "fb0 %ux%u stride %u RGB %u/%u/%u\n", v.xres, v.yres, f.line_length,
             v.red.offset, v.green.offset, v.blue.offset);
     umask(077);
     mkdir("/run/phone", 0700);
     pkg_init();
     load();
+    clock_init();
+    cellular();
+    clock_labels_refresh();
     booting=saver_style[BOOT_PAPER]!=DISABLED;
     // An ADB install can stage an already decoded theme for the next safe UI reload.
     if (!access(NTH_FILE, R_OK) && !unlink(NTH_FILE ".apply")) {
@@ -3168,7 +3194,7 @@ int main(int argc, char **argv) {
             if(!n || (n<0 && errno!=EAGAIN && errno!=EINTR)){
                 int failed=!vnc_ready;
                 vnc_stop();
-                if(failed && page==VNC_PANEL)info("VNC недоступен");
+                if(failed && page==VNC_PANEL)info(tr("VNC недоступен"));
             } else if(n==1 && key[0]=='+') vnc_ready=1;
             else if(n>1 && n<(ssize_t)sizeof key && key[0]=='P' && !vnc_private()){
                 key[n]=0;
@@ -3423,7 +3449,7 @@ int main(int argc, char **argv) {
                 endjava();
                 back();
                 if (!phone_state && !alerting)
-                    info(was_mre ? "Тайм-аут MRE" : "Тайм-аут Android");
+                    info(was_mre ? tr("Тайм-аут MRE") : tr("Тайм-аут Android"));
                 dirty = 1;
             }
             if (play_fd >= 0 && !busy_audio_stop &&
@@ -3455,7 +3481,7 @@ int main(int argc, char **argv) {
                         lines(buf, -1);
                     } else {
                         back();
-                        info(code == 4 ? "USSD недоступен\nОтвет сети 4" : "Нет ответа USSD");
+                        info(code == 4 ? tr("USSD недоступен\nОтвет сети 4") : tr("Нет ответа USSD"));
                     }
                     if (f)
                         fclose(f);
@@ -3497,7 +3523,7 @@ int main(int argc, char **argv) {
             } else if (cam_shared && tick - cam_tick > 12000) {
                 camera_end();
                 back();
-                info("Нет изображения");
+                info(tr("Нет изображения"));
                 dirty = 1;
             }
             if (movie.f) {
@@ -3571,7 +3597,7 @@ int main(int argc, char **argv) {
             else if(p==update_pid){update_finished(status);dirty=1;}
             else if(p==shot_pid){
                 shot_pid=0;
-                shot_notice(status?"Ошибка сохранения":"Снимок сохранён");
+                shot_notice(status?tr("Ошибка сохранения"):tr("Снимок сохранён"));
                 if(!status && page==FILES && kind==15 && !marked_count)scan();
                 dirty=1;
             }else if(p==wall_pid){wall_done(status);dirty=1;}
@@ -3604,7 +3630,7 @@ int main(int argc, char **argv) {
                         if (depth) stack[depth-1][1] = cam_front+2*video_mode;
                     } else {
                         back();
-                        info(WIFEXITED(status) && WEXITSTATUS(status) == 42 ? "Нужен заводской раздел system CT07" : "Ошибка камеры");
+                        info(WIFEXITED(status) && WEXITSTATUS(status) == 42 ? tr("Нужен заводской раздел system CT07") : tr("Ошибка камеры"));
                     }
                 }
                 dirty = 1;
@@ -3622,7 +3648,7 @@ int main(int argc, char **argv) {
                     tone(0, 0);
                 if (status && !phone_state &&
                     (page == RING_LIST || page == SMS_LIST || page == VOLUME)) {
-                    info("Ошибка мелодии");
+                    info(tr("Ошибка мелодии"));
                     dirty = 1;
                 }
             } else if (p == audio_pid) {
@@ -3633,17 +3659,17 @@ int main(int argc, char **argv) {
                 int paused=java_paused;
                 jpid = 0;
                 endjava();
-                if(paused){home_notice("Игра завершена");dirty=1;continue;}
+                if(paused){home_notice(tr("Игра завершена"));dirty=1;continue;}
                 back();
                 if (status) {
                     int code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-                    info(was_mre ? (code == 51 ? "Формат VXP не поддержан" :
-                                    code == 53 ? "Ошибка запуска MRE" : "Ошибка приложения MRE") :
-                         was_android ? "Ошибка запуска APK" :
-                         code == 41 ? "Скопируйте ct07-java.tgz в корень карты памяти" :
-                         code == 42 ? "Проверьте файл ct07-java.tgz" :
-                         code == 43 ? "Мало памяти для Java" :
-                         code == 44 ? "Java ещё загружается" : "Ошибка запуска Java");
+                    info(was_mre ? (code == 51 ? tr("Формат VXP не поддержан") :
+                                    code == 53 ? tr("Ошибка запуска MRE") : tr("Ошибка приложения MRE")) :
+                         was_android ? tr("Ошибка запуска APK") :
+                         code == 41 ? tr("Скопируйте ct07-java.tgz в корень карты памяти") :
+                         code == 42 ? tr("Проверьте файл ct07-java.tgz") :
+                         code == 43 ? tr("Мало памяти для Java") :
+                         code == 44 ? tr("Java ещё загружается") : tr("Ошибка запуска Java"));
                 }
                 dirty = 1;
             } else if (p == worker) {

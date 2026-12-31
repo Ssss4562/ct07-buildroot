@@ -106,7 +106,7 @@ static void focus_icon(int idx,int cx,int cy,int ms,int style){
 // Preview uses exactly the same artwork, frame timing and mode as the grid.
 static const int preview_icons[]={0,3,8};
 static void motion_picker(int ms){
-    header("Анимация иконок",0);
+    header(tr("Анимация иконок"),0);
     box(4,52,232,75,0x061d47,128);
     for(int i=0;i<3;i++)focus_icon(preview_icons[i],44+76*i,92,ms,sel);
     for(int i=0;i<MOTION_COUNT;i++){
@@ -115,11 +115,11 @@ static void motion_picker(int ms){
         unsigned ink=i==sel?INK:WHITE;
         char key[2]={'1'+i,0};
         text(13,y+25,0,ink,key);
-        text(34,y+25,1,ink,motion_names[i]);
+        text(34,y+25,1,ink,tr(motion_names[i]));
         if(i==icon_mode){
             box(209,y+13,12,12,ink,255);
             box(211,y+15,8,8,0x24b884,255);
         }
     }
-    soft("Повтор","Выбрать","Назад");
+    soft(tr("Повтор"),tr("Выбрать"),tr("Назад"));
 }

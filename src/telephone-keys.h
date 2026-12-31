@@ -92,9 +92,9 @@ static void check_call(void) {
             if (page == DIAL_CONFIRM)
                 back();
             if (page == NUMBER || page == CARD || (page == HOME && call_type!=0) || page == LOG)
-                info(fail             ? "Ошибка вызова"
-                     : call_type == 0 ? "Пропущенный вызов"
-                                      : "Вызов завершён");
+                info(fail             ? tr("Ошибка вызова")
+                     : call_type == 0 ? tr("Пропущенный вызов")
+                                      : tr("Вызов завершён"));
             call_pending = 0;
             last_input = tick;
         }

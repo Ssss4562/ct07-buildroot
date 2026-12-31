@@ -21,7 +21,7 @@ static void reboot_phone(int shutdown) {
     if (!real)
         return;
     if (usb_worker || system("/etc/usb-mode stop")) {
-        info("USB занят");
+        info(tr("USB занят"));
         return;
     }
     keypad_dark();
@@ -36,7 +36,7 @@ static void reboot_phone(int shutdown) {
         system("mount -o remount,ro /ct07-system");
     sync();
     if (reboot(shutdown ? RB_POWER_OFF : RB_AUTOBOOT))
-        info("Ошибка питания");
+        info(tr("Ошибка питания"));
 }
 static int fd_app = -1,java_paused;
 static unsigned char paused_frame[H * W * 3];
@@ -85,10 +85,10 @@ static void java_key(int k, int up) {
 #include "keymouse.h"
 #define MRE_LAUNCH "/ct07-system/ct07-mre/ct07-mre"
 static void launch_app(int android, int vxp, int online) {
-    if(java_paused){info("Закройте игру в Открытых");return;}
+    if(java_paused){info(tr("Закройте игру в Открытых"));return;}
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
-        info("Нет памяти");
+        info(tr("Нет памяти"));
         return;
     }
     int sound[2] = {-1, -1};
@@ -141,7 +141,7 @@ static void launch_app(int android, int vxp, int online) {
     if (p < 0) {
         js_close();
         close(pair[0]);
-        info("Нет памяти");
+        info(tr("Нет памяти"));
         return;
     }
     fd_app = pair[0];
@@ -157,7 +157,7 @@ static void launch_vm(int android) {
     launch_app(android, -1, 0);
 }
 static void midlet(int fd, int online) {
-    if(java_paused){info("Удерживайте зелёную трубку для возврата в игру");return;}
+    if(java_paused){info(tr("Удерживайте зелёную трубку для возврата в игру"));return;}
     int out = open("/run/ct07.jar", O_CREAT | O_TRUNC | O_NOFOLLOW | O_WRONLY, 0600);
     if (out < 0)
         return;
@@ -169,13 +169,13 @@ static void midlet(int fd, int online) {
     fchmod(out, 0644);
     close(out);
     if (n)
-        info("Ошибка чтения JAR");
+        info(tr("Ошибка чтения JAR"));
     else
         launch_app(0, -1, online);
 }
 static char rows[1500][160], urls[192][1024], history[10][1024];
 static int links[1500], nr, nu, hist;
-static void lines(char *s, int id) {
+static void lines(const char *s, int id) {
     while (*s && nr < 1500) {
         const char *b = s, *p = s, *space = NULL;
         int w = 0;
@@ -204,7 +204,7 @@ static void lines(char *s, int id) {
 #include "browser.h"
 static void reader(void) {
     if(hist){web_reader();return;}
-    header(reader_sms ? "Сообщение" : ussd_read ? "Ответ USSD" : "Документ", 0);
+    header(reader_sms ? tr("Сообщение") : ussd_read ? tr("Ответ USSD") : tr("Документ"), 0);
     box(2, 51, 236, 237, 0xf5fcff, 248);
 
     int start = sel < 10 ? 0 : sel - 9;
@@ -216,10 +216,10 @@ static void reader(void) {
         if (links[i] >= 0)
             box(6, y + 2, width(1, rows[i]), 1, i == sel ? WHITE : 0x0d58bc, 200);
     }
-    soft(hist         ? "Адрес"
-         : reader_sms ? "Ещё"
+    soft(hist         ? tr("Адрес")
+         : reader_sms ? tr("Ещё")
                       : "",
-         nr && links[sel] >= 0 ? "Открыть" : "", "Назад");
+         nr && links[sel] >= 0 ? tr("Открыть") : "", tr("Назад"));
 }
 static char path[768], files[128][256];
 static int folder[128], nf, rootlen, kind;
@@ -315,11 +315,11 @@ static void scan(void) {
     sel = 0;
     if (kind!=6 && kind!=9 && kind!=15 && kind!=16 && !strcmp(path, files_root())) {
         if (!access("/run/internal-ready", F_OK)) {
-            copy_text(files[nf], sizeof files[nf], "E: Накопитель");
+            copy_text(files[nf], sizeof files[nf], tr("E: Накопитель"));
             folder[nf++] = 3;
         }
         if (!access("/run/card-ready", F_OK)) {
-            copy_text(files[nf], sizeof files[nf], "F: Карта памяти");
+            copy_text(files[nf], sizeof files[nf], tr("F: Карта памяти"));
             folder[nf++] = 2;
         }
     }
@@ -371,7 +371,7 @@ static void scan(void) {
 }
 static void browse(int type) {
     if (!real) {
-        info("На устройстве");
+        info(tr("На устройстве"));
         return;
     }
     kind = type;
@@ -382,29 +382,29 @@ static void browse(int type) {
 }
 static void drawfiles(void) {
     char selected[64];
-    snprintf(selected,sizeof selected,"Выбрано: %d",marked_count);
-    header(marked_count ? selected : !strcmp(path, "/run/card") ? "F: Карта памяти"
-           : !strcmp(path, "/run/internal") ? "E: Накопитель"
-           : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
-           : kind == 1                ? "Изображения"
+    snprintf(selected,sizeof selected,tr("Выбрано: %d"),marked_count);
+    header(marked_count ? selected : !strcmp(path, "/run/card") ? tr("F: Карта памяти")
+           : !strcmp(path, "/run/internal") ? tr("E: Накопитель")
+           : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? tr("C: Телефон")
+           : kind == 1                ? tr("Изображения")
            : kind == 2                ? "Java ME"
-           : (kind==15 || kind==16)               ? "Снимки экрана"
-           : kind == 17               ? "Фото JPG или PNG"
-           : kind == 14               ? "Фото или GIF"
-           : kind == 13               ? "Установка"
+           : (kind==15 || kind==16)               ? tr("Снимки экрана")
+           : kind == 17               ? tr("Фото JPG или PNG")
+           : kind == 14               ? tr("Фото или GIF")
+           : kind == 13               ? tr("Установка")
            : kind == 11               ? "CT Apps"
            : kind == 10               ? "Winamp"
-           : kind == 3                ? "Музыка"
-           : kind == 4                ? "Выбрать MP3"
-           : kind == 5                ? "Темы Nokia"
-           : kind == 6                ? "Записи диктофона"
+           : kind == 3                ? tr("Музыка")
+           : kind == 4                ? tr("Выбрать MP3")
+           : kind == 5                ? tr("Темы Nokia")
+           : kind == 6                ? tr("Записи диктофона")
            : kind == 7                ? "MRE"
-           : kind == 8                ? "Видео"
-           : kind == 9                ? "Загрузки"
-                                      : "Файлы",
+           : kind == 8                ? tr("Видео")
+           : kind == 9                ? tr("Загрузки")
+                                      : tr("Файлы"),
            nf ? sel + 1 : 0);
     if (!nf)
-        center(120, 138, 2, WHITE, "Папка пуста");
+        center(120, 138, 2, WHITE, tr("Папка пуста"));
     int top = sel < 6 ? 0 : sel - 5;
     for (int i = top; i < nf && i < top + 6; i++) {
         int y = 52 + (i - top) * 39;
@@ -422,12 +422,12 @@ static void drawfiles(void) {
         if (file_mark[i]) sprite(status_mark,26,y+24,17);
         text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
     }
-    soft("Обнов.", kind==13 && nf && !folder[sel] ? "Устан." : kind==14 && nf && !folder[sel] ? "Выбрать" : marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
+    soft(tr("Обнов."), kind==13 && nf && !folder[sel] ? tr("Устан.") : kind==14 && nf && !folder[sel] ? tr("Выбрать") : marked_count && nf && !folder[sel] ? tr("Метка") : tr("Открыть"), tr("Назад"));
 }
 static void import_nth(int fd) {
     char tmp[]="/run/phone/.nth.XXXXXX";
     int out=mkstemp(tmp);
-    if (out<0) { info("Нет места для темы"); return; }
+    if (out<0) { info(tr("Нет места для темы")); return; }
     pid_t pid=fork();
     if (!pid) {
         if (dup2(fd,0)<0 || dup2(out,1)<0) _exit(1);
@@ -442,7 +442,7 @@ static void import_nth(int fd) {
     close(out);
     if (!ok || rename(tmp,NTH_FILE)) {
         unlink(tmp);
-        info("Тема не поддерживается");
+        info(tr("Тема не поддерживается"));
         return;
     }
     theme=4;
@@ -450,7 +450,7 @@ static void import_nth(int fd) {
     background=-1;
     wallpaper();
     save();
-    info("Тема применена");
+    info(tr("Тема применена"));
 }
 static int is_webp(int fd) {
     unsigned char h[12];
@@ -465,7 +465,7 @@ static void open_picture(int fd){
     char sig[6];
     if(pread(fd,sig,6,0)==6 && (!memcmp(sig,"GIF87a",6)||!memcmp(sig,"GIF89a",6))){
         if(gif_open(fd,rgb))go(IMAGE);
-        else info("Ошибка изображения");
+        else info(tr("Ошибка изображения"));
         return;
     }
     pid_t p = fork();
@@ -485,11 +485,11 @@ static void open_picture(int fd){
         if (pic && fread(rgb, sizeof rgb, 1, pic))
             go(IMAGE);
         else
-            info("Ошибка чтения");
+            info(tr("Ошибка чтения"));
         if (pic)
             fclose(pic);
     } else
-        info("Ошибка изображения");
+        info(tr("Ошибка изображения"));
 }
 static void open_selected(int online);
 static void openfile(void) { open_selected(0); }
@@ -520,23 +520,23 @@ static void open_selected(int online) {
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || (!media && st.st_size > (16 << 20))) {
         if (fd >= 0)
             close(fd);
-        info("Файл недоступен\nили больше 16 МБ");
+        info(tr("Файл недоступен\nили больше 16 МБ"));
         return;
     }
     if (ends(name,".ctapp")) {
-        if (st.st_size > CTA_SIZE) info("CT App больше 64 КБ");
+        if (st.st_size > CTA_SIZE) info(tr("CT App больше 64 КБ"));
         else cta_open(fd);
     } else if (ends(name,".nth")) import_nth(fd);
     else if (kind == 4 && ends(name, ".mp3")) {
         if (copy_text(selected_ring, sizeof selected_ring, name)) go(PICK_RING);
-        else info("Слишком длинный путь");
+        else info(tr("Слишком длинный путь"));
     } else if (media)
         play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"), kind == 10);
     else if (photo(name) || is_webp(fd)) {
         open_picture(fd);
     } else if (ends(name, ".vxp")) {
         if (access(MRE_LAUNCH, X_OK))
-            info("MRE не установлен");
+            info(tr("MRE не установлен"));
         else
             launch_app(0, fd, 0);
     } else if (ends(name, ".jar"))
@@ -548,7 +548,7 @@ static void open_selected(int online) {
         return;
     } else {
         char b[80];
-        snprintf(b, sizeof b, "Размер %lld байт", (long long)st.st_size);
+        snprintf(b, sizeof b, tr("Размер %lld байт"), (long long)st.st_size);
         info(b);
     }
     close(fd);

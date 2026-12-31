@@ -51,20 +51,20 @@ static void tool_wifi(void) {
     }
     tools_ui.signal[tools_ui.samples++]=signal;
     if(signal)tool_line("RSSI   %d dBm",signal);
-    else tool_line("%s",linked?"RSSI недоступен":"Нет подключения");
+    else tool_line("%s",linked?tr("RSSI недоступен"):tr("Нет подключения"));
     int channel=tool_channel(frequency);
-    if(channel) tool_line("%d МГц   Канал %d",frequency,channel);
-    else tool_line("Частота   —");
-    if(speed>0)tool_line("Связь   %d Мбит/с",speed);
-    else tool_line("Скорость   —");
+    if(channel) tool_line(tr("%d МГц   Канал %d"),frequency,channel);
+    else tool_line(tr("Частота   —"));
+    if(speed>0)tool_line(tr("Связь   %d Мбит/с"),speed);
+    else tool_line(tr("Скорость   —"));
     tool_line("IP   %s",linked && wlan_address(ip)?ip:"—");
     unsigned long long rx,tx;
     if(linked && tool_counter("/sys/class/net/wlan0/statistics/rx_bytes",&rx)
               && tool_counter("/sys/class/net/wlan0/statistics/tx_bytes",&tx)){
         int64_t dt=tick-tools_ui.measured;
         if(tools_ui.measured && dt>0 && rx>=tools_ui.rx && tx>=tools_ui.tx)
-            tool_line("↓ %.1f  ↑ %.1f КиБ/с",(rx-tools_ui.rx)*1000.0/dt/1024,(tx-tools_ui.tx)*1000.0/dt/1024);
-        else tool_line("Счётчики   …");
+            tool_line(tr("↓ %.1f  ↑ %.1f КиБ/с"),(rx-tools_ui.rx)*1000.0/dt/1024,(tx-tools_ui.tx)*1000.0/dt/1024);
+        else tool_line(tr("Счётчики   …"));
         tools_ui.rx=rx;tools_ui.tx=tx;tools_ui.measured=tick;
     }else tools_ui.measured=0;
 }
@@ -78,16 +78,16 @@ static void tool_radio(void) {
         else tool_line("CSQ   —");
     }
     if(fm_fd>=0 && fm_ready){
-        tool_line("FM   %d.%d МГц",radio_fm.freq/10,radio_fm.freq%10);
+        tool_line(tr("FM   %d.%d МГц"),radio_fm.freq/10,radio_fm.freq%10);
         tool_line("FM RSSI   %d",radio_fm.rssi);
-    }else tool_line("FM   выключено");
+    }else tool_line(tr("FM   выключено"));
 }
 static void tool_usb(void) {
     int state=readnum("/sys/class/switch/otg_state/state",-1);
-    if(state>=0)tool_line("OTG   %s",state?"активен":"неактивен");
-    else tool_line("OTG   нет статуса");
+    if(state>=0)tool_line("OTG   %s",state?tr("активен"):tr("неактивен"));
+    else tool_line(tr("OTG   нет статуса"));
     DIR *dir=opendir("/sys/bus/usb/devices");
-    if(!dir){tool_line("USB недоступен");return;}
+    if(!dir){tool_line(tr("USB недоступен"));return;}
     int total=0;
     struct dirent *de;
     while((de=readdir(dir))){
@@ -116,22 +116,22 @@ static void tool_usb(void) {
             if(n<=0)continue;
             link[n]=0;
             char *driver=strrchr(link,'/');
-            tool_line("Драйвер   %s",driver?driver+1:link);
+            tool_line(tr("Драйвер   %s"),driver?driver+1:link);
             bound++;
         }
         closedir(dev);
-        if(!bound)tool_line("Нет драйвера");
+        if(!bound)tool_line(tr("Нет драйвера"));
     }
     closedir(dir);
     if(!total){
-        tool_line("Устройств нет");
-        tool_line("Подключите адаптер");
-        tool_line("через кабель OTG");
+        tool_line(tr("Устройств нет"));
+        tool_line(tr("Подключите адаптер"));
+        tool_line(tr("через кабель OTG"));
     }
 }
 static void tool_interfaces(void) {
     DIR *dir=opendir("/sys/class/net");
-    if(!dir){tool_line("Нет данных");return;}
+    if(!dir){tool_line(tr("Нет данных"));return;}
     int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
     struct dirent *de;
     while(fd>=0 && (de=readdir(dir))){
@@ -152,7 +152,7 @@ static void tool_interfaces(void) {
     }
     if(fd>=0)close(fd);
     closedir(dir);
-    if(!tools_ui.rows)tool_line("Нет интерфейсов");
+    if(!tools_ui.rows)tool_line(tr("Нет интерфейсов"));
 }
 static int tool_port(const char *line) {
     unsigned port,state;
@@ -163,7 +163,7 @@ static int tool_port(const char *line) {
     int local=ipv6?!strcmp(addr,"00000000000000000000000001000000"):
         strlen(addr)==8 && !strcasecmp(addr+6,"7F");
     int all=strspn(addr,"0")==strlen(addr);
-    tool_line("TCP%s %u  %s",ipv6?"6":"4",port,local?"локально":all?"все адреса":"один адрес");
+    tool_line("TCP%s %u  %s",ipv6?"6":"4",port,local?tr("локально"):all?tr("все адреса"):tr("один адрес"));
     return 1;
 }
 static void tool_ports(void) {
@@ -176,7 +176,7 @@ static void tool_ports(void) {
         if(!ferror(f))read_ok=1;
         fclose(f);
     }
-    if(!tools_ui.rows)tool_line("%s",read_ok?"Нет слушающих TCP":"Нет данных");
+    if(!tools_ui.rows)tool_line("%s",read_ok?tr("Нет слушающих TCP"):tr("Нет данных"));
 }
 static int tool_visible(void){return tools_ui.tab==TOOL_WIFI?5:7;}
 static void tool_sample(void) {
@@ -198,8 +198,8 @@ static void tool_open(int tab) {
     tool_sample();
 }
 static void tool_screen(void){
-    const char *tabs[]={"Wi-Fi","Радио","OTG","Сеть","TCP"};
-    const char *titles[]={"Мультитул","Сигнал SIM и FM","USB-устройства","Интерфейсы","Порты телефона"};
+    const char *tabs[]={"Wi-Fi",tr("Радио"),"OTG",tr("Сеть"),"TCP"};
+    const char *titles[]={tr("Мультитул"),tr("Сигнал SIM и FM"),tr("USB-устройства"),tr("Интерфейсы"),tr("Порты телефона")};
     header(titles[tools_ui.tab],tools_ui.tab+1);
     for(int i=0;i<TOOL_COUNT;i++){
         if(i==tools_ui.tab)selection(2+i*47,52,46,26,0);
@@ -222,7 +222,7 @@ static void tool_screen(void){
         int h=184*tool_visible()/tools_ui.rows;
         box(231,91+184*tools_ui.offset/tools_ui.rows,3,h,0x88edff,255);
     }
-    soft("Далее",tools_ui.paused?"Пуск":"Пауза","Назад");
+    soft(tr("Далее"),tools_ui.paused?tr("Пуск"):tr("Пауза"),tr("Назад"));
 }
 
 static void tool_key(char k) {

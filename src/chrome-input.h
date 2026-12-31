@@ -9,7 +9,7 @@ static void chrome_start(void) {
     chrome_status("start",0);
     int pair[2];
     if (socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) {
-        info("Ошибка Chromium");
+        info(tr("Ошибка Chromium"));
         return;
     }
     int buf=200000;
@@ -25,7 +25,7 @@ static void chrome_start(void) {
         _exit(127);
     }
     close(pair[1]);
-    if (p<0) {close(pair[0]);info("Мало памяти");return;}
+    if (p<0) {close(pair[0]);info(tr("Мало памяти"));return;}
     chrome_fd=pair[0];
     chrome_pid=p;
     chrome_x=chrome_y=120;
@@ -36,7 +36,7 @@ static void chrome_start(void) {
 }
 static void chrome_open(const char *url) {
     if (strncmp(url,"https://",8) && strncmp(url,"http://",7)) {
-        info("Нужен адрес HTTP или HTTPS");return;
+        info(tr("Нужен адрес HTTP или HTTPS"));return;
     }
     if(chrome_paused && chrome_fd>=0){
         if(client_mode=='B')chrome_close();
@@ -71,7 +71,7 @@ static void chrome_update(void) {
                 chrome_start();
             }else if(!back_key){
                 char reason[128];
-                snprintf(reason,sizeof reason,"Сбой Chromium (%d). Попробуйте ещё раз.",code);
+                snprintf(reason,sizeof reason,tr("Сбой Chromium (%d). Попробуйте ещё раз."),code);
                 info(reason);
             }
         }
@@ -87,13 +87,13 @@ static void chrome_screen(void) {
     if(page==CHROME_CONFIRM) {
         header("Chromium",0);
         selection(4,58,232,215,0);
-        center(120,86,1,INK,"Защита ограничена");
-        center(120,117,0,INK,"Ядро не поддерживает");
-        center(120,138,0,INK,"песочницу Chromium.");
-        center(120,171,1,INK,"Не вводите пароли");
-        center(120,192,1,INK,"и данные карт.");
-        center(120,236,0,INK,"ОК для запуска");
-        soft("","Открыть","Назад");
+        center(120,86,1,INK,tr("Защита ограничена"));
+        center(120,117,0,INK,tr("Ядро не поддерживает"));
+        center(120,138,0,INK,tr("песочницу Chromium."));
+        center(120,171,1,INK,tr("Не вводите пароли"));
+        center(120,192,1,INK,tr("и данные карт."));
+        center(120,236,0,INK,tr("ОК для запуска"));
+        soft("",tr("Открыть"),tr("Назад"));
         return;
     }
     header(NULL,0);
@@ -105,7 +105,7 @@ static void chrome_screen(void) {
     right(236,42,0,WHITE,chrome_scale[chrome_zoom]);
     if (!chrome_ready) {
         center(120,124,2,WHITE,"Chromium");
-center(120,165,1,WHITE,"Загрузка…");
+center(120,165,1,WHITE,tr("Загрузка…"));
     } else {
         for(int y=0;y<240;y++)for(int x=0;x<240;x++){
             uint16_t c=chrome_frame.pix[y][x];
@@ -117,7 +117,7 @@ center(120,165,1,WHITE,"Загрузка…");
         if(!chrome_hidden)mouse_draw();
         mouse=saved;
     }
-    soft("Функции",chrome_hidden?"Выбор":"Клик","Назад");
+    soft(tr("Функции"),chrome_hidden?tr("Выбор"):tr("Клик"),tr("Назад"));
 }
 static void chrome_key(char k) {
     if(k=='e'){home();return;}

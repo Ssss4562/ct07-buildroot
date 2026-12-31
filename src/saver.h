@@ -8,9 +8,9 @@ static const char *const paper_label[]={"Обои","Заставка сна","П
 static int style_target(void){return page==INTRO_STYLE ? BOOT_PAPER : SLEEP_PAPER;}
 static void style_items(void){
     static const char *const names[]={"Часы","Орбита","Звёздный полёт","Волны","Фото или GIF…","Выключить"};
-    title=paper_label[style_target()];
+    title=tr(paper_label[style_target()]);
     for(int i=0;i<STYLE_COUNT;i++)
-        labels[count++]=page==INTRO_STYLE && !i ? "SymLinux" : names[i];
+        labels[count++]=page==INTRO_STYLE && !i ? "SymLinux" : tr(names[i]);
 }
 
 static int preview_target,preview_style;
@@ -127,6 +127,6 @@ static void preview_screen(void){
     int ms=(tick-preview_start)%600000;
     draw_style(preview_target,preview_style,ms);
     box(0,292,W,28,0,165);
-    center(120,312,1,WHITE,"ОК  Выбрать");
-    right(236,312,0,WHITE,"Назад");
+    center(120,312,1,WHITE,tr("ОК  Выбрать"));
+    right(236,312,0,WHITE,tr("Назад"));
 }
