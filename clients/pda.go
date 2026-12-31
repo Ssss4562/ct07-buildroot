@@ -141,7 +141,8 @@ func pdaForm(data []byte, login bool) (url.Values, string) {
 		v := url.Values{}
 		post := false
 		nodes(f, func(n *html.Node) {
-			if n.Data == "textarea" && attr(n, "name") == "Post" {
+			if n.Data == "textarea" && strings.EqualFold(attr(n, "name"), "Post") {
+				v.Set(attr(n, "name"), "")
 				post = true
 			}
 			if n.Data == "input" && strings.EqualFold(attr(n, "type"), "hidden") && attr(n, "name") != "" {
@@ -341,7 +342,11 @@ func (a *forumClient) send(path, msg string) error {
 	}
 	v := a.reply
 	a.reply = nil
-	v.Set("Post", body)
+	if v.Has("post") {
+		v.Set("post", body)
+	} else {
+		v.Set("Post", body)
+	}
 	b, e := a.read(board, v)
 	if e != nil || !bytes.Contains(b, []byte("post-main-")) {
 		return pdaUnknown

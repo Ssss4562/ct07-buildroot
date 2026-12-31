@@ -261,6 +261,7 @@ static int photo(const char *s) {
     return ends(s, ".webp") || ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp") || ends(s, ".gif");
 }
 static const char *files_root(void) {
+    if ((kind==15 || kind==16)) return shot_path();
     if (kind == 11) return "/run/phone/Apps";
     if (kind == 9) return web_downloads();
     if (kind == 8)
@@ -308,7 +309,7 @@ static void scan(void) {
     bt_files=0;
     nf = 0;
     sel = 0;
-    if (kind!=6 && kind!=9 && !strcmp(path, files_root())) {
+    if (kind!=6 && kind!=9 && kind!=15 && kind!=16 && !strcmp(path, files_root())) {
         if (!access("/run/internal-ready", F_OK)) {
             strcpy(files[nf], "E: Накопитель");
             folder[nf++] = 3;
@@ -327,13 +328,14 @@ static void scan(void) {
         closedir(dir);
         return;
     }
-    while (nf < 128 && (e = readdir(dir))) {
+    while ((kind==15 || kind==16 || nf < 128) && (e = readdir(dir))) {
         const char *s = e->d_name;
         if (!visible_name(s))
             continue;
         struct stat st;
         if (fstatat(dirfd(dir), s, &st, AT_SYMLINK_NOFOLLOW))
             continue;
+        if ((kind==15 || kind==16) && (!S_ISREG(st.st_mode) || !ends(s,".png"))) continue;
         if (kind==6 && (!S_ISREG(st.st_mode) || !ends(s,".wav"))) continue;
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || ((kind == 1 || kind == 14) && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
@@ -344,8 +346,12 @@ static void scan(void) {
              (kind == 7 && !ends(s, ".vxp")) ||
              (kind == 4 && !ends(s, ".mp3"))))
             continue;
+        if(nf==128){
+            if(strcasecmp(s,files[127])<=0)continue;
+            nf--;
+        }
         int i = nf++;
-        while (i > first && (kind==6 ? strcasecmp(s,files[i-1])>0 :
+        while (i > first && ((kind==6 || kind==15 || kind==16) ? strcasecmp(s,files[i-1])>0 :
                                            strcasecmp(s,files[i-1])<0)) {
             memcpy(files[i], files[i - 1], 256);
             folder[i] = folder[i - 1];
@@ -377,6 +383,7 @@ static void drawfiles(void) {
            : !kind && !strcmp(path, "/run/phone") && !access("/run/system-ready", F_OK) ? "C: Телефон"
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
+           : (kind==15 || kind==16)               ? "Снимки экрана"
            : kind == 14               ? "Фото или GIF"
            : kind == 13               ? "Установка"
            : kind == 11               ? "CT Apps"

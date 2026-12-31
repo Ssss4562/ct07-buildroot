@@ -1,11 +1,11 @@
 #pragma once
 // The original actions still use the same keypad handlers and confirmation screens.
 static int panel_owner = -1, panel_sel;
-static const char *action_text[12];
-static char action_key[12];
+static const char *action_text[14];
+static char action_key[14];
 static int action_count;
 static void action(const char *text, char key) {
-    if (action_count >= 12)
+    if (action_count >= 14)
         return;
     action_text[action_count] = text;
     action_key[action_count++] = key;
@@ -25,6 +25,7 @@ static void app_actions(void) {
         if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action("Найти на странице  2",'2');
         if(client_id==0 && client_mode=='T'){
             action("Ответить в теме  1",'1');
+            action("Снимок под спойлером  4",'4');
             if(client_count)action("Скачать файл  3",'3');
         }
         if(client_mode=='H'){
@@ -108,7 +109,7 @@ static void app_actions(void) {
         if(kind==14){action(nf&&!folder[sel]?"На рабочий стол":"Открыть",'o');action("Назад",'r');return;}
         if(nf && !marked_count && !folder[sel] && photo(files[sel]))action("На рабочий стол",'W');
         if(kind==13){action(nf&&!folder[sel]?"Установить":"Открыть",'o');action("Назад",'r');return;}
-        if(kind==12){action("Выбрать",'o');action("Назад",'r');return;}
+        if(kind==12 || kind==16){action("Выбрать",'o');action("Назад",'r');return;}
         if (nf && !marked_count)
             action("Открыть", 'o');
         if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
@@ -298,6 +299,7 @@ static void app_actions(void) {
 }
 static int app_has_menu(void) {
     app_actions();
+    if(action_count && shot_safe())action("Снимок экрана",'%');
     return action_count > 0;
 }
 static const char *marks[][24] = {{".", ",", "!", "?", ";", ":", "-", "_", "(", ")", "@",  "/",
@@ -419,6 +421,7 @@ static int panel_key(char *key) {
     if (panel_sel >= action_count)
         return 1;
     k = action_key[panel_sel];
+    if(k=='%'){if(physical_key)shot_request();return 1;}
     if(k=='c' && page==CHROMIUM){clip_copy(chrome_url);return 1;}
     if(k=='c' && page==READER && hist){
         int hit=web_hit();clip_copy(hit>=0?urls[hit]:history[hist-1]);return 1;

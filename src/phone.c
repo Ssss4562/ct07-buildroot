@@ -572,6 +572,7 @@ static void items(void) {
         ITEM("Записи диктофона");
         ITEM("Камера");
         ITEM("Видео");
+        ITEM("Снимки экрана");
         break;
     case PHOTO:
         title = "Фоновые рисунки";
@@ -777,7 +778,7 @@ static void menu(void) {
                       : page == ORG      ? (int[]){6, 19, 14, 16, 16, 16, 8, 17}[i]
                       : page == SETTINGS ? (int[]){4, 17, 7, 3, 11, 18, 17, 11, 3, 12, 1, 8, 12, 3}[i]
                       : page == MEDIA    ? (int[]){20, 10, 4, 18, 11, 5, 12, 4}[i]
-                      : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5}[i]
+                      : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5, 4}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 7, 14, 20, 10, 0, 0, 18}[i]
                       : page == APP_LIBRARY || page == APP_CATALOG ?
                             (i<count-(page==APP_LIBRARY?3:1) ? (int[]){10,0,0,18,0,5}[pkg_rows[i]] : 7)
@@ -1595,7 +1596,9 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
     go(AUDIO);
 }
 #include "ctapp-run.h"
+static const char *shot_path(void);
 #include "extras.h"
+#include "screenshot.h"
 #include "chrome-input.h"
 #include "file-actions.h"
 #include "install-app.h"
@@ -1893,6 +1896,8 @@ static void selectitem(void) {
             sound(2);
         else if (sel == 5)
             browse(8);
+        else if (sel == 6)
+            browse(15);
         else
             go(CAMERA);
         break;
@@ -2512,6 +2517,17 @@ static void press(char k) {
         if(kind==14 && ok && nf && !folder[sel]){wall_set(sel);return;}
         if(kind==13 && ok && nf && !folder[sel]){install_selected();return;}
         if((kind==13 || kind==14) && k=='*')return;
+        if(kind==16){
+            if(k=='*')return;
+            if(ok && nf && !folder[sel]){
+                if(physical_key && client_fd>=0 && client_id==0 && client_mode=='T'){
+                    client_index=sel;
+                    openfile();
+                    if(page==IMAGE){back();go(CLIENT_FILE);}
+                }
+                return;
+            }
+        }
         if(kind==12){
             if(k=='*')return;
             if(ok&&nf&&!folder[sel]){
@@ -2926,6 +2942,7 @@ static int music_sleep(void) {
     return 1;
 }
 
+#include "volume-keys.h"
 int main(int argc, char **argv) {
     tick = last_input = now();
     int offline = argc == 2 && !strcmp(argv[1], "--offline-charge");
@@ -3029,6 +3046,7 @@ int main(int argc, char **argv) {
         if (dirty && sleeping != 2) {
             render();
             visuals();
+            shot_frame();
             flush(mem, &f, &v);
             dirty = 0;
         }
@@ -3043,7 +3061,7 @@ int main(int argc, char **argv) {
         input[11].fd = client_fd;
         int r = poll(input, sizeof input / sizeof *input,
                      js_pid > 0 && js_control < 0 ? 10 :
-                     headset_tap || digit_due || chrome_click_due ? 30 :
+                     vol_pending || headset_tap || digit_due || chrome_click_due ? 30 :
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
@@ -3141,6 +3159,7 @@ int main(int argc, char **argv) {
                         mouse_reset();
                         dirty = 1;
                     }
+                    volume_reset();
                     power_since = digit_due = 0;
                 }
                 if (ev.type != EV_KEY)
@@ -3157,6 +3176,11 @@ int main(int argc, char **argv) {
                     held = 0;
                     continue;
                 }
+                if(ev.code==KEY_VOLUMEUP || ev.code==KEY_VOLUMEDOWN){
+                    dirty|=volume_event(ev.code==KEY_VOLUMEUP?1:2,ev.value,&held,&repeat);
+                    continue;
+                }
+                if(ev.value==1)vol_repeat=0;
                 if (ev.value == 1)
                     power_since = ev.code == KEY_POWER && !sleeping && page == HOME && !phone_state && !alerting ? tick : 0;
                 if (!ev.value && k == held)
@@ -3170,28 +3194,6 @@ int main(int argc, char **argv) {
                 }
                 if (ev.value != 1)
                     continue;
-                if (ev.code == KEY_VOLUMEUP || ev.code == KEY_VOLUMEDOWN) {
-                    if (!phone_state && !alerting && (music_active() || fm_fd >= 0) &&
-                        page != AUDIO && page != FM_PANEL) {
-                        headset_dispatch(ev.code == KEY_VOLUMEUP ? 'U' : 'D');
-                        dirty = 1;
-                        continue;
-                    }
-                    if (phone_state)
-                        k = ev.code == KEY_VOLUMEUP ? 'U' : 'D';
-                    else if (page == FM_PANEL)
-                        k = ev.code == KEY_VOLUMEUP ? 'U' : 'D';
-                    else if (page == AUDIO && job != 1)
-                        k = play_fd >= 0 ? (ev.code == KEY_VOLUMEUP ? 'U' : 'D') :
-                                            (ev.code == KEY_VOLUMEUP ? 'R' : 'L');
-                    else if ((page == HOME || page == VOLUME || page == MENU || page == SOUNDS ||
-                              page == MEDIA || page == LIGHT) &&
-                             !alerting) {
-                        if (page != LIGHT && page != VOLUME)
-                            go(VOLUME);
-                        k = ev.code == KEY_VOLUMEUP ? 'R' : 'L';
-                    }
-                }
                 if (!k)
                     continue;
                 held = strchr("UDLR", k) && !(android_app && mouse.visible) ? k : 0;
@@ -3231,6 +3233,9 @@ int main(int argc, char **argv) {
             dirty |= mouse_update();
         dirty |= chrome_click_update(page==CHROMIUM && panel_owner!=CHROMIUM);
         if (digit_due && desktop_digit(0, 0)) dirty = 1;
+        if(sleeping)volume_reset();
+        dirty|=volume_event(0,0,&held,&repeat);
+        if(shot_note && tick>=shot_until){shot_note=NULL;dirty=1;}
         if (held && tick >= repeat) {
             press(held);
             repeat = tick + (play_fd >= 0 ? 270 : android_app ? 95 : 130);
@@ -3451,7 +3456,12 @@ int main(int argc, char **argv) {
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
-            if(p==wall_pid){wall_done(status);dirty=1;}
+            if(p==shot_pid){
+                shot_pid=0;
+                shot_notice(status?"Ошибка сохранения":"Снимок сохранён");
+                if(!status && page==FILES && kind==15 && !marked_count)scan();
+                dirty=1;
+            }else if(p==wall_pid){wall_done(status);dirty=1;}
             else if(p==vpn_pid){vpn_finished(status);dirty=1;}
             else if (p == vnc_pid) vnc_pid=0;
             else if (p == client_pid) client_pid=0;

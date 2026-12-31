@@ -187,7 +187,12 @@ func main() {
 				m, ok := app.(*maxClient)
 				var status error
 				name := ""
-				if p, isForum := app.(*forumClient); isForum && page.mode == "T" && cmd == 'd' {
+				if p, isForum := app.(*forumClient); isForum && page.mode == "T" && cmd == 'p' {
+					status = p.sendShot(path, file)
+					if status == nil {
+						emit(screen{mode: "K", title: "4PDA"})
+					}
+				} else if isForum && page.mode == "T" && cmd == 'd' {
 					name, status = p.download(page, arg, file)
 				} else if !ok || page.mode != "H" {
 					status = errors.New("Выберите чат MAX")

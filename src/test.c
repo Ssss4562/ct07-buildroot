@@ -724,7 +724,7 @@ int main(void) {
     home();
     go(GALLERY);
     keys("U");
-    assert(count==6 && !strcmp(labels[sel],"Видео"));
+    assert(count==7 && !strcmp(labels[sel],"Снимки экрана"));
     home();
     go(MEDIA);
     keys("U");

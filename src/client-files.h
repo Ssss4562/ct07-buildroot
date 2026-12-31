@@ -15,6 +15,19 @@ static int client_share_fd(int fd, char op, const char *name) {
     return 1;
 }
 static void client_confirm_screen(void){
+    if(client_id==0 && kind==16){
+        header("Выложить на 4PDA?",0);
+        selection(4,52,232,235,0);
+        compact_title(10,74,215,1,INK,client_data+1);
+        for(int y=0;y<160;y++)for(int x=0;x<120;x++){
+            const unsigned char *p=rgb+(2*y*W+2*x)*3;
+            fb[81+y][60+x]=(p[0]<<16)|(p[1]<<8)|p[2];
+        }
+        compact_title(10,258,215,0,INK,files[client_index]);
+        center(120,279,0,INK,"Публично под спойлером");
+        soft("","Отправ.","Отмена");
+        return;
+    }
     header("Отправить файл?",0);
     selection(4,55,232,230,0);
     compact_title(12,86,212,1,INK,client_data+1);
@@ -27,7 +40,8 @@ static void client_confirm_screen(void){
 static void client_confirm_key(char k){
     if(k=='e'){home();return;}
     if(k=='r'){back();return;}
-    if(k!='o'||!physical_key||client_mode!='H'||client_fd<0)return;
+    int forum=client_id==0 && kind==16 && client_mode=='T';
+    if(k!='o'||!physical_key||client_fd<0||(!forum && (client_id!=1 || client_mode!='H')))return;
     int i=client_index,dir=deletion_dir("/run"),fd=-1;
     if(dir>=0){
         if(i>=0&&i<nf&&unchanged_file(dir,i))
@@ -41,7 +55,7 @@ static void client_confirm_key(char k){
         if(fd>=0)close(fd);
         info("Файл изменён, пуст\nили больше 16 МБ");return;
     }
-    int sent=client_share_fd(fd,'u',files[i]);close(fd);
+    int sent=client_share_fd(fd,forum?'p':'u',files[i]);close(fd);
     if(sent)back();else info("Ошибка выбора файла");
 }
 static void client_download(void){

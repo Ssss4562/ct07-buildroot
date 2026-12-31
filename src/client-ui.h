@@ -48,6 +48,10 @@ static void client_update(void){
         return;
     }
     client_data[n]=0;
+    if(client_data[0]=='K' && client_id==0 && client_dir<0){
+        if(page==CLIENTS)info("Ответ опубликован");
+        return;
+    }
     if(client_dir>=0){
         char notice_text[256];
         int ok=client_data[0]=='K' && client_save_as(client_data+1,notice_text,sizeof notice_text);
@@ -170,6 +174,7 @@ static void client_key(char k){
     if(client_id==0 && physical_key && client_mode!='E' && k=='2'){client_request('f',"");return;}
     if(k=='@'){client_request('r',"");return;}
     if(client_id==0 && client_mode=='T' && physical_key){
+        if(k=='4'){browse(16);return;}
         if(k=='3' && client_count){client_download();return;}
         if(k=='1'){edit(9);return;}
     }
