@@ -84,7 +84,7 @@ static void player_screen(void) {
     if (progress.length)
         player_time(total, sizeof total, progress.length);
     else
-        strcpy(total, "--:--");
+        copy_text(total, sizeof total, "--:--");
     text(12, 237, 1, WHITE, left);
     right(228, 237, 1, WHITE, total);
     snprintf(volume, sizeof volume, !access("/run/bt-pcm", F_OK) ? "BT %d/5" : wired_headphones ? "Наушн. %d/5" : "Звук %d/5", level);
@@ -119,7 +119,7 @@ static int cover_file(const char *track_name) {
         char candidate[264];
         if (i < 3 && !ext) continue;
         if (i < 3) snprintf(candidate, sizeof candidate, "%.*s%s", (int)(ext-track_name), track_name, names[i]);
-        else strcpy(candidate, names[i]);
+        else copy_text(candidate, sizeof candidate, names[i]);
         int fd = openat(queue.dir, candidate, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
         if (fd < 0) continue;
         struct stat st;
@@ -182,6 +182,6 @@ static int player_start(int fd, const char *name, int video) {
         *end = 0;
     }
     if (end < original_end && end - track <= (int)sizeof track - 4)
-        strcpy(end, "…");
+        copy_text(end, sizeof track - (size_t)(end - track), "…");
     return p;
 }

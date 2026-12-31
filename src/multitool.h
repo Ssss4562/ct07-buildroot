@@ -138,7 +138,7 @@ static void tool_interfaces(void) {
         const char *name=de->d_name;
         if(*name=='.'||strlen(name)>=IFNAMSIZ||!strcmp(name,"lo"))continue;
         struct ifreq req={0};
-        strcpy(req.ifr_name,name);
+        if (!copy_text(req.ifr_name, sizeof req.ifr_name, name)) continue;
         char file[48],ip[INET_ADDRSTRLEN]="—";
         snprintf(file,sizeof file,"%.15s/phy80211",name);
         int wireless=!faccessat(dirfd(dir),file,F_OK,0);
@@ -223,4 +223,17 @@ static void tool_screen(void){
         box(231,91+184*tools_ui.offset/tools_ui.rows,3,h,0x88edff,255);
     }
     soft("Далее",tools_ui.paused?"Пуск":"Пауза","Назад");
+}
+
+static void tool_key(char k) {
+    if(k=='r')back();
+    else if(k=='e')home();
+    else if(k=='R'||k=='l'||k=='L')tool_open((tools_ui.tab+TOOL_COUNT+(k=='L'?-1:1))%TOOL_COUNT);
+    else if(k>='1' && k<'1'+TOOL_COUNT)tool_open(k-'1');
+    else if(k=='D' && tools_ui.offset+tool_visible()<tools_ui.rows)tools_ui.offset++;
+    else if(k=='U' && tools_ui.offset>0)tools_ui.offset--;
+    else if(k=='o'){
+        tools_ui.paused=!tools_ui.paused;
+        if(!tools_ui.paused){tools_ui.measured=0;tool_sample();}
+    }
 }

@@ -107,7 +107,7 @@ static void clock_labels(void) {
         long left = (timer_end - tick + 999) / 1000;
         snprintf(timer_label, sizeof timer_label, "Таймер  %02ld:%02ld", left / 60, left % 60);
     } else
-        strcpy(timer_label, "Таймер");
+        copy_text(timer_label, sizeof timer_label, "Таймер");
 }
 static void clock_screen(void) {
     int alarm = page == ALARM_SET;
@@ -118,7 +118,7 @@ static void clock_screen(void) {
         alarm ? alarm_time : (timer_end > tick ? (int)((timer_end - tick + 999) / 1000) : 300);
     snprintf(digits, sizeof digits, "%02d%02d", value / 60 % 100, value % 60);
     if (time_digits) {
-        strcpy(digits, "----");
+        copy_text(digits, sizeof digits, "----");
         memcpy(digits, typed_time, time_digits);
     }
     snprintf(b, sizeof b, "%c%c:%c%c", digits[0], digits[1], digits[2], digits[3]);

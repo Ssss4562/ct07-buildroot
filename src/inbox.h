@@ -1,5 +1,6 @@
 #pragma once
 #include <dirent.h>
+#include "text-copy.h"
 #ifndef INBOX_PATH
 #define INBOX_PATH "/run/phone/.sms"
 #endif
@@ -68,14 +69,14 @@ static void mail_index(struct mail_group *groups, int *count, const char *name) 
         if (*count == 60) return;
         g = &groups[(*count)++];
         memset(g, 0, sizeof *g);
-        strcpy(g->from, from);
+        copy_text(g->from, sizeof g->from, from);
         g->total = total;
         g->ref = ref;
         g->newest = received;
     }
     if (!g->received || part == 1)
         snprintf(g->stamp, sizeof g->stamp, "%.27s", stamp);
-    strcpy(g->file[part - 1], name);
+    copy_text(g->file[part - 1], sizeof g->file[part - 1], name);
     g->received++;
 }
 static int mail_load(struct mail_group *groups) {

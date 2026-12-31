@@ -16,7 +16,7 @@ static void compact_title(int x, int y, int max, int font, unsigned color, const
         const char *old = s;
         remaining -= glyph(font, &s)->advance;
         if (remaining < 0 || used + (s-old) > sizeof label-5) {
-            strcpy(label+used, "…");
+            copy_text(label + used, sizeof label - used, "…");
             break;
         }
         memcpy(label+used, old, s-old);
@@ -139,4 +139,13 @@ static void amp_screen(void) {
     center(120,277,0,0xffdf98,"1 Файлы    2 Повтор    3 Микс");
     if (!SE && !nth_v3()) box(0,290,240,30,0xd7e6f5,255);
     soft("Функции",active?(paused?"Пуск":"Пауза"):"ОК",active?"Сверн.":"Назад");
+}
+
+static void amp_key(char k) {
+    int ok = k == 'o' || k == 'g';
+    if (k == 'e') home();
+    else if (k == 'r') back();
+    else if (ok || k == '1') browse(10);
+    else if (k == '2') repeat_mode = (repeat_mode + 1) % 3;
+    else if (k == '3') shuffle_on ^= 1;
 }

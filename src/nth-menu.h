@@ -36,13 +36,13 @@ static void nth_scan(int volume) {
                 *p = ' ';
         int i = nth_count++;
         while (i > 0 && strcasecmp(label, nth_labels[i - 1]) < 0) {
-            strcpy(nth_labels[i], nth_labels[i - 1]);
-            strcpy(nth_names[i], nth_names[i - 1]);
+            copy_text(nth_labels[i], sizeof nth_labels[i], nth_labels[i - 1]);
+            copy_text(nth_names[i], sizeof nth_names[i], nth_names[i - 1]);
             nth_volume[i]=nth_volume[i-1];
             i--;
         }
-        strcpy(nth_labels[i], label);
-        strcpy(nth_names[i], s);
+        copy_text(nth_labels[i], sizeof nth_labels[i], label);
+        copy_text(nth_names[i], sizeof nth_names[i], s);
         nth_volume[i]=volume;
     }
     closedir(dir);

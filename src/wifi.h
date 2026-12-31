@@ -30,7 +30,7 @@ static int wifi_request(const char *cmd, char *out, size_t size, int wait_ms) {
     if (fd < 0)
         return 0;
     snprintf(here.sun_path, sizeof here.sun_path, "/run/ct07-wpa.%ld", (long)getpid());
-    strcpy(peer.sun_path, "/run/wpa_supplicant/wlan0");
+    copy_text(peer.sun_path, sizeof peer.sun_path, "/run/wpa_supplicant/wlan0");
     unlink(here.sun_path);
     struct pollfd poller = {fd, POLLIN, 0};
     ssize_t n = -1;
@@ -70,7 +70,7 @@ static void wifi_list(void) {
                 i++;
             if (i < profile_count)
                 continue;
-            strcpy(wifi_ssid[i], name);
+            if (!copy_text(wifi_ssid[i], sizeof wifi_ssid[i], name)) continue;
             profile_ids[i] = pass ? -1 : atoi(a);
             wifi_auth[i] = strstr(d, "PSK") ? 1
                            : (strstr(d, "WPA") || strstr(d, "WEP") || strstr(d, "SAE") ||

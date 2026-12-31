@@ -19,7 +19,8 @@ static void queue_capture(void) {
         if (i == sel)
             queue.index = queue.count;
         queue.row[queue.count] = i;
-        strcpy(queue.name[queue.count++], files[i]);
+        copy_text(queue.name[queue.count], sizeof queue.name[0], files[i]);
+        queue.count++;
     }
 }
 static int next_song(int dir, int automatic) {

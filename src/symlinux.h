@@ -80,7 +80,7 @@ static void sym_about(void){
         center(120,139,0,WHITE,DEVICE_OTA?"Buildroot 2026.02.3":u.machine);
         snprintf(b,sizeof b,"В работе %ld ч %02ld мин",si.uptime/3600,si.uptime/60%60);
         center(120,169,0,WHITE,b);
-        if(charge>=0)snprintf(b,sizeof b,"Батарея %d%% %s",charge,charging?"· USB":"");else strcpy(b,"Питание от сети");
+        if(charge>=0)snprintf(b,sizeof b,"Батарея %d%% %s",charge,charging?"· USB":"");else copy_text(b, sizeof b, "Питание от сети");
         center(120,195,0,WHITE,b);
         struct statvfs sp;
         if(!statvfs("/usr",&sp)){

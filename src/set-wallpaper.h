@@ -53,3 +53,15 @@ static int wall_timeout(void) {
     if(!wall_active() || wall_due>tick+220)return 220;
     return wall_due>tick?(int)(wall_due-tick):0;
 }
+
+static void wall_wait_screen(void) {
+    header("Обои", 0);
+    center(120, 155, 1, WHITE, "Подготовка обоев…");
+    soft("", "", "Отмена");
+}
+static void wall_wait_key(char k) {
+    if (k != 'r' && k != 'e') return;
+    wall_cancel();
+    if (k == 'e') home();
+    else back();
+}

@@ -32,7 +32,7 @@ static int sms_update_notice(void) {
                 if (!mail_contains(&groups[i], id)) continue;
                 if (!seen[i]++) total++;
                 index = i;
-                strcpy(latest, id);
+                copy_text(latest, sizeof latest, id);
                 break;
             }
         }
@@ -44,9 +44,9 @@ static int sms_update_notice(void) {
     sms_notice.count = total ? total : 1; // Older firmware used an empty marker.
     if (!*latest)
         for (unsigned i = 0; i < g->total; i++)
-            if (strcmp(g->file[i], latest) > 0) strcpy(latest, g->file[i]);
-    strcpy(sms_notice.anchor, latest);
-    strcpy(sms_notice.sender, g->from);
+            if (strcmp(g->file[i], latest) > 0) copy_text(latest, sizeof latest, g->file[i]);
+    copy_text(sms_notice.anchor, sizeof sms_notice.anchor, latest);
+    copy_text(sms_notice.sender, sizeof sms_notice.sender, g->from);
     snprintf(sms_notice.time, sizeof sms_notice.time, "%.5s", strlen(g->stamp) == 14 ? g->stamp + 9 : "");
     char *body = mail_body(g);
     if (!body || !*g->file[0])
@@ -78,7 +78,7 @@ static void sms_notice_draw(void) {
     icon(0, 33, y + 24, 28);
     char label[56];
     if (sms_notice.count == 1)
-        strcpy(label, "Новая SMS");
+        copy_text(label, sizeof label, "Новая SMS");
     else
         snprintf(label, sizeof label, "Новых SMS: %d", sms_notice.count);
     if (locked) {

@@ -1,6 +1,7 @@
 // One Object Push transaction. UTF-16BE Name, 32-bit Length and bounded Body.
 #pragma once
 #include <iconv.h>
+#include "../src/text-copy.h"
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -124,7 +125,7 @@ static int inbox_begin(struct inbox *b, const char *dir, const char *name, uint3
     b->fd = openat(b->dir, b->part, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (b->fd < 0)
         goto bad;
-    strcpy(b->name, name);
+    if (!copy_text(b->name, sizeof b->name, name)) goto bad;
     b->expected = size;
     b->done = 0;
     return 1;
@@ -147,7 +148,7 @@ static int inbox_write(struct inbox *b, const void *p, size_t n, int last) {
         if (i)
             snprintf(dest, sizeof dest, "%d-%.239s", i, b->name);
         else
-            strcpy(dest, b->name);
+            copy_text(dest, sizeof dest, b->name);
         if (!linkat(b->dir, b->part, b->dir, dest, 0)) {
             fsync(b->dir);
             inbox_close(b);

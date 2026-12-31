@@ -6,7 +6,7 @@ static void sms_begin(const char *text) {
     }
     memset(&message, 0, sizeof message);
     snprintf(message.text, sizeof message.text, "%s", text);
-    strcpy(message.number, prefill);
+    copy_text(message.number, sizeof message.number, prefill);
     go(SMS_TO);
 }
 static void sms_start(void) {
@@ -70,7 +70,7 @@ static void sms_input(char k) {
         else
             back();
     } else if (k == '*' && !n)
-        strcpy(message.number, "+");
+        copy_text(message.number, sizeof message.number, "+");
     else if (k >= '0' && k <= '9' && n < 15 + (size_t)(message.number[0] == '+')) {
         message.number[n] = k;
         message.number[n + 1] = 0;

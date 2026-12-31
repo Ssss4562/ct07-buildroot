@@ -10,7 +10,7 @@ static void storage_info(void) {
         char lines[3][48], summary[200];
         for (int i = 0; i < 3; i++) {
             if (access(ready[i], F_OK) || statvfs(dirs[i], &space))
-                strcpy(lines[i], "нет диска");
+                copy_text(lines[i], sizeof lines[i], "нет диска");
             else
                 snprintf(lines[i], sizeof lines[i], "%llu / %llu",
                          (unsigned long long)space.f_bavail * space.f_frsize >> 20,
@@ -49,7 +49,7 @@ static void record_action(void) {
             *number = 0;
             edit(2);
             replace_entry = chosen;
-            strcpy(entry, names[chosen]);
+            copy_text(entry, sizeof entry, names[chosen]);
         } else {
             remove_type = 1;
             go(REMOVE);
@@ -58,7 +58,7 @@ static void record_action(void) {
         if (!action) {
             edit(viewtype);
             replace_entry = chosen;
-            strcpy(entry, viewtype ? notes[chosen] : drafts[chosen]);
+            copy_text(entry, sizeof entry, viewtype ? notes[chosen] : drafts[chosen]);
         } else {
             remove_type = viewtype ? 2 : 3;
             go(REMOVE);
@@ -71,11 +71,11 @@ static void record_action(void) {
     else if (action == 0)
         compose_to(mail_from);
     else if (action == 1) {
-        strcpy(outgoing, mail_from);
-        go(DIAL_CONFIRM);
+        if (copy_text(outgoing, sizeof outgoing, mail_from)) go(DIAL_CONFIRM);
+        else info("Номер не помещается");
     } else {
-        strcpy(number, mail_from);
-        edit(2);
+        if (copy_text(number, sizeof number, mail_from)) edit(2);
+        else info("Номер не помещается");
     }
 }
 static void remove_record(void) {

@@ -8,7 +8,7 @@ static int vpn_count,vpn_selected;
 static int vpn_tun(void) {return access("/sys/class/net/ct07vpn",F_OK)==0;}
 static void vpn_list(void) {
     vpn_count=vpn_selected=0;
-    strcpy(vpn_label,"Выбрать сервер");
+    copy_text(vpn_label, sizeof vpn_label, "Выбрать сервер");
     FILE *f=fopen(VPN_PROFILE,"r");
     if(!f)return;
     char line[200];

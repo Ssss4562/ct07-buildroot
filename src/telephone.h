@@ -75,7 +75,7 @@ static void draw_call(void) {
             if (last_digit)
                 snprintf(b, sizeof b, "DTMF   %c", last_digit);
             else
-                strcpy(b, "Модем занят");
+                copy_text(b, sizeof b, "Модем занят");
             center(120, 271, 2, WHITE, b);
         } else {
             last_digit = 0;

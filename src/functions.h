@@ -509,7 +509,7 @@ static int panel_key(char *key) {
     if (page == WIFI_PANEL && k == 'W') {
         if (physical_key && real && sel >= 3 && sel < profile_count+3 && !wifi_pid) {
             wifi_replace = profile_ids[sel-3];
-            strcpy(wifi_choice, wifi_ssid[sel-3]);
+            copy_text(wifi_choice, sizeof wifi_choice, wifi_ssid[sel-3]);
             wifi_open = 0;
             edit(5);
             mode = 2;

@@ -168,3 +168,16 @@ static void gps_screen(void) {
         center(120, 283, 0, WHITE, "Выход отключает GPS");
     soft("", gps_stopping ? "" : gps_pid || gps_retry_at ? "Стоп" : "Пуск", "Назад");
 }
+
+static void gps_key(char k) {
+    if (k == 'r' || k == 'e') {
+        gps_stop();
+        if (k == 'e') home();
+        else back();
+    } else if (k == 'o' && physical_key && real && !gps_stopping) {
+        if (gps_pid || gps_retry_at) {
+            gps_stop();
+            gps_message = NULL;
+        } else gps_start(0);
+    }
+}

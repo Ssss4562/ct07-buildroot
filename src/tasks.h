@@ -122,7 +122,7 @@ static void task_drop(int row){
     else if(p==AUDIO)stop_song();
     else if(p==WATCH)started=elapsed=0;
     else if(p==TIMER_SET)timer_end=0;
-    else if(p==CALC){strcpy(calc,"0");op=0;acc=0;fresh=1;}
+    else if(p==CALC){copy_text(calc, sizeof calc, "0");op=0;acc=0;fresh=1;}
     items();
 }
 static int task_valid(void){
@@ -150,4 +150,9 @@ static int task_event(char k,int value){
         int old=physical_key;physical_key=1;press('g');physical_key=old;
     }
     return 0;
+}
+
+static void task_list(void) {
+    title = "Открытые";
+    tasks_items();
 }

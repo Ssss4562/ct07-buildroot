@@ -61,7 +61,7 @@ static void wifi_action(int action) {
         info("Тип защиты не поддерживается");
         return;
     }
-    strcpy(wifi_choice, wifi_ssid[i]);
+    copy_text(wifi_choice, sizeof wifi_choice, wifi_ssid[i]);
     wifi_replace = -1;
     wifi_open = !wifi_auth[i];
     if (wifi_open)

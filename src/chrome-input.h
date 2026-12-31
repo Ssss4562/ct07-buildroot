@@ -59,7 +59,7 @@ static void chrome_update(void) {
         int code=n==2 && msg[0]=='!'?msg[1]:n<0?errno:0;
         int retry=!back_key && !chrome_seen && page==CHROMIUM && chrome_retry<2 && chrome_url[0];
         char saved[sizeof chrome_url];
-        if(retry)strcpy(saved,chrome_url);
+        if(retry)copy_text(saved, sizeof saved, chrome_url);
         chrome_status(back_key?"back":"closed",code);
         chrome_close();
         if (page==EDITOR && depth && stack[depth-1][0]==CHROMIUM)back();
@@ -67,7 +67,7 @@ static void chrome_update(void) {
             back();
             if(retry){
                 chrome_retry++;
-                strcpy(chrome_url,saved);
+                copy_text(chrome_url, sizeof chrome_url, saved);
                 chrome_start();
             }else if(!back_key){
                 char reason[128];
@@ -80,7 +80,7 @@ static void chrome_update(void) {
     if(!chrome_seen){chrome_seen=1;chrome_status("frame",0);}
     chrome_frame.url[sizeof chrome_frame.url-1]=0;
     if (!strncmp(chrome_frame.url,"https://",8)||!strncmp(chrome_frame.url,"http://",7))
-        strcpy(chrome_url,chrome_frame.url);
+        copy_text(chrome_url, sizeof chrome_url, chrome_frame.url);
     chrome_ready=1;
 }
 static void chrome_screen(void) {
@@ -128,7 +128,7 @@ static void chrome_key(char k) {
     }
     if(k=='X'){chrome_close();back();return;}
     if(k=='Z'){
-        char saved[sizeof chrome_url];strcpy(saved,chrome_url);
+        char saved[sizeof chrome_url];copy_text(saved, sizeof saved, chrome_url);
         chrome_close();back();chrome_text=1;visit(saved,1);return;
     }
     if(k=='o' && chrome_ready){

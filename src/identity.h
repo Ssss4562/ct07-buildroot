@@ -38,3 +38,11 @@ static void identity_screen(void) {
     }
     soft("", "ОК", "Назад");
 }
+
+static void identity_key(char k) {
+    int ok = k == 'o' || k == 'g';
+    if (ok || k == 'r' || k == 'e') {
+        clear_identity();
+        back();
+    }
+}

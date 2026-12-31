@@ -46,7 +46,7 @@ static int vnc_begin(const char *password) {
         if(!wlan_address(vnc_addr))return 0;
     }else{
         if(readnum("/run/usb-mode",0)!=4)return 0;
-        strcpy(vnc_addr,"127.0.0.1");
+        copy_text(vnc_addr, sizeof vnc_addr, "127.0.0.1");
     }
     size_t n=strlen(password);
     if(n>8)return 0;

@@ -22,6 +22,27 @@ static int pair_for(int id,const char *value){
     client_id=id;client_fd=fd[0];go(CLIENTS);
     assert(send(fd[1],value,strlen(value),0)>0);client_update();return fd[1];
 }
+static void text_test(void) {
+    char buf[5] = "old";
+    assert(!copy_text(buf, 0, "x") && !strcmp(buf, "old"));
+    assert(!copy_text(buf, sizeof buf, "12345") && !strcmp(buf, "old"));
+    assert(copy_text(buf, sizeof buf, "1234") && !strcmp(buf, "1234"));
+    assert(copy_text(buf, sizeof buf, buf + 1) && !strcmp(buf, "234"));
+
+    FILE *f = tmpfile();
+    assert(f);
+    fputs("BEGIN:VCARD\r\nFN:Test\r\nNOTE:", f);
+    for (int i = 0; i < 506; ++i) fputc('a', f);
+    fputs("TEL:000\r\nTEL:tel:+1 (234) 567-89\r\nEND:VCARD\r\n", f);
+    fputs("BEGIN:VCARD\nFN:Incomplete\nTEL:12345\n", f);
+    rewind(f);
+    struct vcard card;
+    assert(vcard_next(f, &card) && !strcmp(card.name, "Test"));
+    assert(!strcmp(card.number, "+123456789"));
+    assert(!vcard_next(f, &card));
+    fclose(f);
+    puts("Bounded copies, vCard line boundaries and incomplete records OK");
+}
 static void keypad_verify(int level) {
     assert(readnum("keyboard-backlight/brightness", -1) == level);
     assert(readnum("button-backlight/brightness", -1) == level);
@@ -121,6 +142,7 @@ static void checklist_test(void) {
 }
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
+    text_test();
     keypad_test();
     checklist_test();
     load_motion("0");assert(icon_mode==MOTION_JUMP);

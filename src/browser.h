@@ -34,19 +34,18 @@ static void readpage(FILE *f, int html) {
             char *target = strchr(u, '\t');
             if (target) {
                 *target++ = 0;
-                if (web_count >= WEB_MAX_IMAGES || nr > 1495 || strlen(u) >= 1024)
+                if (web_count >= WEB_MAX_IMAGES || nr > 1495)
                     continue;
-                struct web_image *im = &web_images[web_count++];
-                strcpy(im->src, u);
+                struct web_image *im = &web_images[web_count];
+                if (!copy_text(im->src, sizeof im->src, u)) continue;
+                web_count++;
                 im->ready = 0;
                 im->row = nr;
                 if (*target)
                     u = target;
             }
-            if (nu < 192 && *u && strlen(u) < 1024) {
-                id = nu;
-                strcpy(urls[nu++], u);
-            }
+            if (nu < 192 && *u && copy_text(urls[nu], sizeof urls[nu], u))
+                id = nu++;
             if (target) {
                 for (int j = 0; j < 5; j++) {
                     snprintf(rows[nr], sizeof rows[0], "%.145s", j == 2 ? b : "");
@@ -158,7 +157,7 @@ static void web_done(int status) {
     if (job == WEB_PAGE) {
         readpage(fopen("/run/web.tmp", "r"), 1);
         if (status && nr == 1)
-            strcpy(rows[0], "Не удалось загрузить");
+            copy_text(rows[0], sizeof rows[0], "Не удалось загрузить");
         sel = web_restore;
         web_scroll(web_restore);
     } else if (job == WEB_IMAGE || job == WEB_DECODE) {
@@ -181,18 +180,19 @@ static void web_done(int status) {
     }
     web_cleanup(!status);
 }
-static void web_filename(char *out, const char *url) {
+static void web_filename(char *out, size_t capacity, const char *url) {
+    if (!capacity) return;
     const char *end = url + strcspn(url, "?#"), *base = end;
     while (base > url && base[-1] != '/')
         base--;
     size_t n = 0;
-    while (base < end && n < 88) {
+    while (base < end && n < 88 && n + 1 < capacity) {
         unsigned char c = *base++;
         out[n++] = (isalnum(c) || c == '.' || c == '-' || c == '_') ? c : '_';
     }
     out[n] = 0;
     if (!n || out[0] == '.')
-        strcpy(out, "download.bin");
+        copy_text(out, capacity, "download.bin");
 }
 static void web_download(const char *url) {
     if (!real || !physical_key || web_job == WEB_FILE)
@@ -202,12 +202,12 @@ static void web_download(const char *url) {
     mkdir(downloads, 0700);
     web_dir = open(downloads, O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     char name[96];
-    web_filename(name, url);
+    web_filename(name, sizeof name, url);
     for (int n = 0; web_dir >= 0 && n < 100; n++) {
         if (n)
             snprintf(web_name, sizeof web_name, "%d-%s", n, name);
         else
-            strcpy(web_name, name);
+            copy_text(web_name, sizeof web_name, name);
         int fd =
             openat(web_dir, web_name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
         if (fd < 0) {
@@ -250,7 +250,7 @@ static void visit(const char *url, int remember) {
             hist--;
         }
         web_positions[hist] = 0;
-        strcpy(history[hist++], target);
+        if (copy_text(history[hist], sizeof history[hist], target)) hist++;
     }
     web_search = 0;
     web_restore = hist ? web_positions[hist - 1] : 0;

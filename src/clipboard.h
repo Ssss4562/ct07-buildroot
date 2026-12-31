@@ -7,7 +7,7 @@ static void clip_clear(void) {
 static int clip_set(const char *s) {
     if(!s || !*s || strlen(s)>=sizeof clipboard) return 0;
     clip_clear();
-    strcpy(clipboard,s);
+    copy_text(clipboard, sizeof clipboard, s);
     return 1;
 }
 static void clip_copy(const char *s) {
@@ -18,8 +18,8 @@ static void clip_paste(void) {
     size_t len=strlen(entry);
     if(len+strlen(clipboard)>=sizeof entry) {info("Текст не помещается");return;}
     char buf[sizeof entry];
-    strcpy(buf,entry);
-    strcpy(buf+len,clipboard);
+    copy_text(buf, sizeof buf, entry);
+    copy_text(buf + len, sizeof buf - len, clipboard);
     for(char *s=buf+len;*s;s++) if((unsigned char)*s<32)*s=' ';
     int n=0;
     for(const char *s=buf;*s;glyph(0,&s))n++;
@@ -30,6 +30,6 @@ static void clip_paste(void) {
        (editing==2 && (strlen(buf)>=sizeof tmpname || width(0,buf)>215))){
         info("Текст не помещается");return;
     }
-    strcpy(entry,buf);
+    copy_text(entry, sizeof entry, buf);
     lastkey=-1;
 }

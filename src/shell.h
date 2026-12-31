@@ -188,7 +188,7 @@ static void shell_submit(void) {
     }
     if (*entry && (!term.hist || strcmp(entry, term.history[0]))) {
         memmove(term.history[1], term.history[0], sizeof term.history - sizeof term.history[0]);
-        strcpy(term.history[0], entry);
+        copy_text(term.history[0], sizeof term.history[0], entry);
         if (term.hist < SH_HISTORY) term.hist++;
     }
     term.selected = term.scroll = 0;
@@ -219,11 +219,12 @@ static void shell_key(char k) {
     if (k == 'C') shell_clear();
     if (shell_fd < 0) return;
     if (k == 'L' && term.selected < term.hist) {
-        if (!term.selected) strcpy(term.draft, entry);
-        strcpy(entry, term.history[term.selected++]);
+        if (!term.selected) copy_text(term.draft, sizeof term.draft, entry);
+        copy_text(entry, sizeof entry, term.history[term.selected]);
+        term.selected++;
     } else if (k == 'R' && term.selected) {
         term.selected--;
-        strcpy(entry, term.selected ? term.history[term.selected-1] : term.draft);
+        copy_text(entry, sizeof entry, term.selected ? term.history[term.selected-1] : term.draft);
     } else if (k == 'r') erase(entry);
     else if (k == '#') mode = (mode + 1) % 5;
     else if (k == '*') { symbol_sel = 0; symbol_page = 1; }

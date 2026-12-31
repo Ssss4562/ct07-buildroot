@@ -82,7 +82,7 @@ static void check_call(void) {
             call_pending = 0;
             call_started = ts;
             if (*name || !phone_state)
-                strcpy(caller, name);
+                copy_text(caller, sizeof caller, name);
         } else if (phone_state || tick > call_pending || fail) {
             if (phone_state || *caller) {
                 remember_call(call_type, caller);

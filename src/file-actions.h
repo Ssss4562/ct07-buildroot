@@ -25,7 +25,7 @@ static int deletion_dir(const char *base) {
     size_t len = strlen(base);
     if (strncmp(path, base, len) || path[len] != '/') return -1;
     char copy[sizeof path];
-    strcpy(copy, path + len + 1);
+    if (!copy_text(copy, sizeof copy, path + len + 1)) return -1;
     char *rest = copy, *part = strsep(&rest, "/");
     if (strcmp(part, "phone") && strcmp(part, "internal") && strcmp(part, "card")) return -1;
     int flags = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;

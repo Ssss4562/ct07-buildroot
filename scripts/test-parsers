@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+mkdir -p work
+tmp=$(mktemp -d "$PWD/work/parsers.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+clang -std=gnu11 -O1 -g -Isrc -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined \
+    -fno-sanitize-recover=all tests/parser-roundtrip.c $(pkg-config --cflags --libs libxml-2.0) \
+    -o "$tmp/roundtrip"
+mkdir "$tmp/inputs"
+printf '%080d' 0 >"$tmp/inputs/long"
+printf '\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09' >"$tmp/inputs/mixed"
+"$tmp/roundtrip" -seed=704 -max_len=128 -runs="${1:-10000}" -artifact_prefix="$PWD/work/" "$tmp/inputs"

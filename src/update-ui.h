@@ -19,7 +19,7 @@ static void update_start(void){
     }
     if(update_op && charge<25 && (!charging||charge<5)){info("Подключите зарядку");return;}
     unlink("/run/symlinux-status");
-    strcpy(update_status,"Подготовка…");
+    copy_text(update_status, sizeof update_status, "Подготовка…");
     pid_t p=fork();
     if(!p){
         for(int i=3;i<4096;i++)close(i);
@@ -33,7 +33,7 @@ static void update_start(void){
 static void update_finished(int status){
     update_pid=0;
     update_read();
-    if(status && access("/run/symlinux-status",F_OK))strcpy(update_status,"Ошибка обновления");
+    if(status && access("/run/symlinux-status",F_OK))copy_text(update_status, sizeof update_status, "Ошибка обновления");
     if(!status){
         FILE *f=fopen("/run/symlinux-status","r");
         if(f){update_restart=fgetc(f)=='!';fclose(f);}
@@ -68,4 +68,25 @@ static void system_key(char k){
         if(was==TRANSFER_CONFIRM)contacts_transfer(sel);
         else update_start();
     }
+}
+
+static void transfer_screen(void) {
+    header("Перенос контактов",0);
+    selection(4,79,232,167,0);
+    wrap(depth && stack[depth-1][1]?"Добавить контакты из E:/Documents/Contacts.vcf? Повторы будут пропущены.":"Сохранить имена и номера в E:/Documents/Contacts.vcf?",114,1,206,223,INK);
+    soft("","Да","Назад");
+}
+
+static void update_view(void) {
+    update_screen(page == UPDATE_CONFIRM);
+}
+static void update_items(void) {
+    title = "Обновление ПО";
+    for (size_t i = 0; i < sizeof update_names / sizeof *update_names; i++)
+        labels[count++] = update_names[i];
+}
+static void transfer_items(void) {
+    title = "Контакты · VCF";
+    labels[count++] = "Экспорт в файл";
+    labels[count++] = "Импорт из файла";
 }

@@ -1,8 +1,7 @@
 #include <ctype.h>
 #include <curl/curl.h>
 #include <grp.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/uri.h>
+#include "html-page.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +10,7 @@
 
 static char payload[2 * 1024 * 1024 + 1];
 static size_t used;
-static int lines, images, download;
+static int download;
 static size_t limit = sizeof payload - 1;
 static size_t receive(char *ptr, size_t size, size_t n, void *data) {
     (void)data;
@@ -25,68 +24,6 @@ static size_t receive(char *ptr, size_t size, size_t n, void *data) {
         memcpy(payload + used, ptr, count);
     used += count;
     return count;
-}
-static void clean(char *to, const xmlChar *from, size_t limit) {
-    size_t i = 0;
-    for (; from && *from && i + 4 < limit; from++) {
-        if (*from <= 32 || *from == 127) {
-            if (i && to[i - 1] != ' ')
-                to[i++] = ' ';
-        } else
-            to[i++] = *from;
-    }
-    while (i && to[i - 1] == ' ')
-        i--;
-    to[i] = 0;
-}
-static int web(const char *url) {
-    return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
-}
-static int resolve(const xmlNode *node, const char *attr, const char *url, char *out) {
-    *out = 0;
-    xmlChar *ref = xmlGetProp(node, BAD_CAST attr);
-    if (!ref)
-        return 0;
-    xmlChar *full = *ref && *ref != '#' ? xmlBuildURI(ref, BAD_CAST url) : NULL;
-    if (full && xmlStrlen(full) < 1024 && web((char *)full) && !strpbrk((char *)full, "\r\n\t"))
-        strcpy(out, (char *)full);
-    xmlFree(full);
-    xmlFree(ref);
-    return *out != 0;
-}
-// Plain text, text<TAB>target, or alt<TAB>image<TAB>optional target.
-static void walk(const xmlNode *node, const char *url, int depth, const char *link) {
-    if (depth > 70)
-        return;
-    for (; node && lines < 450; node = node->next) {
-        const char *tag = (char *)node->name;
-        if (node->type == XML_TEXT_NODE) {
-            char s[1200];
-            clean(s, node->content, sizeof s);
-            if (*s) {
-                printf("%s%s%s\n", s, *link ? "\t" : "", link);
-                lines++;
-            }
-        }
-        if (node->type != XML_ELEMENT_NODE || !strcmp(tag, "script") || !strcmp(tag, "style") ||
-            !strcmp(tag, "head") || !strcmp(tag, "svg") || !strcmp(tag, "template"))
-            continue;
-        char dest[1024];
-        if (!strcmp(tag, "a")) {
-            resolve(node, "href", url, dest);
-            walk(node->children, url, depth + 1, dest);
-        } else if (!strcmp(tag, "img") && images < 32 &&
-                   (resolve(node, "data-src", url, dest) || resolve(node, "src", url, dest))) {
-            xmlChar *alt = xmlGetProp(node, BAD_CAST "alt");
-            char label[144];
-            clean(label, alt, sizeof label);
-            xmlFree(alt);
-            printf("%s\t%s\t%s\n", *label ? label : "Изображение", dest, link);
-            lines++;
-            images++;
-        } else
-            walk(node->children, url, depth + 1, link);
-    }
 }
 int main(int argc, char **argv) {
     download = argc == 3 && !strcmp(argv[2], "--download");
@@ -143,21 +80,7 @@ int main(int argc, char **argv) {
         curl_easy_cleanup(c);
         return 0;
     }
-    htmlDocPtr doc = htmlReadMemory(payload, used, url, "UTF-8",
-                                    HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    if (doc) {
-        char base[1024];
-        xmlNode *root = xmlDocGetRootElement(doc);
-        for (xmlNode *n = root ? root->children : NULL; n; n = n->next)
-            if (!xmlStrcmp(n->name, BAD_CAST "head"))
-                for (xmlNode *j = n->children; j; j = j->next)
-                    if (!xmlStrcmp(j->name, BAD_CAST "base") && resolve(j, "href", url, base)) {
-                        url = base;
-                        break;
-                    }
-        walk(root, url, 0, "");
-        xmlFreeDoc(doc);
-    }
+    int lines = html_page_write(stdout, payload, (int)used, url);
     curl_easy_cleanup(c);
     return lines ? 0 : 3;
 }

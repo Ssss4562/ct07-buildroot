@@ -27,9 +27,9 @@ static void slot_read(int index, FILE *file) {
     } else
         *s = (struct sim_slot){.csq = 99};
     if (!strcmp(op, "25020"))
-        strcpy(op, "Tele2");
+        copy_text(op, sizeof op, "Tele2");
     else if (!strcmp(op, "25099") || !strcmp(op, "25028"))
-        strcpy(op, "Билайн");
+        copy_text(op, sizeof op, "Билайн");
     const char *name = s->online     ? (*op ? op : "В сети")
                        : s->card != 1 ? card_name(s->card)
                        : s->reg == 2  ? "Поиск сети"

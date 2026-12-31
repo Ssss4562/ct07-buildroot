@@ -28,7 +28,8 @@ static int todo_read(void) {
             }
             line[n-1] = 0;
             list.rows[list.size].done = line[0] == '1';
-            strcpy(list.rows[list.size++].label, line+2);
+            copy_text(list.rows[list.size].label, sizeof list.rows[0].label, line+2);
+            list.size++;
         }
         int failed = ferror(f);
         fclose(f);
@@ -64,7 +65,7 @@ static void todo_finish(void) {
         pos = list.size++;
         list.rows[pos].done = 0;
     }
-    strcpy(list.rows[pos].label, entry);
+    copy_text(list.rows[pos].label, sizeof list.rows[pos].label, entry);
     if (todo_commit(&list)) {
         back();
         sel = pos;
@@ -101,7 +102,7 @@ static void todo_key(char k) {
             int i = sel;
             edit(EDIT_TODO);
             replace_entry = i;
-            strcpy(entry, todos.rows[i].label);
+            copy_text(entry, sizeof entry, todos.rows[i].label);
         } else if (k == 'X') go(TODO_DELETE);
         else if (k == 'U' || k == 'D') sel = (sel + (k == 'U' ? n-1 : 1)) % n;
         else if (k == 'L') sel = sel > 4 ? sel-5 : 0;

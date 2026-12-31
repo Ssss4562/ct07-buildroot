@@ -315,11 +315,11 @@ static void scan(void) {
     sel = 0;
     if (kind!=6 && kind!=9 && kind!=15 && kind!=16 && !strcmp(path, files_root())) {
         if (!access("/run/internal-ready", F_OK)) {
-            strcpy(files[nf], "E: Накопитель");
+            copy_text(files[nf], sizeof files[nf], "E: Накопитель");
             folder[nf++] = 3;
         }
         if (!access("/run/card-ready", F_OK)) {
-            strcpy(files[nf], "F: Карта памяти");
+            copy_text(files[nf], sizeof files[nf], "F: Карта памяти");
             folder[nf++] = 2;
         }
     }
@@ -363,7 +363,7 @@ static void scan(void) {
             file_stat[i] = file_stat[i - 1];
             i--;
         }
-        strcpy(files[i], s);
+        copy_text(files[i], sizeof files[i], s);
         folder[i] = S_ISDIR(st.st_mode);
         file_stat[i] = st;
     }
@@ -375,7 +375,7 @@ static void browse(int type) {
         return;
     }
     kind = type;
-    strcpy(path, files_root());
+    copy_text(path, sizeof path, files_root());
     rootlen = strlen(path);
     go(FILES);
     scan();
@@ -488,7 +488,7 @@ static void open_selected(int online) {
     char name[1100];
     snprintf(name, sizeof name, "%s/%s", path, files[sel]);
     if (folder[sel] >= 2) {
-        strcpy(path, folder[sel] == 3 ? "/run/internal" : "/run/card");
+        copy_text(path, sizeof path, folder[sel] == 3 ? "/run/internal" : "/run/card");
         rootlen = strlen(path);
         scan();
         return;
@@ -499,7 +499,7 @@ static void open_selected(int online) {
         struct stat st;
         if (lstat(name, &st) || !S_ISDIR(st.st_mode))
             return;
-        strcpy(path, name);
+        if (!copy_text(path, sizeof path, name)) return;
         scan();
         return;
     }
@@ -517,8 +517,8 @@ static void open_selected(int online) {
         else cta_open(fd);
     } else if (ends(name,".nth")) import_nth(fd);
     else if (kind == 4 && ends(name, ".mp3")) {
-        strcpy(selected_ring, name);
-        go(PICK_RING);
+        if (copy_text(selected_ring, sizeof selected_ring, name)) go(PICK_RING);
+        else info("Слишком длинный путь");
     } else if (media)
         play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"), kind == 10);
     else if (photo(name) || is_webp(fd)) {

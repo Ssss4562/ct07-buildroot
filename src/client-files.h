@@ -4,7 +4,7 @@ static int client_share_fd(int fd, char op, const char *name) {
     if(fd<0||client_fd<0||!name)return 0;
     if(op=='a' ? strlen(name)>=sizeof entry : strlen(name)>255||strpbrk(name,"\r\n/"))return 0;
     char command[1+sizeof entry]={op};
-    strcpy(command+1,name);
+    if (!copy_text(command + 1, sizeof command - 1, name)) return 0;
     struct iovec vec={command,strlen(command)};
     union {struct cmsghdr align;char buf[CMSG_SPACE(sizeof(int))];} control={0};
     struct msghdr msg={.msg_iov=&vec,.msg_iovlen=1,.msg_control=control.buf,.msg_controllen=sizeof control.buf};
@@ -119,7 +119,7 @@ static int client_save_as(const char *name,char *result,size_t size){
     for(int i=0;i<1000;i++){
         char file[216];
         if(i)snprintf(file,sizeof file,"%d-%.190s",i,name);
-        else strcpy(file,name);
+        else if (!copy_text(file, sizeof file, name)) return 0;
         if(!linkat(client_dir,client_part,client_dir,file,0)){
             snprintf(result,size,"Сохранено в E:/Downloads\n%s",file);
             return 1;

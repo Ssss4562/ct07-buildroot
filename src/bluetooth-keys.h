@@ -81,7 +81,7 @@ static void bt_input(char k, int delta) {
         if (p < 0)
             info("Ошибка Bluetooth");
         else
-            strcpy(bt_msg, "Запуск…");
+            copy_text(bt_msg, sizeof bt_msg, "Запуск…");
     } else if (bt_audio) {
         bt_send('x');
     } else if (!bt_pair && !bt_scanning) {

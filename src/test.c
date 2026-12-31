@@ -395,9 +395,9 @@ int main(void) {
     keys("0r");
     assert(web_mouse && !hist && page==HOME);
     char file[96];
-    web_filename(file,"https://host/path/a.zip?token=123");
+    web_filename(file,sizeof file,"https://host/path/a.zip?token=123");
     assert(!strcmp(file,"a.zip"));
-    web_filename(file,"https://host/../.hidden");
+    web_filename(file,sizeof file,"https://host/../.hidden");
     assert(!strcmp(file,"download.bin"));
     puts("Custom alerts, browser pointer, image links, paging and filenames OK");
     go(FILES);

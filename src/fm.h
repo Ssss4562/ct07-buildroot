@@ -238,21 +238,21 @@ static void fm_screen(void) {
     if (fm_note && tick < fm_note_end)
         snprintf(buf, sizeof buf, "%s", fm_note);
     else if (radio_fm.missed)
-        strcpy(buf, "Станций нет");
+        copy_text(buf, sizeof buf, "Станций нет");
     else if (radio_fm.seeking)
-        strcpy(buf, "Поиск...");
+        copy_text(buf, sizeof buf, "Поиск...");
     else if (fm_failed)
-        strcpy(buf, "Ошибка FM");
+        copy_text(buf, sizeof buf, "Ошибка FM");
     else if (fm_fd >= 0 && !fm_ready)
-        strcpy(buf, "Запуск...");
+        copy_text(buf, sizeof buf, "Запуск...");
     else if (fm_fd < 0)
-        strcpy(buf, wired_headphones ? "ОК  наушники" : "ОК  динамик");
+        copy_text(buf, sizeof buf, wired_headphones ? "ОК  наушники" : "ОК  динамик");
     else if (index)
         snprintf(buf, sizeof buf, "Станция %d из %d", index, fm_n);
     else if (fm_n)
         snprintf(buf, sizeof buf, "В памяти %d", fm_n);
     else
-        strcpy(buf, "0  Автопоиск");
+        copy_text(buf, sizeof buf, "0  Автопоиск");
     center(120, 190, width(1, buf) > 224 ? 0 : 1, accent, buf);
     for (int i = 0; i < 9; i++) {
         int x = 13 + 24 * i;

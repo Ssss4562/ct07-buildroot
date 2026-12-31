@@ -12,7 +12,7 @@ static void bt_poll(void) {
         close(fd);
     bt_job = 0;
     bt_audio = bt_count = bt_ready = bt_scanning = bt_pair = bt_confirm = bt_visible = 0;
-    strcpy(bt_msg, "Выключен");
+    copy_text(bt_msg, sizeof bt_msg, "Выключен");
     FILE *f = bt_online ? fopen("/run/bt", "r") : NULL;
     if (f) {
         char line[128];
