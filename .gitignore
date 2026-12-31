@@ -37,3 +37,6 @@ __pycache__/
 /clients/forum.tmp
 /clients/ya.tmp
 /clients/max.tmp
+!/screens/install.png
+!/screens/wallpaper.png
+!/screens/forum-search.png
