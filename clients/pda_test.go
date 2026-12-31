@@ -97,3 +97,26 @@ func TestForumActions(t *testing.T) {
 		t.Fatal(search, e)
 	}
 }
+
+func TestBoardSkins(t *testing.T) {
+	const classic = `<div class="maintitle"><p><a href="?showforum=200">Категория</a></p></div>
+ <table class="ipbtable"><tr><td class="row1"><b><a href="?showforum=5">Раздел</a></b>
+ <span class="forumdesc"><b><a href="?showforum=9">Вложенный раздел</a></b></span></td>
+ <td class="row2"><a href="?showtopic=88">Последнее</a></td></tr></table>`
+	const mobile = `<div class="board_forum_row"><div class="board_forum_name"><a href="?showforum=5">Раздел</a></div>
+ <div class="board-forum-lastpost"><a href="?showtopic=88">Последнее</a></div></div>`
+	for _, skin := range []string{classic, mobile} {
+		s, e := parseForum(board, []byte(skin+skin))
+		if e != nil || len(s.rows) != 1 || s.rows[0] != (row{"Раздел", board + "?showforum=5"}) {
+			t.Fatal(s, e)
+		}
+	}
+	const discussion = `<div class="globalmesscontent"><a href="?showtopic=342">Notice</a></div>
+ <table class="ipbtable"><tr><td class="row1"><div><span><a href="?showtopic=37">X</a></span></div>
+ <span class="minipagelink"><a href="?showtopic=37&amp;st=20">2</a></span>
+ <span class="lastaction"><a href="?showtopic=45">Last post</a></span></td></tr></table>`
+	s, e := parseForum(board+"?showforum=7", []byte(classic+discussion))
+	if e != nil || len(s.rows) != 2 || s.rows[0].label != "Раздел" || s.rows[1].label != "X" {
+		t.Fatal(s, e)
+	}
+}

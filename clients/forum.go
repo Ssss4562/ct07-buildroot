@@ -3,10 +3,11 @@ package main
 import (
 	"bytes"
 	"errors"
-	"golang.org/x/net/html"
-	"golang.org/x/text/encoding/charmap"
 	"net/url"
 	"strings"
+
+	"golang.org/x/net/html"
+	"golang.org/x/text/encoding/charmap"
 )
 
 const board = "https://4pda.to/forum/index.php"
@@ -23,6 +24,56 @@ func attr(n *html.Node, key string) string {
 func has(n *html.Node, cl string) bool {
 	return n != nil && strings.Contains(" "+attr(n, "class")+" ", " "+cl+" ")
 }
+
+// The mobile skin labels each forum directly. The classic signed-in skin
+// puts its linked name in bold in an IPB table cell. A cell can also list
+// hundreds of nested forums in descriptions, which belong one level down.
+func forumName(link *html.Node) bool {
+	bold, cell := false, false
+	for p := link.Parent; p != nil; p = p.Parent {
+		switch {
+		case has(p, "forumdesc"), has(p, "board-forum-lastpost"), has(p, "globalmesscontent"):
+			return false
+		case has(p, "board_forum_name"):
+			return true
+		case p.Data == "b" || p.Data == "strong":
+			bold = true
+		case p.Data == "td":
+			cell = bold
+		case p.Data == "table":
+			return cell && has(p, "ipbtable")
+		}
+	}
+	return false
+}
+
+func topicName(link *html.Node, search bool) bool {
+	// In the classic skin topic titles are inside a block in the cell.
+	// A subforum's last activity is linked directly from the adjacent cell.
+	titleBlock := false
+	for p := link.Parent; p != nil; p = p.Parent {
+		if p.Data == "div" || has(p, "topictitle") {
+			titleBlock = true
+		}
+		if !search && p.Data == "td" && !titleBlock && p.Parent != nil {
+			for cell := p.Parent.FirstChild; cell != nil; cell = cell.NextSibling {
+				if cell.Data == "td" && cell != p {
+					for child := cell.FirstChild; child != nil; child = child.NextSibling {
+						if has(child, "forumdesc") || child.Data == "b" || child.Data == "strong" {
+							return false
+						}
+					}
+				}
+			}
+		}
+		if has(p, "globalmesscontent") || has(p, "board-forum-lastpost") || has(p, "topic_body") ||
+			has(p, "lastaction") || has(p, "minipagelink") || has(p, "minipagelinklast") {
+			return false
+		}
+	}
+	return true
+}
+
 func content(n *html.Node) string {
 	var b strings.Builder
 	var walk func(*html.Node)
@@ -103,7 +154,7 @@ func parseForum(path string, b []byte) (screen, error) {
 				return
 			}
 			id := dest.String()
-			page := has(n.Parent, "pagelink") || has(n.Parent, "pagination") || attr(n, "rel") == "next" || has(n, "pagination__next")
+			page := has(n.Parent, "pagelink") || has(n.Parent, "pagelinklast") || has(n.Parent, "pagination") || attr(n, "rel") == "next" || has(n, "pagination__next")
 			if page && !seen[id] && id != path {
 				seen[id] = true
 				pages = append(pages, row{"Стр. " + text, id})
@@ -113,9 +164,9 @@ func parseForum(path string, b []byte) (screen, error) {
 				return
 			}
 			switch {
-			case u.Has("showforum") && has(n.Parent, "board_forum_name"):
+			case u.Get("showforum") != "" && forumName(n):
 				id = board + "?showforum=" + url.QueryEscape(u.Get("showforum"))
-			case u.Has("showtopic") && (search || base.Query().Has("showforum")) && len(text) > 4:
+			case u.Get("showtopic") != "" && (search || base.Query().Has("showforum")) && topicName(n, search):
 				id = board + "?showtopic=" + url.QueryEscape(u.Get("showtopic"))
 			case has(n.Parent, "list-post-title"):
 			default:
