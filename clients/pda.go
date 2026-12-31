@@ -29,6 +29,7 @@ var pdaLogin = errors.New("Войдите в 4PDA через меню клиен
 var pdaUnknown = errors.New("Проверьте ответ в теме перед повторной отправкой")
 
 type forumClient struct {
+	qms    qmsState
 	client *http.Client
 	signed bool
 	topic  string
@@ -243,6 +244,12 @@ func (a *forumClient) login() error {
 	return nil
 }
 func (a *forumClient) open(path string) (screen, error) {
+	if path == "qms" || strings.HasPrefix(path, "qms/") {
+		a.topic = ""
+		a.reply = nil
+		return a.openQMS(path)
+	}
+	a.qms = qmsState{}
 	if key, ok := strings.CutPrefix(path, "hit:"); ok {
 		i, e := strconv.Atoi(key)
 		if e != nil || a.posts == nil || i < 0 || i >= len(a.posts.detail) {
@@ -269,7 +276,7 @@ func (a *forumClient) open(path string) (screen, error) {
 		a.search = ""
 		a.query = ""
 		a.posts = nil
-		rows := []row{{"Форум", board}, {"Новости", news}, {"Поиск тем", "find"}, {"Поиск сообщений", "messages"}}
+		rows := []row{{"Форум", board}, {"Новости", news}, {"Поиск тем", "find"}, {"Поиск сообщений", "messages"}, {"QMS · Личные сообщения", "qms"}}
 		if a.signed {
 			rows = append(rows, row{"Выйти на CT07", "forget"})
 		} else {

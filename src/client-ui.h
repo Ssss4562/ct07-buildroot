@@ -27,6 +27,7 @@ static void client_start(int id){
     client_id=id;client_pid=p;client_fd=sv[0];
     go(CLIENTS);
 }
+static int64_t qms_due;
 static void client_update(void){
     char event;
     if(client_id==4 && recv(client_fd,&event,1,MSG_PEEK|MSG_DONTWAIT)==1 && event=='!'){
@@ -66,6 +67,10 @@ static void client_update(void){
     char *p=client_data+1;
     strsep(&p,"\n");
     while(p&&client_count<160)client_rows[client_count++]=strsep(&p,"\n");
+    qms_due=client_id==0 && client_mode=='H' &&
+        strncmp(client_data+1,"Найдено",strlen("Найдено")) &&
+        strncmp(client_data+1,"Нет совпадений",strlen("Нет совпадений")) &&
+        strncmp(client_data+1,"Новая QMS",strlen("Новая QMS")) ? tick+30000 : 0;
     if(client_mode=='D' && client_hit<client_count)client_sel=client_hit;
     if(client_mode=='D'||client_mode=='L')client_hit=0;
     if(client_mode=='B'){

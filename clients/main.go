@@ -257,7 +257,14 @@ func main() {
 					}
 				}
 			} else if cmd == 's' && page.mode == "H" && strings.TrimSpace(arg) != "" {
-				if app.send(path, arg) != nil {
+				if p, ok := app.(*forumClient); ok {
+					next, err := p.sendQMS(path, arg)
+					if err != nil {
+						emit(screen{"E", "QMS", []row{{label: err.Error()}}})
+						continue
+					}
+					path = next
+				} else if app.send(path, arg) != nil {
 					emit(screen{"E", "Статус неизвестен", []row{{label: "Проверьте чат перед повторной отправкой."}}})
 					continue
 				}

@@ -497,6 +497,16 @@ int main(void) {
     back();client_key('2');
     assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==1 && user_req[0]=='f');
     puts("4PDA human verification image, reply editor and local search OK");
+    const char *qms="HDemo contact\nShort message";
+    assert(send(native_test[1],qms,strlen(qms),0)>0);
+    client_update();
+    assert(client_mode=='H' && qms_due==tick+30000 && vnc_private());
+    client_key('o');assert(client_detail);client_key('r');
+    client_key('1');assert(page==EDITOR && editing==9);
+    app_actions();assert(!strcmp(action_text[0],"Отправить"));
+    back();client_key('@');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==1 && user_req[0]=='r');
+    puts("QMS private chat, refresh and reply editor OK");
     client_id=2;
     assert(vnc_private());
     assert(send(native_test[1],"NNumber",7,0)==7);

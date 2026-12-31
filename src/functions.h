@@ -29,7 +29,7 @@ static void app_actions(void) {
             if(client_count)action("Скачать файл  3",'3');
         }
         if(client_mode=='H'){
-            action("Написать  1",'1');
+            action(client_id==0?"Написать в QMS  1":"Написать  1",'1');
             if(client_id==1){
                 action("Отправить файл  2",'2');
                 if(client_count)action("Скачать  3",'3');
@@ -79,7 +79,7 @@ static void app_actions(void) {
     case EDITOR:
         if (!editing)
             action("Отправить SMS", 'l');
-        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0?"Опубликовать":"Отправить")
+        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0&&client_mode=='T'?"Опубликовать":"Отправить")
                : editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
                : editing == 3 || editing == 5 || editing == 8 ? "Готово"
                                               : "Сохранить",

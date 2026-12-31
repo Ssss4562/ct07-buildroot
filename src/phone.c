@@ -1070,7 +1070,7 @@ static void render(void) {
             s = hidden;
         }
         header(edit       ? (editing==10 ? client_data+1
-                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?"Ответ в теме":"Сообщение")
+                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?(client_mode=='H'?"Личное QMS":"Ответ в теме"):"Сообщение")
                              : editing == 8 ? "Пароль VNC"
                              : editing == 5   ? "Пароль Wi-Fi"
                              : editing == 7   ? "Текст для сайта"
@@ -2942,6 +2942,7 @@ static int music_sleep(void) {
     return 1;
 }
 
+#include "shot-key.h"
 #include "volume-keys.h"
 int main(int argc, char **argv) {
     tick = last_input = now();
@@ -3061,7 +3062,7 @@ int main(int argc, char **argv) {
         input[11].fd = client_fd;
         int r = poll(input, sizeof input / sizeof *input,
                      js_pid > 0 && js_control < 0 ? 10 :
-                     vol_pending || headset_tap || digit_due || chrome_click_due ? 30 :
+                     left_due || headset_tap || digit_due || chrome_click_due ? 30 :
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
                      : page == WATCH && started                              ? 100
@@ -3096,6 +3097,12 @@ int main(int argc, char **argv) {
             dirty=1;
         }
         if (client_fd>=0 && input[11].revents){client_update();dirty=1;}
+        if(qms_due && tick>=qms_due && client_fd>=0 && client_id==0 && client_mode=='H' &&
+           page==CLIENTS && panel_owner<0 && !client_detail && !client_sel && !left_due &&
+           !sleeping && !dim && !phone_state && !alerting){
+            qms_due=tick+30000;
+            client_request('r',"");
+        }
         if(client_pending && client_id==4 && page==CLIENTS && panel_owner<0 && !client_detail &&
            !client_sel && (client_mode=='L'||client_mode=='H')){
             client_pending=0;
@@ -3159,11 +3166,15 @@ int main(int argc, char **argv) {
                         mouse_reset();
                         dirty = 1;
                     }
-                    volume_reset();
+                    left_cancel();volume_reset();
                     power_since = digit_due = 0;
                 }
                 if (ev.type != EV_KEY)
                     continue;
+                if(left_due || ev.code==KEY_LEFTALT){
+                    dirty=1;
+                    if(left_event(ev.code,ev.value)){held=0;continue;}
+                }
                 char k = keycode(ev.code);
                 if (desktop_digit(k, ev.value)) {
                     held = 0;
@@ -3233,8 +3244,8 @@ int main(int argc, char **argv) {
             dirty |= mouse_update();
         dirty |= chrome_click_update(page==CHROMIUM && panel_owner!=CHROMIUM);
         if (digit_due && desktop_digit(0, 0)) dirty = 1;
-        if(sleeping)volume_reset();
-        dirty|=volume_event(0,0,&held,&repeat);
+        if(sleeping){volume_reset();left_cancel();}
+        dirty|=left_timeout();
         if(shot_note && tick>=shot_until){shot_note=NULL;dirty=1;}
         if (held && tick >= repeat) {
             press(held);
