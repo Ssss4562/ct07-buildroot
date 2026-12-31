@@ -437,7 +437,7 @@ static void import_nth(int fd) {
     int status;
     struct stat st;
     int ok=pid>0 && waitpid(pid,&status,0)==pid && !status && !fstat(out,&st) &&
-           (st.st_size==NTH_BASE_BYTES || st.st_size==NTH_BASE_BYTES+sizeof nth) && !fsync(out);
+           nth_cache_valid(out,st.st_size) && !fsync(out);
     close(out);
     if (!ok || rename(tmp,NTH_FILE)) {
         unlink(tmp);

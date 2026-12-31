@@ -5,7 +5,7 @@
 #define SYM_DEVICE "../devices/ct07/device.h"
 #endif
 #include SYM_DEVICE
-#define SYM_VERSION "0.5.0"
+#define SYM_VERSION "0.5.1"
 static int about_tab;
 static pid_t update_pid;
 static pid_t rat_pid;
@@ -90,24 +90,6 @@ static void sym_about(void){
     }
     center(120,266,0,0x89ebe4,about_tab?"←  Система   2/2  →":"←  Телефон   1/2  →");
     soft("","ОК","Назад");
-}
-// The highlight travels over the opaque part of the icon. The center stays fixed.
-static void focus_icon(int idx,int cx,int cy,int ms){
-    int n=nth_v3()?56:64;
-    const unsigned char *src=nth_v3() && idx<9 && (nth.mask&(1u<<idx))?&nth.icons[idx][0][0][0]:NULL;
-    if(!src)n=64;
-    int size=ms>=0&&ms<200?n-(200-ms)*(200-ms)*9/40000:n;
-    for(int y=0;y<size;y++)for(int x=0;x<size;x++){
-        const unsigned char *p=src?src+4*((y*50/size)*50+x*50/size):
-            icons64+4*(idx*4096+y*64/size*64+x*64/size);
-        if(!p[3])continue;
-        unsigned c=(p[0]<<16)|(p[1]<<8)|p[2];
-        if(ms>=0&&ms<360){
-            int glow=13-abs(x+y/2+14-ms/3);
-            if(glow>0)c=mix(c,WHITE,glow*9);
-        }
-        dot(cx+x-size/2,cy+y-size/2,c,p[3]);
-    }
 }
 static void update_screen(int confirm){
     header(confirm?"Подтверждение":"Обновление",0);

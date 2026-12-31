@@ -100,4 +100,31 @@ for tag,compression in ((20,b"FWS"),(36,b"CWS"),(20,None)):
     assert b[460820:460824]==b"\xff"*4
 print('Series 40 2.0 grid, icons, FWS/CWS lossless bitmaps and damaged SWF fallback OK')
 print('MJPEG, PCM, stored/deflated NTH, Series 40 v3 icons and invalid archive OK')
+# Selected artwork uses separate keys in S40 2.0 and 3.0. Check frame timing
+# and alpha in the cache without shipping any original theme resources.
+for xml,tag,key,name in ((legacy,'grid_view_icon','animating_grid','theme_descriptor.xml'),
+                         (descriptor,'source','anim-source','theme.xml')):
+    for count in (1,3,36):
+        animation=io.BytesIO()
+        frames=[Image.new("RGB",(32,32),"red" if i%2==0 else "blue") for i in range(count)]
+        if count==1:frames[0].save(animation,'PNG')
+        else:frames[0].save(animation,'GIF',save_all=True,append_images=frames[1:],duration=[70,120,190]*(count//3))
+        with zipfile.ZipFile("test.nth","w",zipfile.ZIP_DEFLATED) as z:
+            attr=tag+'="icon.png"'
+            z.writestr(name,xml.replace(attr,attr+' '+key+'="selected"'))
+            z.writestr("selected",animation.getvalue())
+            for n in ('home','menu','icon','backup','grid'):
+                buf=io.BytesIO()
+                Image.new('RGB',(32,32),'white').save(buf,'PNG')
+                z.writestr(n+'.png',buf.getvalue())
+        with open('test.nth','rb') as f:
+            raw=subprocess.check_output(['./picture','--nth'],stdin=f)
+        n=min(count,32)
+        assert struct.unpack_from('<10I',raw,550820)==(0x31434f46,n,0,0,0,0,0,0,0,0)
+        assert len(raw)==550860+n*13460
+        for i in range(n):
+            pos=550860+i*13460
+            assert struct.unpack_from('<I',raw,pos)[0]==(100 if n==1 else [70,120,190][i%3])
+            assert raw[pos+4:pos+8]==(bytes.fromhex('0000ffff') if i%2 else bytes.fromhex('ff0000ff'))
+print('S40 animated grid GIFs, static selection, timing and frame limit OK')
 PY

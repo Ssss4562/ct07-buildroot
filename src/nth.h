@@ -215,6 +215,55 @@ static int image_attr(xmlNode *node, const char *key, unsigned char *dst, int ic
 static int theme_image(xmlNode *node, unsigned char *dst, int icon) {
     return image_attr(node, NULL, dst, icon);
 }
+static struct nth_focus_header focus={.magic=NTH_FOCUS_MAGIC};
+static struct nth_frame frames[9][NTH_FOCUS_LIMIT];
+static unsigned frame_count;
+
+static void focus_frame(int id, const unsigned char *p,int w,int h,int delay){
+    struct nth_frame *frame=&frames[id][focus.count[id]++];
+    frame->ms=delay<20?100:delay>1000?1000:delay;
+    for(int y=0;y<58;y++)for(int x=0;x<58;x++)
+        memcpy(frame->rgba[y][x],p+4*((y*h/58)*w+x*w/58),4);
+}
+static void read_focus(xmlNode *p,int id,int legacy){
+    xmlChar *name=xmlGetProp(p,BAD_CAST (legacy?"animating_grid":"anim-source"));
+    if(!name) return;
+    for(char *s=(char*)name;*s;s++)if(*s=='\\')*s='/';
+    int len,w,h,c;
+    unsigned char *data=member((char*)name,1<<20,&len);
+    xmlFree(name);
+    if(!data)return;
+    if(stbi_info_from_memory(data,len,&w,&h,&c)&&w>0&&w<=256&&h>0&&h<=256){
+        if(len>=6&&(!memcmp(data,"GIF87a",6)||!memcmp(data,"GIF89a",6))){
+            stbi__context in;
+            stbi__gif g={0};
+            stbi__start_mem(&in,data,len);
+            unsigned char *saved=calloc((size_t)w*h,4);
+            int total=0;
+            while(saved && focus.count[id]<NTH_FOCUS_LIMIT && total<5000){
+                unsigned char *v=stbi__gif_load_next(&in,&g,&c,4,saved);
+                if(!v||v==(unsigned char*)&in||w!=g.w||h!=g.h)break;
+                focus_frame(id,v,w,h,g.delay);
+                total+=frames[id][focus.count[id]-1].ms;
+                if((g.eflags&0x1c)!=0x0c)memcpy(saved,v,(size_t)w*h*4);
+            }
+            free(saved);stbi_image_free(g.out);
+        }else{
+            unsigned char *img=stbi_load_from_memory(data,len,&w,&h,&c,4);
+            if(img)focus_frame(id,img,w,h,100);
+            stbi_image_free(img);
+        }
+    }
+    free(data);
+    frame_count+=focus.count[id];
+}
+static int write_focus(void){
+    if(!frame_count)return 1;
+    if(fwrite(&focus,sizeof focus,1,stdout)!=1)return 0;
+    for(int i=0;i<9;i++)
+        if(fwrite(frames[i],sizeof(struct nth_frame),focus.count[i],stdout)!=focus.count[i])return 0;
+    return 1;
+}
 static void read_icons(xmlNode *grid, int legacy) {
     const char *ids[] = {"messages", "contacts",  "callregister", "settings", "gallery",
                          "media",    "organizer", "applications", "services"};
@@ -224,10 +273,16 @@ static void read_icons(xmlNode *grid, int legacy) {
         xmlChar *id = xmlGetProp(p, BAD_CAST (legacy ? "item_id" : "id"));
         if (!id)
             continue;
-        for (int i = 0; i < 9; i++)
-            if (!(style.mask & (1u << i)) && !strcasecmp((char *)id, ids[i]) &&
-                image_attr(p, legacy ? "grid_view_icon" : NULL, (unsigned char *)style.icons[i], 1))
-                style.mask |= 1u << i;
+        for (int i = 0; i < 9; i++) {
+            if ((style.mask & (1u<<i)) || strcasecmp((char *)id,ids[i]))continue;
+            int still=image_attr(p, legacy ? "grid_view_icon" : NULL,(unsigned char *)style.icons[i],1);
+            read_focus(p,i,legacy);
+            if(!still && focus.count[i]){
+                for(int y=0;y<50;y++)for(int x=0;x<50;x++)
+                    memcpy(style.icons[i][y][x],frames[i][0].rgba[y*58/50][x*58/50],4);
+            }
+            if(still||focus.count[i])style.mask|=1u<<i;
+        }
         xmlFree(id);
     }
 }
@@ -306,7 +361,7 @@ static int nth(void) {
         memcpy(menu, wall, sizeof menu);
     if (fwrite(&accent, 4, 1, stdout) != 1 || fwrite(wall, sizeof wall, 1, stdout) != 1 ||
         fwrite(menu, sizeof menu, 1, stdout) != 1 ||
-        (style.magic && fwrite(&style, sizeof style, 1, stdout) != 1) || fflush(stdout))
+        (style.magic && fwrite(&style, sizeof style, 1, stdout) != 1) || !write_focus() || fflush(stdout))
         return 1;
     return 0;
 }

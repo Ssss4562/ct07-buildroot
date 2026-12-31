@@ -1,13 +1,11 @@
 #pragma once
 #include <dirent.h>
-#define NTH_DIR "/run/internal/Themes"
+static const char *const nth_dirs[]={"/run/internal/Themes","/run/card/nth"};
+static unsigned char nth_volume[24];
 static char nth_names[24][256], nth_labels[24][256];
 static int nth_count;
-static void nth_list(void) {
-    nth_count = 0;
-    if (!real || access("/run/internal-ready", F_OK))
-        return;
-    int fd = open(NTH_DIR, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+static void nth_scan(int volume) {
+    int fd = open(nth_dirs[volume], O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return;
     DIR *dir = fdopendir(fd);
@@ -40,15 +38,24 @@ static void nth_list(void) {
         while (i > 0 && strcasecmp(label, nth_labels[i - 1]) < 0) {
             strcpy(nth_labels[i], nth_labels[i - 1]);
             strcpy(nth_names[i], nth_names[i - 1]);
+            nth_volume[i]=nth_volume[i-1];
             i--;
         }
         strcpy(nth_labels[i], label);
         strcpy(nth_names[i], s);
+        nth_volume[i]=volume;
     }
     closedir(dir);
 }
+static void nth_list(void) {
+    nth_count=0;
+    if(!real)return;
+    if(!access("/run/internal-ready",F_OK))nth_scan(0);
+    if(!access("/run/card-ready",F_OK))nth_scan(1);
+}
 static int nth_open(int index) {
-    int dir = open(NTH_DIR, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
+    if(index<0||index>=nth_count)return -1;
+    int dir = open(nth_dirs[nth_volume[index]], O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC);
     if (dir < 0)
         return -1;
     int fd = openat(dir, nth_names[index], O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);

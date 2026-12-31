@@ -385,6 +385,7 @@ static const char *usb_names[] = {"mtp", "net", "adb", "charge"};
 #include "sim-menu.h"
 #include "connections.h"
 #include "nth-menu.h"
+#include "icon-motion.h"
 static void items(void) {
     count = 0;
     title = "";
@@ -556,6 +557,7 @@ static void items(void) {
         ITEM(sound_rows[6]);
         ITEM("Фоновые рисунки");
         ITEM("Яркость");
+        ITEM(animate_icons?"Анимация иконок: вкл.":"Анимация иконок: выкл.");
         break;
     case SETTINGS:
         ITEM("Темы");
@@ -1288,6 +1290,7 @@ static void save(void) {
         return;
     fprintf(f, "S\t%d\t%d\t%d\n", theme, brightness, grid);
     fprintf(f,"K\t%d\n",menu_sound);
+    fprintf(f,"I\t%d\n",animate_icons);
     alert_save(f);
     fprintf(f,"M\t%d\n",missed);
     for (int i=0; i<9; i++)
@@ -1311,6 +1314,7 @@ static void load(void) {
     char b[512];
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
+        if (!strncmp(b,"I\t",2)){animate_icons=b[2]!='0';continue;}
         if (!strncmp(b,"P\t",2)){profile_load(b+2);continue;}
         if (!strncmp(b,"M\t",2)){int n=atoi(b+2);missed=(unsigned)n<=999?n:0;continue;}
         if (!strncmp(b,"K\t",2)){menu_sound=b[2]=='1';continue;}
@@ -1943,6 +1947,9 @@ static void selectitem(void) {
                            : lock_seconds == 30 ? 60
                            : lock_seconds == 60 ? 120
                                                 : 0;
+            save();
+        } else if(sel==4){
+            animate_icons=!animate_icons;
             save();
         } else
             go(sel == 2 ? PHOTO : LIGHT);
@@ -3015,6 +3022,10 @@ static int music_sleep(void) {
     return 1;
 }
 
+static int icon_moving(void){
+    return page==MENU && grid && animate_icons && !sleeping && !phone_state &&
+           tick-pulse<icon_duration(SE?se_icons[sel]:sel);
+}
 #include "shot-key.h"
 #include "volume-keys.h"
 int main(int argc, char **argv) {
@@ -3134,11 +3145,12 @@ int main(int argc, char **argv) {
         input[9].fd = chrome_fd;
         input[10].fd = vnc_fd;
         input[11].fd = client_fd;
+        int moving=icon_moving();
         int r = poll(input, sizeof input / sizeof *input,
                      js_pid > 0 && js_control < 0 ? 10 :
                      task_due || left_due || headset_tap || digit_due || chrome_click_due ? 30 :
                      android_app && mouse_timed() ? 20 :
-                     page == VIEWFINDER ? 40 : held || booting || (page == MENU && tick - pulse < 360) ? 35
+                     page == VIEWFINDER ? 40 : held || booting || moving ? 30
                      : page == WATCH && started                              ? 100
                      : sleeping == 1                                         ? 80
                                                                              : wall_timeout());
@@ -3524,7 +3536,7 @@ int main(int argc, char **argv) {
                 booting = 0;
             dirty = 1;
         }
-        if (page == MENU && tick - pulse < 380)
+        if (moving || icon_moving())
             dirty = 1;
         web_images_next();
         if(fm_timer()) dirty=1;

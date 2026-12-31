@@ -54,7 +54,41 @@ static struct nth_style nth;
 static unsigned nth_grid[H][W];
 static int nth_v3(void) {return theme == 4 && nth.magic == NTH_V3_MAGIC;}
 static unsigned nth_menu[H][W], nth_accent;
+static struct nth_frame *nth_frames;
+static unsigned nth_first[10];
+static int focus_header(FILE *f,struct nth_focus_header *h){
+    if(fread(h,sizeof *h,1,f)!=1 || h->magic!=NTH_FOCUS_MAGIC)return 0;
+    int total=0;
+    for(int i=0;i<9;i++){
+        if(h->count[i]>NTH_FOCUS_LIMIT)return 0;
+        total+=h->count[i];
+    }
+    return total;
+}
+static int nth_cache_valid(int fd,off_t bytes){
+    if(bytes==NTH_BASE_BYTES || bytes==NTH_CACHE_BYTES)return 1;
+    struct nth_focus_header h;
+    int copy=dup(fd);
+    if(copy<0)return 0;
+    FILE *f=fdopen(copy,"rb");
+    if(!f){close(copy);return 0;}
+    int n=fseek(f,NTH_CACHE_BYTES,SEEK_SET)?0:focus_header(f,&h);
+    fclose(f);
+    return n>0 && bytes==(off_t)NTH_FOCUS_BYTES(n);
+}
+static void load_focus(FILE *f){
+    struct nth_focus_header h;
+    int total=focus_header(f,&h);
+    if(!total)return;
+    struct nth_frame *p=calloc(total,sizeof *p);
+    if(!p)return;
+    if(fread(p,sizeof *p,total,f)!=(size_t)total){free(p);return;}
+    for(int i=0;i<total;i++)if(p[i].ms<20||p[i].ms>1000){free(p);return;}
+    nth_frames=p;
+    for(int i=0;i<9;i++)nth_first[i+1]=nth_first[i]+h.count[i];
+}
 static int load_nth(void) {
+    free(nth_frames);nth_frames=NULL;memset(nth_first,0,sizeof nth_first);
     FILE *f=fopen(NTH_FILE,"rb");
     if (!f) return 0;
     memset(&nth,0,sizeof nth);
@@ -70,10 +104,12 @@ static int load_nth(void) {
             }
         }
     if (ok && fread(&nth,sizeof nth,1,f)!=1) memset(&nth,0,sizeof nth);
+    if(ok && nth.magic==NTH_V3_MAGIC)load_focus(f);
     fclose(f);
     return ok;
 }
 static void theme_paper(void) {
+    if(theme!=4 && nth_frames){free(nth_frames);nth_frames=NULL;memset(nth_first,0,sizeof nth_first);}
     if (theme==4) {
         if (!load_nth()) theme=0;
         else if (background<0 || background==4) return;

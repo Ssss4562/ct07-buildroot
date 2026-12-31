@@ -34,26 +34,75 @@ def circle(x,y,r,f,s='#fff'):
     return f'<circle cx="{x}" cy="{y}" r="{r}" fill="url(#{f})" stroke="{s}"/>'
 def tilted(p,deg=-9):return f'<g transform="rotate({deg} 32 32)">{p}</g>'
 def rect(x,y,w,h,r,f):return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="url(#{f})" stroke="#f6feff"/>'
-icons=[
-path('M6 12L57 17V54L6 46Z','gold')+path('M7 45L33 27L56 53','gold','#ad6802')+path('M6 12L32 39L57 17','dark','#9b6b27')+path('M6 12L32 34L57 17Z','gold'),
-path('M17 7L50 10Q54 11 54 15V54L48 58L14 54Q10 53 10 49V12Z','metal')+path('M15 11L47 14V58L14 54Q10 54 10 49V16Q10 12 15 11','blue')+path('M16 12V54','none','#95f3ff')+path('M23 43Q16 29 32 22L37 27L33 30L30 28Q24 31 25 37L28 38L27 43Z','metal')+path('M49 20L54 19V28L49 29Z','red')+path('M49 32L54 31V40L49 41Z','green'),
-path('M14 37L39 12L38 4L59 24L52 24L52 39L41 40L42 28L25 46Z','blue')+path('M42 35L23 57L4 36H13V24L25 25V35Z','green'),
-path('M8 6L20 18L27 11L19 3Q40 3 35 24L59 48Q62 55 54 59Q49 62 45 57L23 32Q1 35 8 6Z','metal','#456aa7',2)+path('M8 6L20 18L27 11L19 3Q40 3 35 24L59 48Q62 55 54 59Q49 62 45 57L23 32Q1 35 8 6Z','metal')+path('M24 24L54 54','none','#fff',2)+circle(52,52,3,'dark'),
-path('M5 8L44 12V51L5 46Z','dark')+path('M12 12L37 14V47L12 44Z','glass')+''.join(path(f'M{x} {y}h3v4h-3Z','#e7faff','none') for x in [7,39] for y in range(14,44,7))+path('M45 3V45C34 39 22 48 27 56C32 64 50 58 50 50V22Q62 24 56 36Q66 28 56 16Z','red','#fff',1.2),
-tilted(rect(6,19,51,36,5,'metal')+circle(18,39,7,'gold')+circle(43,39,7,'red')+path('M28 34V46L37 40Z','blue')+path('M5 12L57 5V17L5 24Z','dark')+''.join(path(f'M{x} {y}l6 -1l-6 12l-6 1Z','#fff','none') for x,y in [(15,11),(28,9),(41,7),(54,5)]),5),
-tilted(rect(9,11,45,46,3,'metal')+rect(9,11,45,13,2,'red')+''.join(rect(i,6,3,11,1,'dark') for i in range(15,51,7))+'<text x="13" y="49" font-family="DejaVu Sans" font-size="25" font-weight="bold" fill="#1151a4">30</text>',8),
-''.join(path(f'M{x} {y}l6 -4l18 2v19l-5 5l-19 -2Z',f)+path(f'M{x} {y}l19 2v20l-19 -2Z',f) for x,y,f in [(6,11,'blue'),(33,14,'glass'),(6,36,'glass'),(33,39,'blue')]),
-circle(32,32,26,'blue')+path('M9 22L15 14L30 8L34 16L26 21L26 26L21 28L26 33L37 37L36 42L26 54L24 42L19 35L19 30Z M39 12L50 18L56 26L49 32L47 46L42 48L38 38L33 31L40 25L47 26L42 21Z','green','#cbffb6')+'<ellipse cx="26" cy="18" rx="15" ry="7" fill="white" opacity=".34" transform="rotate(-22 26 18)"/>'
-]
-icons.extend([
- tilted(rect(6,19,52,34,5,'blue')+rect(12,14,16,6,2,'metal')+rect(10,23,11,6,1,'metal')+circle(39,37,17,'metal')+circle(39,37,13,'dark')+circle(39,37,9,'glass')+circle(39,37,6,'dark')+circle(36,33,3,'metal'),8),
- tilted(rect(5,17,54,34,3,'metal')+path('M15 24L45 35L15 44Z','green'),6),
- tilted(path('M5 18H27L33 24H59V54H5Z','gold')+rect(8,21,30,22,2,'blue')+rect(18,19,25,23,1,'green')+path('M5 29H59L55 55H9Z','gold'),9),
- tilted(rect(7,22,50,31,5,'dark')+path('M13 21L52 4','none','#f8faff',2)+circle(21,38,11,'metal')+circle(21,38,8,'dark')+rect(35,28,17,7,1,'gold')+circle(44,43,5,'metal'),-6),
- tilted(rect(15,9,36,47,3,'red')+rect(20,7,32,45,2,'metal')+rect(19,5,32,45,2,'red')+path('M24 7V48','none','#b51027',2),23),
- tilted(rect(11,10,42,45,3,'dark')+rect(16,14,32,17,1,'glass')+''.join(rect(i,j,7,5,1,'metal') for i in [17,28,39] for j in [35,44]),-6),
- tilted(path('M9 10Q19 2 28 10L25 22H19Q19 37 40 44L43 37L56 40Q61 56 48 58Q5 51 9 10Z','green'),-15),
-])
+# Draw each pose from its component parts. The light source and shadow stay fixed.
+def move(s,x,y):
+    return f'<g transform="translate({x} {y})">{s}</g>'
+def gear(t):
+    from math import cos,sin,pi
+    points=[]
+    for tooth in range(8):
+        for offset,r in [(-.5,21),(-.23,21),(-.16,27),(.16,27),(.23,21)]:
+            a=(tooth+offset+t)*pi/4
+            points.append(f'{32+r*cos(a):.3f} {31+r*sin(a):.3f}')
+    d='M'+'L'.join(points)+'Z'
+    return (move(path(d,'dark','#194278',2),0,2)+path(d,'metal','#f8feff',1.2)+
+            circle(32,31,17,'dark','#fff')+circle(32,31,14,'blue','#24558d')+
+            circle(32,31,8,'metal')+circle(32,31,5,'dark','#2e5585'))
+
+def pose(i,t):
+    if i==0:  # The letter rises behind the envelope pocket.
+        y=34-32*t
+        flap=f'M6 13L32 {y}L57 17Z'
+        return (path('M6 13L57 17V54L6 46Z','gold')+path(flap,'gold')+
+                move(rect(11,17,41,26,2,'metal')+path('M16 22H45M16 26H39','none','#5583b7'),0,-10*t)+
+                path('M6 13L32 34L57 17V54L6 46Z','gold')+
+                path('M7 45L32 31L56 53','gold','#ad6802')+
+                (path(flap,'gold') if y>=15 else ''))
+    if i==1:
+        return (path('M17 7L50 10Q54 11 54 15V54L48 58L14 54Q10 53 10 49V12Z','metal')+path('M15 11L47 14V58L14 54Q10 54 10 49V16Q10 12 15 11','blue')+path('M16 12V54','none','#95f3ff')+
+                tilted(path('M23 43Q16 29 32 22L37 27L33 30L30 28Q24 31 25 37L28 38L27 43Z','metal'),-22*t)+
+                move(path('M49 20L54 19V28L49 29Z','red'),5*t,0)+
+                move(path('M49 32L54 31V40L49 41Z','green'),3*t,0))
+    if i==2:
+        return (move(path('M14 37L39 12L38 4L59 24L52 24L52 39L41 40L42 28L25 46Z','blue'),2*t,-3*t)+
+                move(path('M42 35L23 57L4 36H13V24L25 25V35Z','green'),-2*t,4*t))
+    if i==3:return gear(t)
+    if i==4:
+        return (path('M5 8L44 12V51L5 46Z','dark')+path('M12 12L37 14V47L12 44Z','glass')+''.join(path(f'M{x} {y}h3v4h-3Z','#e7faff','none') for x in [7,39] for y in range(14,44,7))+
+                f'<g transform="rotate({11*t} 39 48)">'+path('M45 3V45C34 39 22 48 27 56C32 64 50 58 50 50V22Q62 24 56 36Q66 28 56 16Z','red','#fff',1.2)+'</g>')
+    if i==5:
+        top=path('M5 12L57 8V18L5 22Z','dark')+''.join(path(f'M{x} {12-(x-5)/13}l6 -.5l-6 10l-6 .5Z','#fff','none') for x in (14,26,38,50))
+        return tilted(rect(6,19,51,36,5,'metal')+circle(18,39,7,'gold')+circle(43,39,7,'red')+
+                      path('M28 34V46L37 40Z','blue')+f'<g transform="rotate({-10*t} 6 22)">{top}</g>',5)
+    if i==6:
+        r=15*t
+        return tilted(rect(9,11,45,46,3,'metal')+rect(9,11,45,13,2,'red')+''.join(rect(i,6,3,11,1,'dark') for i in range(15,51,7))+'<text x="13" y="49" font-family="DejaVu Sans" font-size="25" font-weight="bold" fill="#1151a4">30</text>'+path(f'M54 {57-r}L{54-r} 57H54Z','#4d658a','none')+path(f'M54 {57-r}L{54-r} 57V{57-r}Z','metal','none'),8)
+    if i==7:
+        return ''.join(move(path(f'M{x} {y}l6 -4l18 2v19l-5 5l-19 -2Z',f)+path(f'M{x} {y}l19 2v20l-19 -2Z',f),
+                            (-3 if x<30 else 3)*t,(-3 if y<30 else 3)*t)
+                       for x,y,f in [(6,11,'blue'),(33,14,'glass'),(6,36,'glass'),(33,39,'blue')])
+    if i==8:
+        land=path('M9 22L15 14L30 8L34 16L26 21L26 26L21 28L26 33L37 37L36 42L26 54L24 42L19 35L19 30Z M39 12L50 18L56 26L49 32L47 46L42 48L38 38L33 31L40 25L47 26L42 21Z','green','#cbffb6')
+        return (circle(32,32,26,'blue')+'<clipPath id="globe"><circle cx="32" cy="32" r="25.5"/></clipPath>'+
+                '<g clip-path="url(#globe)">'+move(land,-16*t,0)+move(land,53-16*t,0)+'</g>'+
+                '<ellipse cx="26" cy="18" rx="15" ry="7" fill="white" opacity=".34" transform="rotate(-22 26 18)"/>')
+    if i==9:
+        return tilted(rect(6,19,52,34,5,'blue')+rect(12,14,16,6,2,'metal')+rect(10,23,11,6,1,'metal')+circle(39,37,17,'metal')+circle(39,37,13,'dark')+circle(39,37,9-5*t,'glass')+circle(39,37,6-4*t,'dark')+circle(36,33,3,'metal')+f'<path fill="white" opacity="{t**4}" d="M15 11L17 23L27 26L17 28L15 39L13 28L4 26L13 23Z"/>',8)
+    if i==10:
+        return tilted(rect(5,17,54,34,3,'metal')+move(path('M15 24L45 35L15 44Z','green'),8*t,0),6)
+    if i==11:
+        return tilted(path('M5 18H27L33 24H59V54H5Z','gold')+rect(8,21,30,22,2,'blue')+
+                      move(rect(18,19,25,23,1,'green'),0,-12*t)+
+                      path(f'M{5-3*t} {29+9*t}H{59+3*t}L55 55H9Z','gold'),9)
+    if i==12:
+        return tilted(rect(7,22,50,31,5,'dark')+path('M13 21L52 4','none','#f8faff',2)+circle(21,38,11,'metal')+circle(21,38,8-2*t,'dark')+rect(35,28,17,7,1,'gold')+circle(44,43,5,'metal')+path(f'M{37+12*t} 29v5','none','#974608',2),-6)
+    if i==13:
+        return tilted(rect(15,9,36,47,3,'red')+rect(20,7,32,45,2,'metal')+
+                      rect(19,5,32-18*t,45,2,'red')+path('M24 7V48','none','#b51027',2),23)
+    if i==14:return tilted(rect(11,10,42,45,3,'dark')+rect(16,14,32,17,1,'glass')+''.join(rect(i,j,7,5,1,'metal') for i in [17,28,39] for j in [35,44]),-6)
+    if i==15:
+        return tilted(path('M9 10Q19 2 28 10L25 22H19Q19 37 40 44L43 37L56 40Q61 56 48 58Q5 51 9 10Z','green'),-15+16*t)
+icons=[pose(i,0) for i in range(16)]
 icons.extend([
  tilted(circle(32,34,23,'metal')+circle(32,34,19,'glass')+path('M32 20V35L43 39','none','#0f2654',4)+path('M8 16Q12 1 25 6L23 10L10 22ZM39 6Q53 1 57 16L53 22L39 10Z','gold')+path('M17 51L12 58M47 51L52 58','none','#f8faff',4),-7),
  tilted(rect(10,9,44,47,5,'metal')+rect(14,14,36,26,2,'glass')+path('M21 45H43V51H21Z','green'),-6),
@@ -65,6 +114,37 @@ def sprite(s,w,h):
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 64 64"><defs>{defs}</defs><ellipse cx="33" cy="58" rx="24" ry="3" fill="#102663" opacity=".22"/>{s}</svg>'
     return Image.open(io.BytesIO(subprocess.check_output(['rsvg-convert'],input=svg.encode()))).convert('RGBA').tobytes()
 for n in [28,54,64]: array('icons%d'%n,b''.join(sprite(s,n,n) for s in icons))
+
+# Each frame is a list of changed RGBA spans relative to the resting pose.
+# This also permits random access when a slow redraw skips a frame.
+def icon_spans(base,frame):
+    data=bytearray()
+    start=0
+    while start<4096:
+        if base[4*start:4*start+4]==frame[4*start:4*start+4]:
+            start+=1
+            continue
+        end=start+1
+        while end<4096 and end-start<255 and base[4*end:4*end+4]!=frame[4*end:4*end+4]:
+            end+=1
+        data.extend([start&255,start>>8,end-start])
+        data.extend(frame[start*4:end*4])
+        start=end
+    return data+b'\0\0\0'
+poses=bytearray()
+print('static const unsigned icon_pose[16][10]={',file=out)
+for i in range(16):
+    base=sprite(icons[i],64,64)
+    offsets=[]
+    for j in range(1,11):
+        offsets.append(len(poses))
+        poses+=icon_spans(base,sprite(pose(i,j/10),64,64))
+    print('{'+','.join(map(str,offsets))+'},',file=out)
+print('};',file=out)
+print('static const unsigned char icon_spans[] =',file=out)
+for i in range(0,len(poses),64):
+    print('"'+''.join('\\%03o'%x for x in poses[i:i+64])+'"',file=out)
+print(';',file=out)
 
 # Status artwork uses optical sizes. Rasterize the curves only at build time.
 def status(name, size, shapes):

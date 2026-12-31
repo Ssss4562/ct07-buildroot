@@ -23,6 +23,20 @@ static int pair_for(int id,const char *value){
 }
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
+    send_keys("oD");
+    assert(page==MENU && sel==3 && icon_moving());
+    static unsigned original[H][W];
+    memcpy(original,fb,sizeof fb);tick+=185;render();assert(memcmp(original,fb,sizeof fb));
+    tick+=ICON_MS;render();assert(!icon_moving()&&!memcmp(original,fb,sizeof fb));
+    send_keys("o75");
+    assert(page==DISPLAY && !animate_icons);
+    send_keys("eoD");
+    assert(!icon_moving());
+    memcpy(original,fb,sizeof fb);tick+=180;render();assert(!memcmp(original,fb,sizeof fb));
+    send_keys("e");
+    real=1;save();animate_icons=1;load();assert(!animate_icons);real=0;
+    send_keys("o475e");assert(animate_icons);
+    puts("Gear frames, stationary menu, display switch and reload OK");
     send_keys("o407");assert(page==SIM_NETWORK);send_keys("e");
     int radio[2];
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,radio));
