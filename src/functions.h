@@ -288,6 +288,7 @@ static void app_actions(void) {
     case BROWSER:
     case WIFI_PANEL:
     case PROFILES:
+    case KEYPAD_LIGHT:
     case DISPLAY:
     case THEME:
     case PHOTO:

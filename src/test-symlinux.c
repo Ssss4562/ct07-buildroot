@@ -1,5 +1,6 @@
 // Run in an empty directory. No radio, account or network access.
 #define SYM_TEST 1
+#define KEYPAD_LED_DIR "."
 #define main device_entry
 #include "phone.c"
 #undef main
@@ -20,6 +21,64 @@ static int pair_for(int id,const char *value){
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd));
     client_id=id;client_fd=fd[0];go(CLIENTS);
     assert(send(fd[1],value,strlen(value),0)>0);client_update();return fd[1];
+}
+static void keypad_verify(int level) {
+    assert(readnum("keyboard-backlight/brightness", -1) == level);
+    assert(readnum("button-backlight/brightness", -1) == level);
+}
+static void keypad_test(void) {
+    real = 1;
+    assert(!mkdir("keyboard-backlight", 0700));
+    assert(!mkdir("button-backlight", 0700));
+    assert(!close(creat("keyboard-backlight/brightness", 0600)));
+    assert(!close(creat("button-backlight/brightness", 0600)));
+    keypad_dark();
+    keypad_verify(0);
+    assert(keypad_seconds[keypad_mode] == 10);
+    keypad_event(keycode(KEY_OK), 1, 0);
+    keypad_verify(255);
+    tick += 9800;
+    keypad_event(keycode(KEY_LEFTALT), 1, 0);
+    tick += 9999;
+    keypad_timeout(0);
+    keypad_verify(255);
+    keypad_event('o', 0, 0);
+    keypad_event(0, 1, 0);
+    tick++;
+    keypad_timeout(0);
+    keypad_verify(0);
+    for (int sleep = 1; sleep <= 2; sleep++) {
+        keypad_event(keycode(KEY_2), 1, sleep);
+        keypad_verify(0);
+        keypad_event(keycode(KEY_POWER), 1, sleep);
+        keypad_verify(255);
+        keypad_timeout(sleep);
+        keypad_verify(0);
+    }
+    send_keys("o476");
+    assert(page == KEYPAD_LIGHT && sel == 2 && count == 5);
+    send_keys("Dr");
+    assert(page == DISPLAY && keypad_mode == 2);
+    for (int i = 0; i < KEYPAD_CHOICES; i++) {
+        char choice[] = {'6', '1'+i, 0};
+        send_keys(choice);
+        assert(page == DISPLAY && sel == 5 && keypad_mode == i);
+        keypad_mode = -1;
+        load();
+        assert(keypad_mode == i);
+        keypad_event('o', 1, 0);
+        keypad_verify(i ? 255 : 0);
+        tick += 1000 * keypad_seconds[i];
+        keypad_timeout(0);
+        keypad_verify(0);
+    }
+    keypad_load("999");
+    assert(keypad_mode == 4);
+    send_keys("63e");
+    keypad_dark();
+    assert(keypad_mode == 2);
+    real = 0;
+    puts("Keypad LEDs: physical keys, timeout, red wake, sleep, settings and persistence OK");
 }
 static void checklist_test(void) {
     send_keys("o1#"); assert(page == EDITOR && editing == 0);
@@ -62,6 +121,7 @@ static void checklist_test(void) {
 }
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
+    keypad_test();
     checklist_test();
     load_motion("0");assert(icon_mode==MOTION_JUMP);
     load_motion("1");assert(icon_mode==MOTION_JUMP);

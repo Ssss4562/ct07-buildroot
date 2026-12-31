@@ -5,7 +5,7 @@
 #define SYM_DEVICE "../devices/ct07/device.h"
 #endif
 #include SYM_DEVICE
-#define SYM_VERSION "0.5.3"
+#define SYM_VERSION "0.5.4"
 static int about_tab;
 static pid_t update_pid;
 static pid_t rat_pid;

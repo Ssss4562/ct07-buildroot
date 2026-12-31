@@ -24,6 +24,7 @@ static void reboot_phone(int shutdown) {
         info("USB занят");
         return;
     }
+    keypad_dark();
     sync();
     if (!access("/run/card-ready", F_OK))
         system("umount /run/card");

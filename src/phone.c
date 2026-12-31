@@ -116,7 +116,7 @@ enum Page {
     CHROME_CONFIRM,
     VNC_PANEL,
     HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES,
-    TODO_LIST, TODO_DELETE, TODO_CLEAR
+    TODO_LIST, TODO_DELETE, TODO_CLEAR, KEYPAD_LIGHT
 };
 enum { EDIT_TODO = 11 };
 static void todo_screen(void);
@@ -180,6 +180,7 @@ static void led(int level) {
         fclose(f);
     }
 }
+#include "keypad-light.h"
 #include "slots.h"
 #include "headset.h"
 #include "accdet.h"
@@ -561,6 +562,11 @@ static void items(void) {
         ITEM("Фоновые рисунки");
         ITEM("Яркость");
         ITEM("Анимация иконок");
+        ITEM("Подсветка клавиш");
+        break;
+    case KEYPAD_LIGHT:
+        title = "Подсветка клавиш";
+        for (int i = 0; i < KEYPAD_CHOICES; i++) ITEM(keypad_labels[i]);
         break;
     case ICON_MODES:
         for(int i=0;i<MOTION_COUNT;i++)ITEM(motion_names[i]);
@@ -844,7 +850,8 @@ static void menu(void) {
                 x = 40;
             }
             const char *s = labels[i];
-            if ((page == USB_PANEL && i < 4 && usb_modes[i] == usb_mode) || (page == PROFILES && i == profile) || (page == RING_LIST && i == ringtone) ||
+            if ((page == KEYPAD_LIGHT && i == keypad_mode) ||
+                (page == USB_PANEL && i < 4 && usb_modes[i] == usb_mode) || (page == PROFILES && i == profile) || (page == RING_LIST && i == ringtone) ||
                 (page == SMS_LIST && i == sms_tone) ||
                 (page == PHOTO && i == (background < 0 ? 4 : background==4 ? 5 : background)) ||
                 (page == THEME && i == theme)) {
@@ -1305,6 +1312,7 @@ static void save(void) {
     fprintf(f, "S\t%d\t%d\t%d\n", theme, brightness, grid);
     fprintf(f,"K\t%d\n",menu_sound);
     fprintf(f,"I\t%s\n",motion_ids[icon_mode]);
+    fprintf(f, "B\t%d\n", keypad_seconds[keypad_mode]);
     alert_save(f);
     fprintf(f,"M\t%d\n",missed);
     for (int i=0; i<9; i++)
@@ -1328,6 +1336,7 @@ static void load(void) {
     char b[512];
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
+        if (!strncmp(b,"B\t",2)) { keypad_load(b+2); continue; }
         if (!strncmp(b,"I\t",2)){load_motion(b+2);continue;}
         if (!strncmp(b,"P\t",2)){profile_load(b+2);continue;}
         if (!strncmp(b,"M\t",2)){int n=atoi(b+2);missed=(unsigned)n<=999?n:0;continue;}
@@ -1971,8 +1980,17 @@ static void selectitem(void) {
             save();
         } else if(sel==4){
             go(ICON_MODES);sel=icon_mode;
+        } else if (sel == 5) {
+            go(KEYPAD_LIGHT);
+            sel = keypad_mode;
         } else
             go(sel == 2 ? PHOTO : LIGHT);
+        break;
+    case KEYPAD_LIGHT:
+        keypad_mode = sel;
+        if (physical_key || keypad_due) keypad_touch();
+        save();
+        back();
         break;
     case GALLERY:
         if (sel < 2)
@@ -3122,6 +3140,7 @@ int main(int argc, char **argv) {
     }
     if (tty >= 0)
         ioctl(tty, KDSETMODE, KD_GRAPHICS);
+    keypad_dark();
     if (offline) return charge_loop(mem, &f, &v, keys);
     if (!fork()) {
         execl("/usr/bin/ct07-time", "ct07-time", (char *)0);
@@ -3164,6 +3183,7 @@ int main(int argc, char **argv) {
             page == HOME && !cam_pid && !shutter_pid && !gps_pid) {
             save();
             vnc_stop();
+            keypad_dark();
             execl("/usr/bin/ct07", "ct07", (char *)0);
             reload = 0;
         }
@@ -3196,8 +3216,10 @@ int main(int argc, char **argv) {
         if(update_pid && page==UPDATE_PROGRESS){update_read();dirty=1;}
         if(toast_end>0 && tick>=toast_end){toast_end=0;dirty=1;}
         if(wall_active() && tick>=wall_due)dirty |= wall_step();
-        if (r < 0 && errno != EINTR)
+        if (r < 0 && errno != EINTR) {
+            keypad_dark();
             return 5;
+        }
         if(vnc_fd>=0 && input[10].revents){
             unsigned char key[8194];
             ssize_t n=recv(vnc_fd,key,sizeof key-1,MSG_DONTWAIT|MSG_TRUNC);
@@ -3237,8 +3259,10 @@ int main(int argc, char **argv) {
         if (chrome_fd>=0 && input[9].revents) {chrome_update();dirty=1;}
         if (cta_fd >= 0 && input[8].revents) { cta_receive(); dirty=1; }
         if (shell_fd >= 0 && input[7].revents) dirty |= shell_poll();
-        if (input[0].revents & (POLLHUP | POLLERR))
+        if (input[0].revents & (POLLHUP | POLLERR)) {
+            keypad_dark();
             return 6;
+        }
         if (fm_fd >= 0 && input[2].revents & POLLIN)
             dirty |= fm_receive() && (page == FM_PANEL || page == HOME);
         if (play_fd >= 0 && input[2].revents & POLLIN)
@@ -3297,11 +3321,13 @@ int main(int argc, char **argv) {
                 }
                 if (ev.type != EV_KEY)
                     continue;
+                char k = keycode(ev.code);
+                // Catch the physical press before deferred shortcuts consume it.
+                keypad_event(k, ev.value, sleeping);
                 if(left_due || ev.code==KEY_LEFTALT){
                     dirty=1;
                     if(left_event(ev.code,ev.value)){held=0;continue;}
                 }
-                char k = keycode(ev.code);
                 if(task_event(k,ev.value)){held=0;dirty=1;continue;}
                 if (desktop_digit(k, ev.value)) {
                     held = 0;
@@ -3375,6 +3401,7 @@ int main(int argc, char **argv) {
         dirty|=left_timeout();dirty|=task_timeout();
         if(shot_note && tick>=shot_until){shot_note=NULL;dirty=1;}
         if (held && tick >= repeat) {
+            if (!sleeping) keypad_touch();
             press(held);
             repeat = tick + (play_fd >= 0 ? 270 : android_app ? 95 : 130);
             dirty = 1;
@@ -3592,6 +3619,7 @@ int main(int argc, char **argv) {
             if (sleeping == 1)
                 dirty = 1;
         }
+        keypad_timeout(sleeping);
         int status;
         pid_t p;
         while ((p = waitpid(-1, &status, WNOHANG)) > 0) {
