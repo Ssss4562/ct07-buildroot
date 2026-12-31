@@ -8,7 +8,7 @@ trap 'rm -rf "$d"' EXIT
 (cd dist/v0.5.2;sha256sum -c SHA256SUMS)
 cp release/install/check-full-guest "$d/check"
 cp work/install-release/{hardware.sha256,initrd.gz} "$d/"
-(cd work/install-release/tree/system && sha256sum os/current/usr/bin/{ct07,picture,cell,ct07-clients,ct07-vnc,ct07-app,talk,ct07-fm} ct07-player/ct07-play ct07-online/{vpn,chrome,web/webctl} os/current/.build) >"$d/apps.sha256"
+(cd work/install-release/tree/system && sha256sum os/current/usr/bin/{ct07,picture,cell,ct07-clients,ct07-update,share/htop,share/fastfetch,ct07-vnc,ct07-app,talk,ct07-fm} ct07-player/ct07-play ct07-online/{vpn,chrome,web/webctl} os/current/.build) >"$d/apps.sha256"
 cd "$d"
 chmod +x check
 cp initrd.gz test.gz
@@ -19,18 +19,30 @@ for v in system userdata;do
     cmp "$v.raw" "../$v.ext4"
     e2fsck -fn "$v.raw"
 done
-for sectors in 3668992 3898368; do
-cp --reflink=auto system.raw system-$sectors
-cp --reflink=auto userdata.raw data-$sectors
-truncate -s "$((sectors*512))" data-$sectors
-for pass in 1 2;do
-    log=../full-guest-$sectors-$pass.log
-    timeout 180 qemu-system-aarch64 -M virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot -nic none \
-        -kernel "$kernel" -initrd test.gz -append "console=ttyAMA0 rdinit=/check loglevel=3 ct07.install=$pass" \
-        -drive "if=none,format=raw,file=system-$sectors,id=system" -device virtio-blk-device,drive=system \
-        -drive "if=none,format=raw,file=data-$sectors,id=data" -device virtio-blk-device,drive=data >"$log" 2>&1
-    tail -5 "$log"
-    grep -q 'CT07 TEST PASSED' "$log"
-done
-grep -q 'Persistence OK' ../full-guest-$sectors-2.log
-done
+check_layout() {
+    local sectors=$1 pass log
+    cp --reflink=auto system.raw system-$sectors
+    cp --reflink=auto userdata.raw data-$sectors
+    truncate -s "$((sectors*512))" data-$sectors
+    for pass in 1 2;do
+        log=../full-guest-$sectors-$pass.log
+        timeout 300 qemu-system-aarch64 -M virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot -nic none \
+            -kernel "$kernel" -initrd test.gz -append "console=ttyAMA0 rdinit=/check loglevel=3 ct07.install=$pass" \
+            -drive "if=none,format=raw,file=system-$sectors,id=system" -device virtio-blk-device,drive=system \
+            -drive "if=none,format=raw,file=data-$sectors,id=data" -device virtio-blk-device,drive=data >"$log" 2>&1
+        tail -5 "$log"
+        grep -q 'CT07 TEST PASSED' "$log"
+    done
+    grep -q 'Persistence OK' ../full-guest-$sectors-2.log
+}
+if [[ ${CT07_QEMU_PARALLEL:-0} == 1 ]]; then
+    # Each layout uses its own disk copies. Wait for both before cleaning up.
+    check_layout 3668992 & small=$!
+    check_layout 3898368 & large=$!
+    result=0
+    wait "$small" || result=1
+    wait "$large" || result=1
+    exit "$result"
+fi
+check_layout 3668992
+check_layout 3898368
