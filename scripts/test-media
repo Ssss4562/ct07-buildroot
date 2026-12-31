@@ -67,5 +67,37 @@ with zipfile.ZipFile("test.nth","w") as z:
     z.writestr("home.png", b"")
 with open("test.nth","rb") as f:
     assert subprocess.run(["./picture","--nth"],stdin=f).returncode==1
+# Older Series 40 stores the grid and icons directly on the root and can
+# embed a lossless XRGB/ARGB background instead of a JPEG inside Flash.
+import struct,zlib
+legacy = """<!DOCTYPE theme PUBLIC "-//NOKIA//DTD THEME 2.0//EN" "theme.dtd">
+<theme version="2.0">
+<colors grid_menu_font_color="0xc0c0c0" header_font_color="#ff0000"/>
+<wallpaper main_display_graphics="test.swf"/>
+<background main_default_bg="backup.png" grid_menu_bg="grid.png"/>
+<menu_item item_id="messages" grid_view_icon="icon.png"/>
+</theme>"""
+for tag,compression in ((20,b"FWS"),(36,b"CWS"),(20,None)):
+    pixel=bytes([255 if tag==36 else 0,10,20,30])
+    bitmap=struct.pack("<HBHH",1,5,240,320)+zlib.compress(pixel*240*320)
+    if not compression:
+        bitmap=bitmap[:10]
+    payload=b"\x08\x00\x00\x0c\x01\x00"+struct.pack("<HI",tag*64+63,len(bitmap))+bitmap+b"\0\0"
+    swf=(compression or b"FWS")+struct.pack("<BI",6,len(payload)+8)
+    swf+=zlib.compress(payload) if compression==b"CWS" else payload
+    with zipfile.ZipFile("test.nth","w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("theme_descriptor.xml",legacy)
+        z.writestr("test.swf",swf)
+        for n,c in (("backup","red"),("grid","blue"),("icon","white")):
+            buf=io.BytesIO()
+            Image.new("RGB",(50,50),c).save(buf,"PNG")
+            z.writestr(n+".png",buf.getvalue())
+    with open("test.nth","rb") as f:
+        b=subprocess.check_output(["./picture","--nth"],stdin=f)
+    assert b[4:230404]==(pixel[1:] if compression else bytes([255,0,0]))*(240*320)
+    assert b[230404:230407]==bytes([0,0,255])
+    assert struct.unpack_from("<IIII",b,460804)==(0x3348544e,0xc0c0c0,0xff0000,1)
+    assert b[460820:460824]==b"\xff"*4
+print('Series 40 2.0 grid, icons, FWS/CWS lossless bitmaps and damaged SWF fallback OK')
 print('MJPEG, PCM, stored/deflated NTH, Series 40 v3 icons and invalid archive OK')
 PY

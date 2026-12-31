@@ -90,8 +90,8 @@ static xmlNode *child(xmlNode *parent, const char *tag) {
     }
     return NULL;
 }
-static unsigned color(xmlNode *p, unsigned fallback) {
-    xmlChar *a = p ? xmlGetProp(p, BAD_CAST "color") : NULL;
+static unsigned color_attr(xmlNode *p, const char *key, unsigned fallback) {
+    xmlChar *a = p ? xmlGetProp(p, BAD_CAST key) : NULL;
     if (!a)
         return fallback;
     char *s = (char *)a;
@@ -104,7 +104,31 @@ static unsigned color(xmlNode *p, unsigned fallback) {
     xmlFree(a);
     return fallback;
 }
-// Read a full-size embedded JPEG, never execute a Flash movie or any scripts.
+static unsigned color(xmlNode *p, unsigned fallback) {
+    return color_attr(p, "color", fallback);
+}
+// DefineBitsLossless format 5 is zlib-compressed XRGB. DefineBitsLossless2
+// stores premultiplied ARGB, which gives the same RGB layout over black.
+static unsigned char *swf_bitmap(const unsigned char *p, unsigned n, int *w, int *h) {
+    if (n <= 7 || p[2] != 5)
+        return NULL;
+    int width = le16(p + 3), height = le16(p + 5);
+    if (width < 176 || width > 1024 || height < 208 || height > 1280 || height <= width)
+        return NULL;
+    int pixels = width * height;
+    unsigned char *rgba = malloc(pixels * 4);
+    if (!rgba || stbi_zlib_decode_buffer((char *)rgba, pixels * 4, (const char *)p + 7,
+                                         n - 7) != pixels * 4) {
+        free(rgba);
+        return NULL;
+    }
+    for (int i = 0; i < pixels; i++)
+        memmove(rgba + i * 3, rgba + i * 4 + 1, 3);
+    *w = width;
+    *h = height;
+    return rgba;
+}
+// Read a full-size embedded bitmap, never execute a Flash movie or any scripts.
 static unsigned char *swf_still(unsigned char *buf, int len, int *w, int *h) {
     if (len < 10 || (memcmp(buf, "CWS", 3) && memcmp(buf, "FWS", 3)))
         return NULL;
@@ -137,6 +161,11 @@ static unsigned char *swf_still(unsigned char *buf, int len, int *w, int *h) {
         }
         if (n > size - pos)
             break;
+        if (tag == 20 || tag == 36) {
+            img = swf_bitmap(data + pos, n, w, h);
+            if (img)
+                break;
+        }
         if ((tag == 6 || tag == 21) && n >= 6 && data[pos + 2] == 255 && data[pos + 3] == 216) {
             int c;
             if (stbi_info_from_memory(data + pos + 2, n - 2, w, h, &c) && *w >= 176 && *h >= 208 &&
@@ -151,13 +180,13 @@ static unsigned char *swf_still(unsigned char *buf, int len, int *w, int *h) {
     free(expanded);
     return img;
 }
-static int theme_image(xmlNode *node, unsigned char *dst, int icon) {
+static int image_attr(xmlNode *node, const char *key, unsigned char *dst, int icon) {
     if (!node)
         return 0;
-    xmlChar *name = xmlGetProp(node, BAD_CAST "source");
-    if (!name)
+    xmlChar *name = xmlGetProp(node, BAD_CAST (key ? key : "source"));
+    if (!key && !name)
         name = xmlGetProp(node, BAD_CAST "src");
-    if (!name)
+    if (!key && !name)
         name = xmlGetProp(node, BAD_CAST "src_main");
     if (!name)
         return 0;
@@ -183,18 +212,21 @@ static int theme_image(xmlNode *node, unsigned char *dst, int icon) {
     stbi_image_free(img);
     return 1;
 }
-static void read_icons(xmlNode *grid) {
+static int theme_image(xmlNode *node, unsigned char *dst, int icon) {
+    return image_attr(node, NULL, dst, icon);
+}
+static void read_icons(xmlNode *grid, int legacy) {
     const char *ids[] = {"messages", "contacts",  "callregister", "settings", "gallery",
                          "media",    "organizer", "applications", "services"};
     for (xmlNode *p = grid ? grid->children : NULL; p; p = p->next) {
-        if (p->type != XML_ELEMENT_NODE || xmlStrcasecmp(p->name, BAD_CAST "grid-icon"))
+        if (p->type != XML_ELEMENT_NODE || xmlStrcasecmp(p->name, BAD_CAST (legacy ? "menu_item" : "grid-icon")))
             continue;
-        xmlChar *id = xmlGetProp(p, BAD_CAST "id");
+        xmlChar *id = xmlGetProp(p, BAD_CAST (legacy ? "item_id" : "id"));
         if (!id)
             continue;
         for (int i = 0; i < 9; i++)
             if (!(style.mask & (1u << i)) && !strcasecmp((char *)id, ids[i]) &&
-                theme_image(p, (unsigned char *)style.icons[i], 1))
+                image_attr(p, legacy ? "grid_view_icon" : NULL, (unsigned char *)style.icons[i], 1))
                 style.mask |= 1u << i;
         xmlFree(id);
     }
@@ -238,7 +270,24 @@ static int nth(void) {
         style.ink = color(child(child(grid, "unselected"), "font"), 0xffffff);
         style.title = color(child(child(app, "header"), "font"), style.ink);
         accent = color(child(child(grid, "selected"), "background"), style.title);
-        read_icons(grid);
+        read_icons(grid, 0);
+    } else {
+        // S40 2.0 stores filenames and colors as attributes on top-level elements.
+        xmlNode *bg = child(root, "background"), *colors = child(root, "colors");
+        home = image_attr(child(root, "wallpaper"), "main_display_graphics", wall, 0);
+        if (!home)
+            home = image_attr(bg, "main_default_bg", wall, 0);
+        back = image_attr(bg, "grid_menu_bg", menu, 0);
+        if (!back)
+            back = image_attr(bg, "main_default_bg", menu, 0);
+        read_icons(root, 1);
+        if (colors || style.mask || home || back) {
+            style.magic = NTH_V3_MAGIC;
+            style.ink = color_attr(colors, "grid_menu_font_color",
+                                   color_attr(colors, "menu_font_color", 0xffffff));
+            style.title = color_attr(colors, "header_font_color", style.ink);
+            accent = color_attr(colors, "calendar_highlight_color", style.title);
+        }
     }
     if (!home)
         home = theme_image(child(root, "wallpaper"), wall, 0);
