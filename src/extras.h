@@ -340,6 +340,7 @@ static void scan(void) {
         if (!S_ISDIR(st.st_mode) &&
             (!S_ISREG(st.st_mode) || ((kind == 1 || kind == 14) && !photo(s)) || (kind == 2 && !ends(s, ".jar")) ||
              ((kind == 3 || kind == 10) && !music_file(s)) || (kind == 8 && !video_file(s)) ||
+             (kind == 17 && !ends(s,".jpg") && !ends(s,".jpeg") && !ends(s,".png")) ||
              (kind == 5 && !ends(s, ".nth")) ||
              (kind == 13 && !ends(s,".jar") && !ends(s,".ctapp")) ||
              (kind == 11 && !ends(s, ".ctapp")) ||
@@ -384,6 +385,7 @@ static void drawfiles(void) {
            : kind == 1                ? "Изображения"
            : kind == 2                ? "Java ME"
            : (kind==15 || kind==16)               ? "Снимки экрана"
+           : kind == 17               ? "Фото JPG или PNG"
            : kind == 14               ? "Фото или GIF"
            : kind == 13               ? "Установка"
            : kind == 11               ? "CT Apps"
@@ -450,6 +452,30 @@ static int is_webp(int fd) {
     unsigned char h[12];
     return pread(fd,h,sizeof h,0)==sizeof h && !memcmp(h,"RIFF",4) && !memcmp(h+8,"WEBP",4);
 }
+static void open_picture(int fd){
+    pid_t p = fork();
+    if (!p) {
+        dup2(fd, 0);
+        int out = open("/run/still", O_WRONLY | O_TRUNC | O_CREAT, 0600);
+        if (out < 0)
+            _exit(1);
+        dup2(out, 1);
+        close(out);
+        execl("/usr/bin/picture", "picture", (char *)0);
+        _exit(1);
+    }
+    int status;
+    if (p > 0 && waitpid(p, &status, 0) > 0 && !status) {
+        FILE *pic = fopen("/run/still", "rb");
+        if (pic && fread(rgb, sizeof rgb, 1, pic))
+            go(IMAGE);
+        else
+            info("Ошибка чтения");
+        if (pic)
+            fclose(pic);
+    } else
+        info("Ошибка изображения");
+}
 static void open_selected(int online);
 static void openfile(void) { open_selected(0); }
 static void open_selected(int online) {
@@ -492,28 +518,7 @@ static void open_selected(int online) {
     } else if (media)
         play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"), kind == 10);
     else if (photo(name) || is_webp(fd)) {
-        pid_t p = fork();
-        if (!p) {
-            dup2(fd, 0);
-            int out = open("/run/still", O_WRONLY | O_TRUNC | O_CREAT, 0600);
-            if (out < 0)
-                _exit(1);
-            dup2(out, 1);
-            close(out);
-            execl("/usr/bin/picture", "picture", (char *)0);
-            _exit(1);
-        }
-        int status;
-        if (p > 0 && waitpid(p, &status, 0) > 0 && !status) {
-            FILE *pic = fopen("/run/still", "rb");
-            if (pic && fread(rgb, sizeof rgb, 1, pic))
-                go(IMAGE);
-            else
-                info("Ошибка чтения");
-            if (pic)
-                fclose(pic);
-        } else
-            info("Ошибка изображения");
+        open_picture(fd);
     } else if (ends(name, ".vxp")) {
         if (access(MRE_LAUNCH, X_OK))
             info("MRE не установлен");

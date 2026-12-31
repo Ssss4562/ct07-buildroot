@@ -34,6 +34,28 @@ static void client_update(void){
         if(recv(client_fd,&event,1,MSG_DONTWAIT)==1)client_pending=1;
         return;
     }
+    if(reply_sending){
+        ssize_t peek=recv(client_fd,&event,1,MSG_PEEK|MSG_DONTWAIT);
+        if(peek<0 && (errno==EAGAIN||errno==EINTR))return;
+        if(peek==1 && event=='!'){
+            char err[256];
+            ssize_t len=recv(client_fd,err,sizeof err-1,MSG_DONTWAIT);
+            if(len<=0)return;
+            err[len]=0;
+            reply_sending=0;
+            client_mode='T';
+            if(page==CLIENTS){
+                go(EDITOR);
+                info(err+1);
+            }else{
+                reply_detach();
+                explicit_bzero(entry,sizeof entry);
+            }
+            return;
+        }
+        reply_detach();
+        explicit_bzero(entry,sizeof entry);
+    }
     ssize_t n=recv(client_fd,client_data,sizeof client_data-1,MSG_DONTWAIT|MSG_TRUNC);
     if(n<0&&(errno==EAGAIN||errno==EINTR))return;
     if(client_mode=='B' && page==EDITOR && editing==7){
@@ -118,7 +140,7 @@ static void client_screen(void){
     compact_title(6,42,221,1,WHITE,client_mode?client_data+1:client_names[client_id]);
     const char *ok="Открыть";
     if(!client_mode){
-        center(120,152,1,WHITE,"Загрузка…");ok="";
+        center(120,152,1,WHITE,reply_sending?"Отправка фото…":"Загрузка…");ok="";
     }else if(client_mode=='Q'||client_mode=='Y'||client_mode=='W'){
         box(0,49,240,240,0xffffff,255);
         if(client_count>0 && client_count<=105){

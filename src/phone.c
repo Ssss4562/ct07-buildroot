@@ -1070,7 +1070,7 @@ static void render(void) {
             s = hidden;
         }
         header(edit       ? (editing==10 ? client_data+1
-                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?(client_mode=='H'?"Личное QMS":"Ответ в теме"):"Сообщение")
+                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?(client_mode=='H'?"Личное QMS":reply_fd>=0?"Ответ + фото":"Ответ в теме"):"Сообщение")
                              : editing == 8 ? "Пароль VNC"
                              : editing == 5   ? "Пароль Wi-Fi"
                              : editing == 7   ? "Текст для сайта"
@@ -1136,7 +1136,7 @@ static void render(void) {
             soft(edit && editing == 4 ? "Открыть"
                  : edit               ? "Сохр."
                                       : "",
-                 edit ? (editing==9 ? (client_mode=='M' ? "Искать":"Отправ.") : editing == 2 && !number[0] ? "Далее" : "Готово") : "ОК",
+                 edit ? (editing==9 ? (client_mode=='M'?"Искать":reply_fd>=0?"Далее":"Отправ.") : editing == 2 && !number[0] ? "Далее" : "Готово") : "ОК",
                  edit && *entry ? "Стереть" : "Назад");
         break;
     }
@@ -1210,6 +1210,7 @@ static void go(int target) {
     }
 }
 static void back(void) {
+    if(page==EDITOR && editing==9 && !reply_sending)reply_detach();
     if (page == USB_PANEL)
         usb_popup = 0;
     if (depth) {
@@ -1319,6 +1320,11 @@ static void edit(int type) {
     go(EDITOR);
 }
 static void finish(void) {
+    if(editing==9 && reply_fd>=0){
+        if(real && physical_key && client_fd>=0 && client_id==0 && client_mode=='T')
+            go(CLIENT_FILE);
+        return;
+    }
     if (!entry[0]) {
         if(editing==10)return;
         back();
@@ -2517,6 +2523,14 @@ static void press(char k) {
         if(kind==14 && ok && nf && !folder[sel]){wall_set(sel);return;}
         if(kind==13 && ok && nf && !folder[sel]){install_selected();return;}
         if((kind==13 || kind==14) && k=='*')return;
+        if(kind==17){
+            if(k=='*')return;
+            if(ok && nf && !folder[sel]){
+                if(physical_key && client_fd>=0 && client_id==0 && client_mode=='T' &&
+                   editing==9 && depth && stack[depth-1][0]==EDITOR)reply_pick();
+                return;
+            }
+        }
         if(kind==16){
             if(k=='*')return;
             if(ok && nf && !folder[sel]){

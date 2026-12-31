@@ -14,6 +14,61 @@ static void make_dir(const char *s) { assert(!mkdir(s,0755)); }
 static void keytest(const char *s) {
     for(;*s;s++){ tick+=150;press(*s);render(); }
 }
+static void test_photo_reply(void) {
+    int sockets[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,sockets));
+    client_fd=sockets[0];client_id=0;client_mode='T';
+    strcpy(client_data,"TCtyon CT07");
+    go(CLIENTS);
+    keytest("1");
+    assert(page==EDITOR && editing==9);
+    strcpy(entry,"Снимок / тест");
+    keytest("l");
+    assert(panel_owner==EDITOR && action_key[1]=='F');
+    keytest("2");
+    assert(page==FILES && kind==17);
+    keytest("r");
+    assert(page==EDITOR && !strcmp(entry,"Снимок / тест"));
+    reply_fd=open("image.jpg",O_RDONLY);
+    assert(reply_fd>=0 && !fstat(reply_fd,&reply_stat));
+    keytest("l2r");
+    assert(page==EDITOR && reply_fd>=0);
+    keytest("l3");
+    assert(page==EDITOR && reply_fd<0 && !strcmp(entry,"Снимок / тест"));
+    reply_fd=open("image.jpg",O_RDONLY);
+    assert(reply_fd>=0 && !fstat(reply_fd,&reply_stat));
+    keytest("o");
+    char data[410];
+    assert(page==CLIENT_FILE);
+    physical_key=0;keytest("o");
+    assert(page==CLIENT_FILE && recv(sockets[1],data,sizeof data,MSG_DONTWAIT)<0);
+    physical_key=1;keytest("r");
+    assert(page==EDITOR && reply_fd>=0 && !strcmp(entry,"Снимок / тест"));
+    memset(entry,'A',sizeof entry-1);entry[sizeof entry-1]=0;
+    keytest("oo");
+    assert(page==CLIENTS && reply_sending);
+    assert(recv(sockets[1],data,sizeof data,MSG_DONTWAIT)==sizeof entry);
+    assert(data[0]=='a' && !memcmp(data+1,entry,sizeof entry-1));
+    assert(send(sockets[1],"!error",6,0)==6);
+    client_update();
+    assert(page==INFO && !reply_sending && reply_fd>=0);
+    keytest("r");
+    assert(page==EDITOR && client_mode=='T' && strlen(entry)==sizeof entry-1);
+    entry[0]=0;
+    keytest("oo");
+    assert(recv(sockets[1],data,sizeof data,MSG_DONTWAIT)==1 && data[0]=='a');
+    assert(send(sockets[1],"K4PDA",5,0)==5);
+    client_update();
+    assert(page==INFO && reply_fd<0 && !reply_sending);
+    keytest("r");
+    assert(page==CLIENTS);
+    client_mode='H';
+    keytest("1l");
+    assert(page==EDITOR && panel_owner==EDITOR && !memchr(action_key,'F',action_count));
+    keytest("rr");
+    client_close();close(sockets[1]);home();
+    puts("Forum reply: attach, cancel, remove, preview, caption, retry and photo-only OK");
+}
 int main(void) {
     make_dir("os");make_dir("os/current");make_dir("os/current/usr");make_dir("os/current/usr/bin");
     make_dir("ct07-art");make_dir("ct07-art/notpipe");
@@ -116,6 +171,7 @@ int main(void) {
     char k='o';
     assert(panel_key(&k) && shot_pending && panel_owner<0);
     shot_pending=0;
+    home();mock_file("image.jpg");test_photo_reply();
     real=0;home();
     make_dir("shots");
     int dir=open("shots",O_RDONLY|O_DIRECTORY);

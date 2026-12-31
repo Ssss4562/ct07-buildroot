@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"mime/multipart"
@@ -25,7 +26,7 @@ var attachError = errors.New("4PDA не подтвердил вложение. �
 var noReply = errors.New("Нет формы ответа с вложениями. Проверьте вход и права в теме")
 
 // Read the full reply form for the same topic. Do not include old draft attachments.
-func (a *forumClient) screenshotForm(path string) (url.Values, url.Values, error) {
+func (a *forumClient) attachmentForm(path string) (url.Values, url.Values, error) {
 	if !a.signed {
 		return nil, nil, pdaLogin
 	}
@@ -70,11 +71,11 @@ func (a *forumClient) screenshotForm(path string) (url.Values, url.Values, error
 }
 
 // The board uses ASCII 2, 3 and 4 for field, record and section separators.
-func attachmentID(b []byte, hash string, size int) (string, error) {
+func attachmentID(b []byte, hash, ext string, size int) (string, error) {
 	section, _, _ := strings.Cut(string(b), "\x04")
 	for _, record := range strings.Split(section, "\x03") {
 		f := strings.Split(record, "\x02")
-		if len(f) >= 6 && forumID(f[0]) && f[0] != "0" && strings.EqualFold(f[2], "png") &&
+		if len(f) >= 6 && forumID(f[0]) && f[0] != "0" && (strings.EqualFold(f[2], ext) || ext == "jpg" && strings.EqualFold(f[2], "jpeg")) &&
 			f[4] == strconv.Itoa(size) && strings.EqualFold(f[5], hash) {
 			return f[0], nil
 		}
@@ -102,7 +103,7 @@ func (a *forumClient) attachRequest(path, typ string, body io.Reader) ([]byte, e
 	}
 	return b, nil
 }
-func (a *forumClient) uploadPNG(path string, fields url.Values, data []byte, hash, name string) (string, error) {
+func (a *forumClient) uploadPicture(path string, fields url.Values, data []byte, hash, name, ext string) (string, error) {
 	fields.Set("code", "check")
 	fields.Set("md5", hash) // required by the forum's duplicate file check
 	fields.Set("size", strconv.Itoa(len(data)))
@@ -112,7 +113,7 @@ func (a *forumClient) uploadPNG(path string, fields url.Values, data []byte, has
 		return "", e
 	}
 	if code, _, _ := strings.Cut(strings.Trim(string(b), "\x03\r\n "), "\x02"); code != "0" {
-		return attachmentID(b, hash, len(data))
+		return attachmentID(b, hash, ext, len(data))
 	}
 	fields.Del("md5")
 	fields.Del("size")
@@ -127,7 +128,11 @@ func (a *forumClient) uploadPNG(path string, fields url.Values, data []byte, has
 	}
 	h := make(textproto.MIMEHeader)
 	h.Set("Content-Disposition", `form-data; name="FILE_UPLOAD[]"; filename="`+name+`"`)
-	h.Set("Content-Type", "image/png")
+	mime := "image/png"
+	if ext == "jpg" {
+		mime = "image/jpeg"
+	}
+	h.Set("Content-Type", mime)
 	part, e := w.CreatePart(h)
 	if e != nil {
 		return "", attachError
@@ -139,29 +144,50 @@ func (a *forumClient) uploadPNG(path string, fields url.Values, data []byte, has
 	if e != nil {
 		return "", e
 	}
-	return attachmentID(b, hash, len(data))
+	return attachmentID(b, hash, ext, len(data))
 }
 
 func (a *forumClient) sendShot(path string, file *os.File) error {
+	return a.postPicture(path, "", file, true)
+}
+
+func (a *forumClient) postPicture(path, caption string, file *os.File, shot bool) error {
 	if !a.signed {
 		return pdaLogin
 	}
 	if a.topic == "" || path != a.topic {
 		return noReply
 	}
-	data, e := io.ReadAll(io.LimitReader(file, 1<<20))
-	invalid := errors.New("Нужен PNG-снимок экрана CT07")
-	if e != nil || len(data) >= 1<<20 {
+	if _, e := pdaText(caption); e != nil {
+		return e
+	}
+	limit := int64(16 << 20)
+	invalid := errors.New("Выберите JPG или PNG до 16 МБ")
+	if shot {
+		limit = (1 << 20) - 1
+		invalid = errors.New("Нужен PNG-снимок экрана CT07")
+	}
+	data, e := io.ReadAll(io.LimitReader(file, limit+1))
+	if e != nil || int64(len(data)) > limit {
 		return invalid
 	}
+	ext, title := "png", "Фото"
 	cfg, e := png.DecodeConfig(bytes.NewReader(data))
-	if e != nil || cfg.Width != 240 || cfg.Height != 320 {
-		return invalid
+	if shot {
+		title = "Скриншот CT07"
+		if e != nil || cfg.Width != 240 || cfg.Height != 320 {
+			return invalid
+		}
+		if _, e = png.Decode(bytes.NewReader(data)); e != nil {
+			return invalid
+		}
+	} else if e != nil {
+		ext = "jpg"
+		if _, e = jpeg.DecodeConfig(bytes.NewReader(data)); e != nil {
+			return invalid
+		}
 	}
-	if _, e = png.Decode(bytes.NewReader(data)); e != nil {
-		return invalid
-	}
-	v, fields, e := a.screenshotForm(path)
+	v, fields, e := a.attachmentForm(path)
 	if e != nil {
 		return e
 	}
@@ -170,12 +196,15 @@ func (a *forumClient) sendShot(path string, file *os.File) error {
 	}
 	sum := md5.Sum(data)
 	hash := hex.EncodeToString(sum[:])
-	name := "CT07_" + hash[:10] + ".png"
-	id, e := a.uploadPNG(path, fields, data, hash, name)
+	name := "CT07_" + hash[:10] + "." + ext
+	id, e := a.uploadPicture(path, fields, data, hash, name, ext)
 	if e != nil {
 		return e
 	}
-	text, e := pdaText("[spoiler=Скриншот CT07]\n[attachment=\"" + id + ":" + name + "\"]\n[/spoiler]")
+	if strings.TrimSpace(caption) != "" {
+		caption += "\n\n"
+	}
+	text, e := pdaText(caption + "[spoiler=" + title + "]\n[attachment=\"" + id + ":" + name + "\"]\n[/spoiler]")
 	if e != nil {
 		return e
 	}

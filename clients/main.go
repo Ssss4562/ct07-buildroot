@@ -187,8 +187,12 @@ func main() {
 				m, ok := app.(*maxClient)
 				var status error
 				name := ""
-				if p, isForum := app.(*forumClient); isForum && page.mode == "T" && cmd == 'p' {
-					status = p.sendShot(path, file)
+				if p, isForum := app.(*forumClient); isForum && page.mode == "T" && (cmd == 'p' || cmd == 'a') {
+					if cmd == 'a' {
+						status = p.postPicture(path, arg, file, false)
+					} else {
+						status = p.sendShot(path, file)
+					}
 					if status == nil {
 						emit(screen{mode: "K", title: "4PDA"})
 					}
@@ -204,6 +208,11 @@ func main() {
 					status = errors.New("Ошибка выбора файла")
 				}
 				file.Close()
+				if status != nil && cmd == 'a' && page.mode == "T" && status != pdaUnknown {
+					// No public POST was made. Keep the editor and its attachment available.
+					emit(screen{mode: "!", title: status.Error()})
+					continue
+				}
 				if status != nil {
 					emit(screen{"E", "Вложения", []row{{label: status.Error()}}})
 					continue

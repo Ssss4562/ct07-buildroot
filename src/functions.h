@@ -79,11 +79,15 @@ static void app_actions(void) {
     case EDITOR:
         if (!editing)
             action("Отправить SMS", 'l');
-        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0&&client_mode=='T'?"Опубликовать":"Отправить")
+        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0&&client_mode=='T'?(reply_fd>=0?"Проверить ответ":"Опубликовать"):"Отправить")
                : editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
                : editing == 3 || editing == 5 || editing == 8 ? "Готово"
                                               : "Сохранить",
                'o');
+        if(editing==9 && client_id==0 && client_mode=='T'){
+            action(reply_fd<0?"Прикрепить фото":"Заменить фото",'F');
+            if(reply_fd>=0)action("Убрать фото",'A');
+        }
         if (editing != 3) {
             if (editing!=8) action("Символы и смайлы", '*');
             action("Сменить раскладку", '#');
@@ -106,10 +110,10 @@ static void app_actions(void) {
         action("Назад",'r');
         return;
     case FILES:
+        if(kind==12 || kind==16 || kind==17){action("Выбрать",'o');action("Назад",'r');return;}
         if(kind==14){action(nf&&!folder[sel]?"На рабочий стол":"Открыть",'o');action("Назад",'r');return;}
         if(nf && !marked_count && !folder[sel] && photo(files[sel]))action("На рабочий стол",'W');
         if(kind==13){action(nf&&!folder[sel]?"Установить":"Открыть",'o');action("Назад",'r');return;}
-        if(kind==12 || kind==16){action("Выбрать",'o');action("Назад",'r');return;}
         if (nf && !marked_count)
             action("Открыть", 'o');
         if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
@@ -427,6 +431,10 @@ static int panel_key(char *key) {
         int hit=web_hit();clip_copy(hit>=0?urls[hit]:history[hist-1]);return 1;
     }
     if(page==EDITOR && editing!=5 && editing!=8 && editing!=10 && !(editing==7 && client_mode=='B')){
+        if(editing==9 && client_id==0 && client_mode=='T' && physical_key){
+            if(k=='F'){browse(17);return 1;}
+            if(k=='A'){reply_detach();return 1;}
+        }
         if(k=='c'||k=='x'){
             clip_copy(entry);
             if(k=='x')explicit_bzero(entry,sizeof entry);
