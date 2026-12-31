@@ -43,9 +43,11 @@ int main(void) {
     shell_type("r0");
     strcat(entry, "/dev");
     shell_type("o");
+    shell_wait("# ");
     strcpy(entry, "pwd");
     shell_type("o");
     shell_wait("/dev");
+    shell_wait("# ");
     shell_type("LL");
     assert(!strcmp(entry, "cd /dev"));
     shell_type("RR");
@@ -58,6 +60,7 @@ int main(void) {
     strcpy(entry, "echo test | wc -c");
     shell_type("o");
     shell_wait("5");
+    shell_wait("# ");
     strcpy(entry, "echo Привет");
     shell_type("o");
     shell_wait("Привет");
