@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+o="$PWD/work/buildroot-2026.02.3/output"
+export PATH="$o/host/bin:$PATH"
+d="$PWD/work/picture-deps"
+# Keep the decoder version and source hash in sync with Buildroot's webp package.
+pkg=libwebp-1.6.0
+mkdir -p "$d"
+(
+    cd "$d"
+    if [[ ! -f "$pkg.tar.gz" ]]; then
+        curl -fLSs --retry 2 "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/$pkg.tar.gz" -o "$pkg.tmp"
+        mv "$pkg.tmp" "$pkg.tar.gz"
+    fi
+    echo "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564  $pkg.tar.gz" | sha256sum -c -
+    if [[ ! -f "$pkg/configure" ]]; then tar xzf "$pkg.tar.gz"; fi
+    cd "$pkg"
+    if [[ ! -f src/Makefile ]]; then
+        CFLAGS=-Os ./configure --host=aarch64-linux --enable-libwebpdecoder --disable-shared \
+            --disable-threading --disable-png --disable-jpeg --disable-tiff --disable-gif --disable-sdl
+    fi
+    for part in dec/libwebpdecode dsp/libwebpdspdecode utils/libwebputilsdecode libwebpdecoder; do
+        make -C "src/$(dirname "$part")" -j"${JOBS:-3}" "$(basename "$part").la"
+    done
+)
+aarch64-linux-gcc -Os -s -I"$o/staging/usr/include/libxml2" -I"$d/$pkg/src" src/picture.c \
+    "$d/$pkg/src/.libs/libwebpdecoder.a" -lm -lxml2 -o work/picture

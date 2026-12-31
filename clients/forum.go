@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"net/url"
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/text/encoding/charmap"
@@ -47,6 +49,10 @@ func forumName(link *html.Node) bool {
 	return false
 }
 
+func postBody(n *html.Node) bool {
+	return has(n, "postcolor") || has(n, "postcolor-emoticons") || has(n, "post_body") || strings.HasPrefix(attr(n, "id"), "post-main-")
+}
+
 func topicName(link *html.Node, search bool) bool {
 	// In the classic skin topic titles are inside a block in the cell.
 	// A subforum's last activity is linked directly from the adjacent cell.
@@ -66,7 +72,7 @@ func topicName(link *html.Node, search bool) bool {
 				}
 			}
 		}
-		if has(p, "globalmesscontent") || has(p, "board-forum-lastpost") || has(p, "topic_body") ||
+		if postBody(p) || has(p, "globalmesscontent") || has(p, "board-forum-lastpost") || has(p, "topic_body") ||
 			has(p, "lastaction") || has(p, "minipagelink") || has(p, "minipagelinklast") {
 			return false
 		}
@@ -114,13 +120,13 @@ func parseForum(path string, b []byte) (screen, error) {
 	}
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
-		if n.Data == "script" || n.Data == "style" || n.Data == "form" {
+		if n.Data == "script" || n.Data == "style" || n.Data == "form" && !search && !topic {
 			return
 		}
 		if n.Data == "title" {
 			out.title = content(n)
 		}
-		if (topic && (has(n, "postcolor") || has(n, "post_body") || strings.HasPrefix(attr(n, "id"), "post-main-"))) || (article && (n.Data == "p" || n.Data == "h2" || n.Data == "h3")) {
+		if (topic && postBody(n)) || (article && (n.Data == "p" || n.Data == "h2" || n.Data == "h3")) {
 			if topic {
 				nodes(n, func(link *html.Node) {
 					if link.Data != "a" {
@@ -200,14 +206,31 @@ func parseForum(path string, b []byte) (screen, error) {
 	if len(files) > 0 {
 		out.rows = append(files, out.rows...)
 	}
-	if len(out.rows) == 0 {
+	if search {
+		if len(out.rows) == 0 && len(pages) == 0 {
+			return screen{}, errors.New("4PDA: в ответе поиска нет тем. Проверьте запрос или повторите позже.")
+		}
+		q := base.Query().Get("query")
+		if !utf8.ValidString(q) {
+			q, _ = charmap.Windows1251.NewDecoder().String(q)
+		}
+		q = strings.ToLower(strings.TrimSpace(q))
+		if q != "" {
+			matches := func(i int) bool { return strings.Contains(strings.ToLower(out.rows[i].label), q) }
+			sort.SliceStable(out.rows, func(i, j int) bool { return matches(i) && !matches(j) })
+		}
+	} else if len(out.rows) == 0 {
 		return screen{}, errors.New("Нет открытых записей")
 	}
 	if len(pages) > 0 && !article {
 		if topic {
 			out.mode = "T"
 		}
-		out.rows = append(pages, out.rows...)
+		if search {
+			out.rows = append(out.rows, pages...)
+		} else {
+			out.rows = append(pages, out.rows...)
+		}
 	}
 	return out, nil
 }

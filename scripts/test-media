@@ -4,7 +4,7 @@ cd "$(dirname "$0")"/..
 dir=$(mktemp -d "$PWD/work/test-media.XXXXXX")
 trap 'find "$dir" -depth -type f -delete; rmdir "$dir"' EXIT
 gcc -Iwork -O1 -g -fsanitize=address,undefined camera/capture/test-video.c -ljpeg -lasound -o "$dir/test-movie"
-gcc -O1 $(pkg-config --cflags libxml-2.0) src/picture.c -lm -lxml2 -o "$dir/picture"
+gcc -O1 $(pkg-config --cflags libxml-2.0) src/picture.c -lm -lxml2 -lwebp -o "$dir/picture"
 cd "$dir"
 ./test-movie silent.avi
 ./test-movie audio.avi audio
@@ -16,6 +16,15 @@ ffprobe -v error -select_streams a -show_entries stream=codec_name,sample_rate,n
 python3 - <<'PY'
 from PIL import Image
 import zipfile,io,subprocess
+for fmt in ("WEBP","JPEG","PNG","BMP","GIF"):
+    data=io.BytesIO()
+    Image.new("RGB",(900,600),(20,160,60)).save(data,format=fmt)
+    for args,w,h in (([],240,320),(["--web"],224,105),(["--large"],224,231)):
+        b=subprocess.check_output(["./picture",*args],input=data.getvalue())
+        assert len(b)==w*h*3 and b[3*((h//2)*w+w//2)+1]>140,fmt
+    if fmt=="WEBP":
+        assert subprocess.run(["./picture"],input=data.getvalue()[:24],stdout=subprocess.DEVNULL).returncode!=0
+print("WebP, JPEG, PNG, BMP, GIF display, browser previews and truncated input OK")
 for mode in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED):
     with zipfile.ZipFile("test.nth","w",mode) as z:
         z.writestr('theme_descriptor.xml','<theme name="Test" version="2.0"><wallpaper src="images/01.png"/><background src="images/02.png"/><colorscheme color="#123456"/></theme>')

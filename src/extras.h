@@ -258,7 +258,7 @@ static int adjacent_media(int from, int direction, int wrap) {
     return -1;
 }
 static int photo(const char *s) {
-    return ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp") || ends(s, ".gif");
+    return ends(s, ".webp") || ends(s, ".jpg") || ends(s, ".jpeg") || ends(s, ".png") || ends(s, ".bmp") || ends(s, ".gif");
 }
 static const char *files_root(void) {
     if (kind == 11) return "/run/phone/Apps";
@@ -436,6 +436,10 @@ static void import_nth(int fd) {
     save();
     info("Тема применена");
 }
+static int is_webp(int fd) {
+    unsigned char h[12];
+    return pread(fd,h,sizeof h,0)==sizeof h && !memcmp(h,"RIFF",4) && !memcmp(h+8,"WEBP",4);
+}
 static void open_selected(int online);
 static void openfile(void) { open_selected(0); }
 static void open_selected(int online) {
@@ -477,7 +481,7 @@ static void open_selected(int online) {
         go(PICK_RING);
     } else if (media)
         play_file(fd, files[sel], ends(name, ".mp3"), video_file(name), ends(name, ".wav"), kind == 10);
-    else if (photo(name)) {
+    else if (photo(name) || is_webp(fd)) {
         pid_t p = fork();
         if (!p) {
             dup2(fd, 0);

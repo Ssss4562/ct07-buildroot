@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -147,6 +148,28 @@ func (a *maxClient) upload(path, name string, f *os.File) error {
 	}
 	return nil
 }
+
+// MAX's photo CDN can return WebP even when the URL suggests JPEG.
+// Only adjust generated PHOTO names, never a user's FILE attachment.
+func photoFilename(name string, data []byte) (string, error) {
+	var ext string
+	switch http.DetectContentType(data) {
+	case "image/jpeg":
+		ext = ".jpg"
+	case "image/png":
+		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
+	case "image/gif":
+		ext = ".gif"
+	case "image/bmp":
+		ext = ".bmp"
+	default:
+		return "", errors.New("MAX: неизвестный формат фото")
+	}
+	return strings.TrimSuffix(name, filepath.Ext(name)) + ext, nil
+}
+
 func (a *maxClient) download(path, index string, f *os.File) (string, error) {
 	i, e := strconv.Atoi(index)
 	item, ok := a.files[i]
@@ -190,7 +213,15 @@ func (a *maxClient) download(path, index string, f *os.File) (string, error) {
 	if resp.StatusCode != 200 || resp.ContentLength > transferLimit {
 		return "", errors.New("Файл недоступен или больше 16 МБ")
 	}
-	n, e := io.Copy(f, io.LimitReader(resp.Body, transferLimit+1))
+	body := bufio.NewReader(resp.Body)
+	if d.Type == "PHOTO" {
+		header, _ := body.Peek(512)
+		d.Name, e = photoFilename(d.Name, header)
+		if e != nil {
+			return "", e
+		}
+	}
+	n, e := io.Copy(f, io.LimitReader(body, transferLimit+1))
 	if e != nil || n == 0 || n > transferLimit || d.Type == "FILE" && d.Size > 0 && n != d.Size || f.Sync() != nil {
 		return "", errors.New("Неполная загрузка")
 	}

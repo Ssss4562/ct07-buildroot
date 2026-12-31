@@ -61,7 +61,9 @@ export QEMU_KERNEL=/path/to/arm64/virt/Image
 
 При первом старте новой сборки файлы /usr копируются из boot в `/ct07-system/os/current/usr` и подключаются поверх /usr. Предыдущая версия остаётся в каталоге с окончанием .previous. Настройки подключаются в /run/phone. Внутренний диск доступен в /run/internal, карта в /run/card. Локальные UUID и ключи исключаются при сборке с CT07_PUBLIC=1.
 
-После `./scripts/ui` запустите `./test` и `./scripts/test-media`. Дополнительная проверка требует FFmpeg, Pillow, libxml2, ALSA и libjpeg. Она использует искусственные кадры и виртуальный аудиовход.
+Скрипт `./scripts/picture` собирает просмотрщик с декодером libwebp 1.6.0 для ARM64. Его вызывает `./scripts/helpers`. При первой сборке нужен curl для загрузки исходников. Архив проверяется по SHA-256 и хранится в `work/picture-deps`. Декодер статически включён в `work/picture`, лицензия устанавливается в `/usr/share/licenses/libwebp/COPYING`.
+
+После `./scripts/ui` запустите `./test` и `./scripts/test-media`. Дополнительная проверка требует FFmpeg, Pillow с поддержкой WebP, libxml2, ALSA, libwebp и libjpeg. Она использует искусственные кадры и виртуальный аудиовход.
 
 ## GPS
 

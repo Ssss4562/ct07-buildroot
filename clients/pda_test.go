@@ -120,3 +120,21 @@ func TestBoardSkins(t *testing.T) {
 		t.Fatal(s, e)
 	}
 }
+
+func TestSignedForumSearch(t *testing.T) {
+	const search = board + "?act=search&query=ctyon"
+	const page = `<form method="post"><input name="auth_key" value="private">
+ <div class="maintitle"><a href="?showtopic=15">Прочие телефоны</a></div>
+ <div class="postcolor-emoticons"><a href="?showtopic=600">ctyon in comment</a></div>
+ <div class="maintitle"><a href="?showtopic=16">CTYON CT07</a></div>
+ <div class="maintitle"><a href="?showtopic=16">CTYON CT07</a></div>
+ <span class="pagelink"><a href="?act=search&amp;query=ctyon&amp;st=20">2</a></span></form>`
+	s, e := parseForum(search, []byte(page))
+	if e != nil || len(s.rows) != 3 || s.rows[0].target != board+"?showtopic=16" || s.rows[1].target != board+"?showtopic=15" || s.rows[2].label != "Стр. 2" {
+		t.Fatal(s, e)
+	}
+	s, e = parseForum(s.rows[0].target, []byte(`<form><div class="postcolor-emoticons">Привет</div><textarea name="Post">скрыто</textarea></form>`))
+	if e != nil || len(s.rows) != 1 || s.rows[0].label != "Привет" {
+		t.Fatal(s, e)
+	}
+}

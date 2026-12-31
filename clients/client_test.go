@@ -115,3 +115,14 @@ func TestBackToMAX(t *testing.T) {
 		t.Fatal(s, err)
 	}
 }
+
+func TestMaxPhotoNames(t *testing.T) {
+	for header, ext := range map[string]string{"RIFF\xf0\x33\x00\x00WEBPVP8 ": ".webp", "\xff\xd8\xff": ".jpg", "\x89PNG\r\n\x1a\n": ".png", "GIF89a": ".gif"} {
+		if name, err := photoFilename("MAX-37-1.jpg", []byte(header)); err != nil || name != "MAX-37-1"+ext {
+			t.Fatal(name, err)
+		}
+	}
+	if _, err := photoFilename("MAX-37-1.jpg", []byte("<html>error</html>")); err == nil {
+		t.Fatal("non-image")
+	}
+}
