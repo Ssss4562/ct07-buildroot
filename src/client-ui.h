@@ -30,6 +30,9 @@ static void client_start(int id){
 static void client_update(void){
     ssize_t n=recv(client_fd,client_data,sizeof client_data-1,MSG_DONTWAIT|MSG_TRUNC);
     if(n<0&&(errno==EAGAIN||errno==EINTR))return;
+    if(client_mode=='B' && (page==CHROMIUM||page==CHROME_CONFIRM)){
+        chrome_close();back();
+    }
     if(n<=0||n>=(ssize_t)sizeof client_data||client_data[0]=='X'){
         if(page==EDITOR && editing>=9){explicit_bzero(entry,sizeof entry);back();}
         client_close();
@@ -37,11 +40,28 @@ static void client_update(void){
         return;
     }
     client_data[n]=0;
+    if(client_dir>=0){
+        char notice_text[256];
+        int ok=client_data[0]=='K' && client_save_as(client_data+1,notice_text,sizeof notice_text);
+        client_cleanup();
+        if(client_data[0]=='K'){
+            if(page==CLIENTS)info(ok?notice_text:"Не удалось сохранить");
+            return;
+        }
+    }
     client_mode=client_data[0];
     client_count=client_sel=client_top=client_detail=0;
     char *p=client_data+1;
     strsep(&p,"\n");
     while(p&&client_count<160)client_rows[client_count++]=strsep(&p,"\n");
+    if(client_mode=='B'){
+        const char *address=client_data+1;
+        if(page==CLIENTS && client_id==1 && !strncmp(address,"http://127.0.0.1:",17)
+                && !strpbrk(address,"@?# ") && strlen(address)<128){
+            chrome_open(address);
+        }else{client_close();if(page==CLIENTS)back();}
+        return;
+    }
     if(page==CLIENTS && client_mode && strchr("NCP",client_mode)){
         edit(10);mode=client_mode=='P'?2:4;
     }
@@ -111,6 +131,7 @@ static void client_screen(void){
 static void client_key(char k){
     if(k=='e'){home();return;}
     if(client_private()&&!physical_key)return;
+    if(client_mode=='B'){client_close();back();return;}
     if(k=='X'||((!client_mode||client_mode=='Q'||client_mode=='V'||strchr("NCP",client_mode))&&k=='r')){
         client_close();back();return;
     }
@@ -128,9 +149,12 @@ static void client_key(char k){
     if(k=='r'||(k=='o'&&client_mode=='E')){client_request('b',"");return;}
     if(k=='@'){client_request('r',"");return;}
     if(k=='1'&&(client_mode=='H'||client_mode=='M')){edit(9);return;}
+    if(client_mode=='H'&&client_id==1&&physical_key){
+        if(k=='2'){browse(12);return;}
+        if(k=='3'&&client_count){client_download();return;}
+    }
     if(!client_count)return;
     if(k=='o'){
-
         if(client_mode=='H'||client_mode=='R'||(client_mode=='T'&&strncmp(client_rows[client_sel],"Стр. ",8))){
             client_detail=1;return;
         }

@@ -13,7 +13,13 @@ static void client_screen(void);
 static void client_key(char);
 static void client_update(void);
 static int client_private(void){return client_fd>=0 && (client_id==1 || client_id==2 || client_id==3);}
+static int client_dir=-1;
+static char client_part[72];
+static void client_cleanup(void){
+    if(client_dir>=0){unlinkat(client_dir,client_part,0);close(client_dir);client_dir=-1;}
+}
 static void client_close(void){
+    client_cleanup();
     if(client_fd>=0)close(client_fd);
     if(client_pid>0)kill(client_pid,SIGKILL);
     client_pid=client_count=client_sel=client_top=client_detail=client_mode=0;

@@ -53,7 +53,7 @@ func clean(s string, n int) string {
 }
 func emit(s screen) {
 	var b strings.Builder
-	b.WriteString(s.mode + clean(s.title, 90))
+	b.WriteString(s.mode + clean(s.title, 190))
 	for _, r := range s.rows {
 		line := clean(r.label, 14000)
 		if b.Len()+len(line) > 55000 || strings.Count(b.String(), "\n") >= 160 {
@@ -166,7 +166,7 @@ func main() {
 		page = s
 		emit(page)
 		for {
-			n, err := syscall.Read(0, buf[:])
+			n, file, err := receiveCommand(buf[:])
 			if err == syscall.EINTR {
 				continue
 			}
@@ -174,6 +174,31 @@ func main() {
 				return
 			}
 			cmd, arg := buf[0], string(buf[1:n])
+			if file != nil {
+				m, ok := app.(*maxClient)
+				var status error
+				name := ""
+				if !ok || page.mode != "H" {
+					status = errors.New("Выберите чат MAX")
+				} else if cmd == 'd' {
+					name, status = m.download(path, arg, file)
+				} else if cmd == 'u' {
+					status = m.upload(path, arg, file)
+				} else {
+					status = errors.New("Ошибка выбора файла")
+				}
+				file.Close()
+				if status != nil {
+					emit(screen{"E", "Вложения", []row{{label: status.Error()}}})
+					continue
+				}
+				if cmd == 'd' {
+					emit(screen{mode: "K", title: name})
+					emit(page)
+					continue
+				}
+				break
+			}
 			if cmd == 'b' {
 				if len(stack) == 0 {
 					emit(screen{mode: "X"})
@@ -182,6 +207,14 @@ func main() {
 				path = stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
 			} else if cmd == 'r' {
+				if m, ok := app.(*maxClient); ok && path == "" && page.mode == "L" && m.c != nil {
+					page, e = m.refresh()
+					if e != nil {
+						page = screen{"E", "MAX", []row{{label: e.Error()}}}
+					}
+					emit(page)
+					continue
+				}
 			} else if cmd == 's' && page.mode == "H" && strings.TrimSpace(arg) != "" {
 				if app.send(path, arg) != nil {
 					emit(screen{"E", "Статус неизвестен", []row{{label: "Проверьте чат перед повторной отправкой."}}})

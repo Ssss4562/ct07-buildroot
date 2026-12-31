@@ -53,3 +53,65 @@ func TestWave(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestNamesAndFiles(t *testing.T) {
+	var c maxClient
+	data := []byte(`{"profile":{"contact":{"id":19}},"contacts":[{"id":11,"names":[{"name":"Display","type":"ONEME"},{"firstName":"Local","lastName":"Name","type":"LOCAL"}]}],"chats":[{"id":24,"type":"DIALOG","participants":{"11":1,"19":1}},{"id":-999,"title":"Group"}]}`)
+	s, e := c.dialogs(data)
+	if e != nil || s.rows[0].label != "Local Name" || s.rows[1].label != "Group" {
+		t.Fatal(s, e)
+	}
+	s, e = c.history(24, "Local Name", []byte(`{"messages":[{"id":12345678912345678,"sender":11,"text":"test","attaches":[{"_type":"FILE","fileId":9901,"name":"../../Example.txt","size":1},{"_type":"PHOTO","baseUrl":"https://example.invalid"}]}]}`))
+	if e != nil || len(s.rows) != 3 || s.rows[1].label != "[Файл] Example.txt" || c.files[1].message.String() != "12345678912345678" || c.files[2].item.Type != "PHOTO" {
+		t.Fatal(s, e)
+	}
+	if _, e = c.download("999", "1", nil); e == nil {
+		t.Fatal("wrong chat")
+	}
+	if _, e = c.download("24", "0", nil); e == nil {
+		t.Fatal("plain text")
+	}
+	if safeURL("http://example.org") || safeURL("https://max.ru.example.org/") || safeURL("https://127.0.0.1/") || !safeURL("https://cdn.max.ru/path") {
+		t.Fatal("file host")
+	}
+	if fileLabel("/tmp/../.secret") != "MAX-file.bin" {
+		t.Fatal("hidden file")
+	}
+}
+func TestVerification(t *testing.T) {
+	if _, e := verificationURL("https://vk.com.example.org/", "http://127.0.0.1:2345"); e == nil {
+		t.Fatal("host rejected")
+	}
+	u, e := verificationURL("https://id.vk.ru/check", "http://127.0.0.1:2345")
+	if e != nil || u.Query().Get("origin") != "http://127.0.0.1:2345" {
+		t.Fatal(u, e)
+	}
+}
+
+func TestBackToMAX(t *testing.T) {
+	var c maxClient
+	s, err := c.dialogs([]byte(`{"profile":{"contact":{"id":10}},"contacts":[{"id":12,"names":[{"name":"Profile"},{"name":"Address Book","type":"CUSTOM"}]}],"chats":[{"id":6,"type":"DIALOG","participants":{"10":0,"12":0}},{"id":"-9007199254740993","title":"Group","participants":[]},{"id":false},{"id":-12,"title":"News","lastMessage":{"text":{}}}]}`))
+	if err != nil || len(s.rows) != 3 || s.rows[0].label != "Address Book" || s.rows[1].target != "-9007199254740993" {
+		t.Fatal(s, err)
+	}
+	if _, err = c.history(6, s.rows[0].label, []byte(`{"messages":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`{"error":"duplicate.login"}`, `{"chats":null}`, `{"chats":[{}]}`} {
+		if _, err = c.dialogs([]byte(bad)); err == nil {
+			t.Fatal("bad response accepted")
+		}
+		back, err := c.open("")
+		if err != nil || len(back.rows) != 3 || back.rows[0] != s.rows[0] || back.rows[1] != s.rows[1] {
+			t.Fatal(back, err)
+		}
+	}
+	s, err = c.dialogs([]byte(`{"chats":[{"type":"DIALOG","id":6}]}`))
+	if err != nil || c.own != 10 || s.rows[0].label != "Address Book" {
+		t.Fatal(s, err)
+	}
+	s, err = c.dialogs([]byte(`{"chats":[]}`))
+	if err != nil || s.mode != "L" || len(s.rows) != 0 {
+		t.Fatal(s, err)
+	}
+}

@@ -55,3 +55,15 @@ func TestFrame(t *testing.T) {
 		t.Fatal("extension", e)
 	}
 }
+
+func TestParticipantKey(t *testing.T) {
+	key := wireNumber(9876543210)
+	frame, e := encodeV10(1, 53, map[string]any{"participants": map[*wireNumber]int{&key: 42}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	var packet Packet
+	if e = decodeV10(frame, &packet); e != nil || string(packet.Payload) != `{"participants":{"9876543210":42}}` {
+		t.Fatal(e, string(packet.Payload))
+	}
+}

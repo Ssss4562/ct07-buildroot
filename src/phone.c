@@ -110,7 +110,7 @@ enum Page {
     SHELL_CONFIRM,
     SHELL,
     CT_APP,
-    CLIENTS, CHROMIUM,
+    CLIENTS, CLIENT_FILE, CHROMIUM,
     CHROME_CONFIRM,
     VNC_PANEL,
     HAPP, VPN_SERVERS, MULTITOOL
@@ -846,6 +846,10 @@ static pid_t audio_pid;
 #include "sms-notice.h"
 static void shell_screen(void);
 static void shell_close(void);
+static int editor_secret(void) {
+    return editing == 5 || editing == 8 || (editing == 10 && client_mode != 'N');
+}
+static void client_confirm_screen(void);
 static void render(void) {
     if(panel_render())return;
     memcpy(fb, nth_v3() && page==MENU && grid ? nth_grid :
@@ -910,6 +914,7 @@ static void render(void) {
     case MULTITOOL:
         tool_screen();
         break;
+    case CLIENT_FILE: client_confirm_screen();break;
     case CLIENTS: client_screen(); break;
     case CHROME_CONFIRM:
     case CHROMIUM:
@@ -1026,7 +1031,7 @@ static void render(void) {
         int edit = page == EDITOR;
         const char *s = edit ? entry : viewtype ? notes[chosen] : drafts[chosen];
         char hidden[sizeof entry];
-        if (edit && (editing==5 || editing==8 || editing==10)) {
+        if (edit && editor_secret()) {
             memset(hidden, '*', strlen(entry));
             hidden[strlen(entry)] = 0;
             if (lastkey >= 0 && mode != 4 && tick < deadline && *entry) {
@@ -1555,8 +1560,9 @@ static void play_file(int fd, const char *name, int mp3, int video, int wav, int
 #include "ctapp-run.h"
 #include "extras.h"
 #include "chrome-input.h"
-#include "client-ui.h"
 #include "file-actions.h"
+#include "client-files.h"
+#include "client-ui.h"
 #include "playlist.h"
 #include "sms-ui.h"
 static void extras_render(void) {
@@ -2113,6 +2119,7 @@ static int lock_if_idle(void) {
         page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
         return 0;
     if(page==EDITOR && editing>=9){explicit_bzero(entry,sizeof entry);back();}
+    if(client_mode=='B' && (page==CHROME_CONFIRM||page==CHROMIUM)){chrome_close();back();}
     if(page==CLIENTS){client_close();back();}
     if (page == SHELL) { shell_close(); back(); }
     if (page == CT_APP) { cta_close(); back(); }
@@ -2165,6 +2172,7 @@ static void press(char k) {
     }
     if(client_private() && !physical_key && k!='e')return;
     if(panel_key(&k))return;
+    if(page==CLIENT_FILE){client_confirm_key(k);return;}
     if(page==CLIENTS){client_key(k);return;}
     if(page==MULTITOOL){
         if(k=='r')back();
@@ -2179,7 +2187,13 @@ static void press(char k) {
         }
         return;
     }
-    if (page == CHROMIUM || page == CHROME_CONFIRM) {chrome_key(k);return;}
+    if (page == CHROMIUM || page == CHROME_CONFIRM) {
+        if(client_mode=='B'){
+            if(k=='r'||k=='X'){chrome_close();back();client_close();back();return;}
+            if(k=='1'||k=='A'||k=='Z'||k=='c')return;
+        }
+        chrome_key(k);return;
+    }
     if (page == SHELL || page == SHELL_CONFIRM) {
         shell_key(k);
         return;
@@ -2425,6 +2439,13 @@ static void press(char k) {
         return;
     }
     if (page == FILES) {
+        if(kind==12){
+            if(k=='*')return;
+            if(ok&&nf&&!folder[sel]){
+                if(physical_key && client_fd>=0 && client_mode=='H'){client_index=sel;go(CLIENT_FILE);}
+                return;
+            }
+        }
         if (k == '*' || (marked_count && ok && nf && !folder[sel])) {
             toggle_file_mark();
             return;
@@ -3309,7 +3330,7 @@ int main(int argc, char **argv) {
             sms_check();
             dirty = 1;
         }
-        if(page==EDITOR && (editing==5 || editing==8 || editing==10) && lastkey>=0 && tick>=deadline) {
+        if(page==EDITOR && editor_secret() && lastkey>=0 && tick>=deadline) {
             lastkey=-1;
             dirty=1;
         }

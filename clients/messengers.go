@@ -150,17 +150,23 @@ func (a *telegramClient) send(path, msg string) error {
 }
 
 type maxClient struct {
-	c     *mx.Client
-	auth  mx.QRAuth
-	names map[string]string
-	own   int64
+	c        *mx.Client
+	auth     mx.QRAuth
+	names    map[string]string
+	own      int64
+	files    map[int]download
+	contacts map[int64]string
+	list     screen
 }
 
 func (a *maxClient) open(path string) (screen, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
+	if path == "" && a.list.mode == "L" {
+		return a.list, nil
+	}
 	if a.c == nil {
-		c := mx.New()
+		c := mx.New(mx.WithHTTPClient(fileHTTP()))
 		b, e := os.ReadFile("max.json")
 		saved := e == nil && json.Unmarshal(b, &a.auth) == nil && a.auth.Token != "" && a.auth.DeviceID != ""
 		if !saved && path != "qr" && path != "phone" {
@@ -181,6 +187,10 @@ func (a *maxClient) open(path string) (screen, error) {
 				}
 				auth, e = c.WaitQRAuth(ctx)
 			}
+			if e != nil && path == "phone" {
+				c.Close()
+				return screen{}, e
+			}
 			if e != nil || auth == nil || auth.Token == "" {
 				return screen{}, authError
 			}
@@ -200,66 +210,110 @@ func (a *maxClient) open(path string) (screen, error) {
 		if e != nil {
 			return screen{}, offline
 		}
-		var h struct {
-			Messages []struct {
-				Text   string
-				Sender int64
-			}
-			Error string
-		}
-		if json.Unmarshal(resp.Payload, &h) != nil || h.Error != "" {
-			return screen{}, offline
-		}
-		out := screen{mode: "H", title: title}
-		for i := len(h.Messages) - 1; i >= 0; i-- {
-			m := h.Messages[i]
-			body := m.Text
-			if body == "" {
-				body = "[Вложение]"
-			}
-			if m.Sender == a.own {
-				body = "Я: " + body
-			}
-			out.rows = append(out.rows, row{label: body})
-		}
-		return out, nil
+		return a.history(id, title, resp.Payload)
 	}
 	if saved, ok := any(a.c).(interface{ TakeLoginResult() []byte }); ok {
 		if initial := saved.TakeLoginResult(); len(initial) > 0 {
-			return a.dialogs(initial)
+			if list, err := a.dialogs(initial); err == nil {
+				return list, nil
+			}
 		}
 	}
-	resp, e := a.c.InvokeMethod(ctx, mx.OpcodeLoginByToken, map[string]any{"token": a.auth.Token, "interactive": true, "chatsCount": 40, "chatsSync": 0, "contactsSync": 0, "presenceSync": -1, "draftsSync": 0})
-	if e != nil {
+	// Phone verification provides a token, but hasn't started a session yet.
+	if path == "phone" {
+		resp, err := a.c.InvokeMethod(ctx, mx.OpcodeLoginByToken, map[string]any{"token": a.auth.Token, "interactive": true, "chatsCount": 40, "chatsSync": 0, "contactsSync": 0, "presenceSync": -1, "draftsSync": 0})
+		if err != nil {
+			return screen{}, offline
+		}
+		if list, err := a.dialogs(resp.Payload); err == nil {
+			return list, nil
+		}
+	}
+	return a.refresh()
+}
+
+// Opcode 53 pages the current session. Repeating login on the same socket
+// can produce an error or a delta without a chats array.
+func (a *maxClient) refresh() (screen, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+	defer cancel()
+	resp, err := a.c.InvokeMethod(ctx, 53, map[string]any{"marker": time.Now().UnixMilli(), "count": 40})
+	if err == nil && resp.Cmd == 1 {
+		if list, err := a.dialogs(resp.Payload); err == nil {
+			return list, nil
+		}
+	}
+	if a.list.mode == "L" {
+		previous := a.list
+		previous.title = "MAX · не обновлено"
+		return previous, nil
+	}
+	if err != nil {
 		return screen{}, offline
 	}
-	return a.dialogs(resp.Payload)
+	return screen{}, errors.New("MAX: нет данных чатов. Откройте MAX снова.")
 }
 func (a *maxClient) dialogs(b []byte) (screen, error) {
-	var d struct {
-		Profile struct{ Contact struct{ ID int64 } }
-		Chats   []struct {
-			ID          int64
-			Title       string
-			LastMessage struct{ Text string }
+	var raw struct {
+		Profile  json.RawMessage
+		Chats    []json.RawMessage
+		Contacts json.RawMessage
+		Error    string
+	}
+	if json.Unmarshal(b, &raw) != nil || raw.Error != "" {
+		return screen{}, errors.New("MAX: неверный ответ")
+	}
+	var profile struct{ Contact struct{ ID int64 } }
+	if json.Unmarshal(raw.Profile, &profile) == nil && profile.Contact.ID > 0 {
+		a.own = profile.Contact.ID
+	}
+	if raw.Chats == nil {
+		return screen{}, errors.New("MAX: нет поля chats")
+	}
+	var chats []dialog
+	for _, data := range raw.Chats {
+		var key struct{ ID json.Number }
+		if json.Unmarshal(data, &key) != nil {
+			continue
 		}
-		Error string
+		id, err := key.ID.Int64()
+		if err != nil {
+			continue
+		}
+		var chat dialog
+		// Optional previews and participants vary across service messages.
+		// Keep valid fields even if one optional field has a different type.
+		_ = json.Unmarshal(data, &chat)
+		chat.ID = id
+		chats = append(chats, chat)
 	}
-	if json.Unmarshal(b, &d) != nil || d.Error != "" || d.Chats == nil {
-		return screen{}, errors.New("MAX: список чатов не получен.")
+	if len(raw.Chats) > 0 && len(chats) == 0 {
+		return screen{}, errors.New("MAX: неизвестный формат чатов")
 	}
-	a.own = d.Profile.Contact.ID
+	var contacts []contact
+	_ = json.Unmarshal(raw.Contacts, &contacts)
+	a.namesFor(chats, contacts)
 	a.names = map[string]string{}
 	out := screen{mode: "L", title: "MAX"}
-	for _, chat := range d.Chats {
+	for _, chat := range chats {
 		k := strconv.FormatInt(chat.ID, 10)
 		name := chat.Title
 		if name == "" {
-			name = "Чат " + k + " " + chat.LastMessage.Text
+			name = a.contacts[chat.peer(a.own)]
+			if name == "" && chat.Type == "DIALOG" && chat.ID == 0 {
+				name = "Избранное"
+			}
+			if name == "" {
+				name = clean(chat.LastMessage.Text, 92)
+			}
+			if name == "" {
+				name = "Диалог " + k
+			}
 		}
 		a.names[k] = name
 		out.rows = append(out.rows, row{name, k})
 	}
+	a.list = out
 	return out, nil
 }
 func (a *maxClient) send(path, msg string) error {
@@ -293,7 +347,7 @@ func maxPhone(ctx context.Context, c *mx.Client) (*mx.QRAuth, error) {
 	init, e := c.InvokeMethod(ctx, mx.OpcodeHello, map[string]any{"deviceId": device, "userAgent": map[string]any{
 		"deviceType": "WEB", "locale": "ru", "deviceLocale": "ru", "deviceName": "Ctyon CT07", "headerUserAgent": "CT07/0.3 (Linux)", "appVersion": mx.AppVersion, "osVersion": "Linux", "screen": "240x320 1.0x", "timezone": "Europe/Moscow"}})
 	if e != nil {
-		return nil, e
+		return nil, offline
 	}
 	var hello struct {
 		Enabled *bool `json:"phone-auth-enabled"`
@@ -302,16 +356,30 @@ func maxPhone(ctx context.Context, c *mx.Client) (*mx.QRAuth, error) {
 	if json.Unmarshal(init.Payload, &hello) != nil || hello.Error != "" || hello.Enabled != nil && !*hello.Enabled {
 		return nil, authError
 	}
-	challenge, e := c.InvokeMethod(ctx, mx.OpcodeSendCode, map[string]any{"phone": n, "type": "START_AUTH", "language": "ru"})
+	check, e := verifyMAX(ctx, c, n)
 	if e != nil {
 		return nil, e
 	}
-	var ch struct {
-		Token string
-		Error string
+	request := map[string]any{"phone": n, "type": "START_AUTH", "language": "ru"}
+	if check != "" {
+		request["captchaToken"] = check
 	}
-	if json.Unmarshal(challenge.Payload, &ch) != nil || ch.Error != "" || ch.Token == "" {
+	challenge, e := c.InvokeMethod(ctx, mx.OpcodeSendCode, request)
+	if e != nil {
+		return nil, offline
+	}
+	var ch struct {
+		Token, Error  string
+		CallOutParams *struct{}
+	}
+	if json.Unmarshal(challenge.Payload, &ch) != nil {
 		return nil, authError
+	}
+	if ch.Error != "" || ch.Token == "" {
+		return nil, maxFailure(ch.Error)
+	}
+	if ch.CallOutParams != nil {
+		return nil, errors.New("MAX требует проверку звонком. Используйте QR.")
 	}
 	v, e := prompt("C", "Код из MAX")
 	if e != nil {
@@ -319,13 +387,19 @@ func maxPhone(ctx context.Context, c *mx.Client) (*mx.QRAuth, error) {
 	}
 	result, e := c.InvokeMethod(ctx, mx.OpcodeSignIn, map[string]any{"token": ch.Token, "verifyCode": v, "authTokenType": "CHECK_CODE"})
 	if e != nil {
-		return nil, e
+		return nil, offline
 	}
 	var reply struct {
 		TokenAttrs struct{ Login struct{ Token string } }
 		Error      string
 	}
-	if json.Unmarshal(result.Payload, &reply) != nil || reply.Error != "" || reply.TokenAttrs.Login.Token == "" {
+	if json.Unmarshal(result.Payload, &reply) != nil {
+		return nil, authError
+	}
+	if reply.Error != "" {
+		return nil, maxFailure(reply.Error)
+	}
+	if reply.TokenAttrs.Login.Token == "" {
 		return nil, authError
 	}
 	return &mx.QRAuth{Token: reply.TokenAttrs.Login.Token, DeviceID: device}, nil

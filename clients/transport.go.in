@@ -72,6 +72,9 @@ func readMap(d *msgpack.Decoder) (interface{}, error) {
 		if e != nil {
 			return nil, e
 		}
+		if id, ok := k.(*wireNumber); ok {
+			k = int64(*id)
+		}
 		m[fmt.Sprint(k)] = v
 	}
 	return m, nil

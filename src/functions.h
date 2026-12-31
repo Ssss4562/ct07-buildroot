@@ -17,13 +17,24 @@ static void app_actions(void) {
     switch (page) {
     case CLIENTS:
         if(client_detail || !client_mode || strchr("QYV",client_mode))return;
-        if(client_mode=='H')action("Написать  1",'1');
+        if(client_mode=='H'){
+            action("Написать  1",'1');
+            if(client_id==1){
+                action("Отправить файл  2",'2');
+                if(client_count)action("Скачать  3",'3');
+            }
+        }
         if(client_mode=='M')action("Поиск  1",'1');
         if(client_count&&client_mode!='E')action("Открыть",'o');
         if(client_mode!='E')action("Обновить",'@');
         action("Закрыть",'X');
         return;
     case CHROMIUM:
+        if(client_mode=='B'){
+            action("Масштаб  9",'9');
+            action("Отмена",'X');
+            return;
+        }
         action("Масштаб  9",'9');
         action("Копировать адрес",'c');
         action("Ввести текст  1",'1');
@@ -69,6 +80,7 @@ static void app_actions(void) {
         action("Отмена", '!');
         return;
     case FILES:
+        if(kind==12){action("Выбрать",'o');action("Назад",'r');return;}
         if (nf && !marked_count)
             action("Открыть", 'o');
         if (!marked_count && nf && !folder[sel] && ends(files[sel], ".jar"))
