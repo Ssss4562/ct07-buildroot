@@ -12,7 +12,7 @@ static char client_data[57344],*client_rows[160],client_mode;
 static void client_screen(void);
 static void client_key(char);
 static void client_update(void);
-static int client_private(void){return client_fd>=0 && (client_id==1 || client_id==2 || client_id==3);}
+static int client_private(void){return client_fd>=0;}
 static int client_dir=-1;
 static char client_part[72];
 static void client_cleanup(void){

@@ -450,6 +450,7 @@ int main(void) {
     go(CLIENTS);
     client_fd=native_test[0];
     client_id=0;
+    physical_key=1;
     const char *menu="L4PDA\nФорум\nНовости";
     assert(send(native_test[1],menu,strlen(menu),0)>0);
     client_update();
@@ -463,6 +464,26 @@ int main(void) {
     assert(client_detail && client_lines(0)==2);
     client_key('r');
     assert(!client_detail);
+    assert(vnc_private());
+    char verify[24108]="GCode";
+    for(int y=0;y<100;y++){
+        char *line=verify+5+y*241;
+        *line='\n';memset(line+1,'P',240);
+    }
+    verify[6]='A';
+    assert(send(native_test[1],verify,24105,0)==24105);
+    client_update();
+    assert(page==EDITOR && mode==4 && !editor_secret() && client_count==100);
+    render();
+    assert(fb[125][0]==0 && fb[125][1]==0xffffff);
+    back();
+    const char *discussion="TTopic\nTest message";
+    assert(send(native_test[1],discussion,strlen(discussion),0)==(ssize_t)strlen(discussion));
+    client_update();client_key('1');
+    assert(page==EDITOR && editing==9 && vnc_private());
+    back();client_key('2');
+    assert(recv(native_test[1],user_req,32,MSG_DONTWAIT)==1 && user_req[0]=='f');
+    puts("4PDA human verification image, reply editor and local search OK");
     client_id=2;
     assert(vnc_private());
     assert(send(native_test[1],"NNumber",7,0)==7);
@@ -480,7 +501,21 @@ int main(void) {
     physical_key=0;
     explicit_bzero(entry,sizeof entry);
     puts("Visible + and country code, masked verification code and password OK");
-    back();client_close();back();close(native_test[1]);
+    back();
+    client_id=3;
+    assert(send(native_test[1],"UUsername",9,0)==9);
+    client_update();
+    assert(page==EDITOR && editing==10 && mode==2 && !editor_secret() && vnc_private());
+    back();
+    client_mode='B';
+    go(CHROMIUM);
+    edit(7);
+    assert(editor_secret() && vnc_private());
+    strcpy(entry,"dummy");
+    assert(send(native_test[1],"MHome",5,0)==5);
+    client_update();
+    assert(page==CLIENTS && !*entry && client_mode=='M');
+    client_close();back();close(native_test[1]);
     puts("Native client navigation, reading and private prompts OK");
     int web_test_fd[2];
     assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, web_test_fd)==0);

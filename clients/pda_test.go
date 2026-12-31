@@ -1,0 +1,99 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+)
+
+type forumTransport func(*http.Request) (*http.Response, error)
+
+func (f forumTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestForumSignInForm(t *testing.T) {
+	raw := []byte(`<form method=POST id=auth><input type=hidden name=captcha-sig value=abc><img src="https://4pda.to/s/test.gif"></form><form id=reg method=POST><input type=hidden name=captcha-sig value=other></form>`)
+	v, src := pdaForm(raw, true)
+	if v.Get("captcha-sig") != "abc" || src != "https://4pda.to/s/test.gif" {
+		t.Fatal(v, src)
+	}
+	var b bytes.Buffer
+	img := image.NewPaletted(image.Rect(0, 0, 240, 100), color.Palette{color.Black, color.White})
+	img.SetColorIndex(33, 43, 1)
+	if e := gif.Encode(&b, img, nil); e != nil {
+		t.Fatal(e)
+	}
+	s, e := captchaScreen(b.Bytes())
+	if e != nil || len(s.rows) != 100 || s.mode != "G" || s.rows[43].label[33] != 'P' || s.rows[0].label[1] != 'A' {
+		t.Fatal("image data")
+	}
+}
+
+func TestForumActions(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const topic = board + "?showtopic=7"
+	const fixture = `<title>Example</title><div id="post-main-123"><div class=postcolor>Привет
+ <a href="/forum/dl/post/1/test.bin">test.bin</a>
+ <a href="https://example.invalid/forum/dl/post/bad">bad</a></div></div>
+ <form method=POST><input type=hidden name=act value=Post><input type=hidden name=t value=7><input type=hidden name=auth_key value=example><textarea name=Post></textarea></form>`
+	a := newForum()
+	calls := 0
+	a.client.Transport = forumTransport(func(r *http.Request) (*http.Response, error) {
+		b := fixture
+		switch r.URL.String() {
+		case board:
+			expected, _ := pdaText("Ответ")
+			if r.Method != "POST" || r.FormValue("Post") != expected || r.FormValue("auth_key") != "example" || r.FormValue("t") != "7" {
+				t.Fatal("invalid post")
+			}
+			calls++
+		case topic:
+		case "https://4pda.to/forum/dl/post/1/test.bin":
+			b = "\x00\x80\xffDATA"
+		default:
+			t.Fatal("unexpected request")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(b)), Header: http.Header{}, ContentLength: int64(len(b)), Request: r}, nil
+	})
+	s, e := a.open(topic)
+	if e != nil || s.mode != "T" || len(s.rows) != 2 || s.rows[0].label != "[Файл] test.bin" {
+		t.Fatal(s, e)
+	}
+	if f := filterForumPage(s, "прИВЕТ"); len(f.rows) != 1 || f.rows[0].target != "" {
+		t.Fatal(f)
+	}
+	dest, e := os.Create("test.bin")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer dest.Close()
+	if _, e = a.download(s, "1", dest); e == nil {
+		t.Fatal("text download")
+	}
+	if name, e := a.download(s, "0", dest); e != nil || name != "test.bin" {
+		t.Fatal(name, e)
+	}
+	data, e := os.ReadFile("test.bin")
+	if e != nil || string(data) != "\x00\x80\xffDATA" {
+		t.Fatal("invalid binary")
+	}
+	if a.send(topic, "Ответ") == nil {
+		t.Fatal("anonymous post")
+	}
+	a.signed = true
+	if a.send(topic+"0", "Ответ") == nil || a.send(topic, "Ответ") != nil || a.send(topic, "Ответ") == nil || calls != 1 {
+		t.Fatal("reply status")
+	}
+	if _, e := a.request("https://example.invalid/", nil); e == nil {
+		t.Fatal("foreign host")
+	}
+	search, e := parseForum(board+"?act=search", []byte(`<a href="?showtopic=7">Example topic</a>`))
+	if e != nil || len(search.rows) != 1 || search.rows[0].target != topic {
+		t.Fatal(search, e)
+	}
+}

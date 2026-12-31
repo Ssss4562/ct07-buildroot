@@ -846,8 +846,10 @@ static pid_t audio_pid;
 #include "sms-notice.h"
 static void shell_screen(void);
 static void shell_close(void);
+static int symbol_page, symbol_sel;
 static int editor_secret(void) {
-    return editing == 5 || editing == 8 || (editing == 10 && client_mode != 'N');
+    return editing == 5 || editing == 8 || (editing == 10 && client_mode != 'N' && client_mode != 'U' && client_mode != 'S' && client_mode != 'G') ||
+           (editing == 7 && client_mode == 'B');
 }
 static void client_confirm_screen(void);
 static void render(void) {
@@ -1042,7 +1044,7 @@ static void render(void) {
             s = hidden;
         }
         header(edit       ? (editing==10 ? client_data+1
-                             : editing==9 ? (client_mode=='M'?"Поиск трека":"Сообщение")
+                             : editing==9 ? (client_mode=='M'?"Поиск трека":client_id==0?"Ответ в теме":"Сообщение")
                              : editing == 8 ? "Пароль VNC"
                              : editing == 5   ? "Пароль Wi-Fi"
                              : editing == 7   ? "Текст для сайта"
@@ -1057,6 +1059,16 @@ static void render(void) {
         if (edit)
             right(235, 43, 1, WHITE, modes[mode]);
         selection(4, 55, 232, 214, 0);
+        if(edit && editing==10 && client_id==0 && client_mode=='G' && client_count==100){
+            for(int y=0;y<100;y++){
+                const char *line=client_rows[y];
+                if(strlen(line)!=240)continue;
+                for(int x=0;x<240;x++){
+                    unsigned v=(unsigned char)line[x]-'A';
+                    if(v<16)fb[y+125][x]=v*0x111111;
+                }
+            }
+        }
         int count = 0;
         for (const char *p = s; *p; glyph(1, &p))
             count++;
@@ -2103,7 +2115,6 @@ static void calculate(char key) {
 #include "alerts-keys.h"
 #include "telephone-keys.h"
 #include "bluetooth-keys.h"
-static int symbol_page, symbol_sel;
 #include "shell.h"
 #include "functions.h"
 static int show_functions(void){
@@ -2118,7 +2129,7 @@ static int lock_if_idle(void) {
         page == SMS_WAIT || page == USSD_WAIT || page == ADB_TRUST || page == BT_PAIR ||
         page == DEVICE_ID || page == STK_MENU || (page == WATCH && started))
         return 0;
-    if(page==EDITOR && editing>=9){explicit_bzero(entry,sizeof entry);back();}
+    if(page==EDITOR && (editing>=9 || (editing==7 && client_mode=='B'))){explicit_bzero(entry,sizeof entry);back();}
     if(client_mode=='B' && (page==CHROME_CONFIRM||page==CHROMIUM)){chrome_close();back();}
     if(page==CLIENTS){client_close();back();}
     if (page == SHELL) { shell_close(); back(); }
@@ -2190,7 +2201,7 @@ static void press(char k) {
     if (page == CHROMIUM || page == CHROME_CONFIRM) {
         if(client_mode=='B'){
             if(k=='r'||k=='X'){chrome_close();back();client_close();back();return;}
-            if(k=='1'||k=='A'||k=='Z'||k=='c')return;
+            if((k=='1'&&client_id!=3)||k=='A'||k=='Z'||k=='c')return;
         }
         chrome_key(k);return;
     }

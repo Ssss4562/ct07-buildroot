@@ -32,3 +32,8 @@ __pycache__/
 /clients/ya.token
 /clients/ya.app
 /clients/cache*.db
+
+/clients/forum.json
+/clients/forum.tmp
+/clients/ya.tmp
+/clients/max.tmp

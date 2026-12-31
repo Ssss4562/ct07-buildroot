@@ -30,6 +30,9 @@ static void client_start(int id){
 static void client_update(void){
     ssize_t n=recv(client_fd,client_data,sizeof client_data-1,MSG_DONTWAIT|MSG_TRUNC);
     if(n<0&&(errno==EAGAIN||errno==EINTR))return;
+    if(client_mode=='B' && page==EDITOR && editing==7){
+        explicit_bzero(entry,sizeof entry);symbol_page=0;back();
+    }
     if(client_mode=='B' && (page==CHROMIUM||page==CHROME_CONFIRM)){
         chrome_close();back();
     }
@@ -56,14 +59,14 @@ static void client_update(void){
     while(p&&client_count<160)client_rows[client_count++]=strsep(&p,"\n");
     if(client_mode=='B'){
         const char *address=client_data+1;
-        if(page==CLIENTS && client_id==1 && !strncmp(address,"http://127.0.0.1:",17)
+        if(page==CLIENTS && (client_id==1||client_id==3) && !strncmp(address,"http://127.0.0.1:",17)
                 && !strpbrk(address,"@?# ") && strlen(address)<128){
             chrome_open(address);
         }else{client_close();if(page==CLIENTS)back();}
         return;
     }
-    if(page==CLIENTS && client_mode && strchr("NCP",client_mode)){
-        edit(10);mode=client_mode=='P'?2:4;
+    if(page==CLIENTS && client_mode && strchr("NCPUGS",client_mode)){
+        edit(10);mode=client_mode=='S'?0:(client_mode=='P'||client_mode=='U')?2:4;
     }
 }
 static int client_lines(int draw){
@@ -132,7 +135,7 @@ static void client_key(char k){
     if(k=='e'){home();return;}
     if(client_private()&&!physical_key)return;
     if(client_mode=='B'){client_close();back();return;}
-    if(k=='X'||((!client_mode||client_mode=='Q'||client_mode=='V'||strchr("NCP",client_mode))&&k=='r')){
+    if(k=='X'||((!client_mode||client_mode=='Q'||client_mode=='V'||strchr("NCPUGS",client_mode))&&k=='r')){
         client_close();back();return;
     }
     if(!client_mode||client_mode=='Q'||client_mode=='V')return;
@@ -147,7 +150,12 @@ static void client_key(char k){
         client_top=next<0||max<0?0:next>max?max:next;return;
     }
     if(k=='r'||(k=='o'&&client_mode=='E')){client_request('b',"");return;}
+    if(client_id==0 && physical_key && client_mode!='E' && k=='2'){client_request('f',"");return;}
     if(k=='@'){client_request('r',"");return;}
+    if(client_id==0 && client_mode=='T' && physical_key){
+        if(k=='3' && client_count){client_download();return;}
+        if(k=='1'){edit(9);return;}
+    }
     if(k=='1'&&(client_mode=='H'||client_mode=='M')){edit(9);return;}
     if(client_mode=='H'&&client_id==1&&physical_key){
         if(k=='2'){browse(12);return;}
@@ -155,6 +163,10 @@ static void client_key(char k){
     }
     if(!client_count)return;
     if(k=='o'){
+        if(client_id==0 && client_mode=='T' && !strncmp(client_rows[client_sel],"[Файл] ",11)){
+            if(physical_key)client_download();
+            return;
+        }
         if(client_mode=='H'||client_mode=='R'||(client_mode=='T'&&strncmp(client_rows[client_sel],"Стр. ",8))){
             client_detail=1;return;
         }

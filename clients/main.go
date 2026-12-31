@@ -140,7 +140,7 @@ func main() {
 	var app backend
 	switch os.Args[1] {
 	case "4pda":
-		app = reader{forum}
+		app = newForum()
 	case "music":
 		app = reader{music}
 	case "telegram":
@@ -159,11 +159,12 @@ func main() {
 		if e != nil {
 			s = screen{"E", "Ошибка", []row{{label: e.Error()}}}
 		}
-		if (path == "phone" || path == "qr" || path == "token" || path == "device" || path == "forget") && e == nil {
+		if (path == "phone" || path == "qr" || path == "token" || path == "login" || path == "device" || path == "forget") && e == nil {
 			stack = nil
 			path = ""
 		}
 		page = s
+		filtered := false
 		emit(page)
 		for {
 			n, file, err := receiveCommand(buf[:])
@@ -178,7 +179,9 @@ func main() {
 				m, ok := app.(*maxClient)
 				var status error
 				name := ""
-				if !ok || page.mode != "H" {
+				if p, isForum := app.(*forumClient); isForum && page.mode == "T" && cmd == 'd' {
+					name, status = p.download(page, arg, file)
+				} else if !ok || page.mode != "H" {
 					status = errors.New("Выберите чат MAX")
 				} else if cmd == 'd' {
 					name, status = m.download(path, arg, file)
@@ -199,7 +202,22 @@ func main() {
 				}
 				break
 			}
+			if _, forum := app.(*forumClient); forum && cmd == 'f' && path != "" && page.mode != "E" {
+				term, err := prompt("S", "Найти на странице")
+				if err == nil {
+					page = filterForumPage(s, term)
+					filtered = true
+				}
+				emit(page)
+				continue
+			}
 			if cmd == 'b' {
+				if filtered {
+					page = s
+					filtered = false
+					emit(page)
+					continue
+				}
 				if len(stack) == 0 {
 					emit(screen{mode: "X"})
 					return
@@ -214,6 +232,13 @@ func main() {
 					}
 					emit(page)
 					continue
+				}
+			} else if cmd == 's' && page.mode == "T" && strings.TrimSpace(arg) != "" {
+				if p, ok := app.(*forumClient); ok {
+					if err := p.send(path, arg); err != nil {
+						emit(screen{"E", "4PDA", []row{{label: err.Error()}}})
+						continue
+					}
 				}
 			} else if cmd == 's' && page.mode == "H" && strings.TrimSpace(arg) != "" {
 				if app.send(path, arg) != nil {

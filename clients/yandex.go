@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 )
@@ -34,10 +33,9 @@ func oauth(path string, form url.Values) (oauthReply, error) {
 	return data, nil
 }
 func deviceLogin() (string, error) {
-	b, e := os.ReadFile("ya.app")
-	fields := strings.Fields(string(b))
-	if e != nil || len(fields) < 1 || len(fields) > 2 {
-		return "", errors.New("Для кода нужен ID приложения Яндекса. На ПК: clients/import-yandex app. Можно войти с OAuth-токеном.")
+	fields := strings.Fields(appConfig("ya.app", buildYandex))
+	if len(fields) < 1 || len(fields) > 2 {
+		return "", errors.New("В этой сборке не настроен вход через Яндекс ID.")
 	}
 	a, e := oauth("device/code", url.Values{"client_id": {fields[0]}, "device_name": {"Ctyon CT07"}})
 	if e != nil || a.Code == "" || a.User == "" {

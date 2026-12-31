@@ -12,16 +12,6 @@ import (
 const board = "https://4pda.to/forum/index.php"
 const news = "https://4pda.to/"
 
-func forum(path string) (screen, error) {
-	if path == "" {
-		return screen{"L", "4PDA", []row{{"Форум", board}, {"Новости", news}}}, nil
-	}
-	b, e := readURL(path)
-	if e != nil {
-		return screen{}, e
-	}
-	return parseForum(path, b)
-}
 func attr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if a.Key == key {
@@ -66,6 +56,8 @@ func parseForum(path string, b []byte) (screen, error) {
 	seen := map[string]bool{}
 	out := screen{mode: "L", title: "4PDA"}
 	var pages []row
+	var files []row
+	search := base.Query().Get("act") == "search"
 	if topic || article {
 		out.mode = "R"
 	}
@@ -78,6 +70,23 @@ func parseForum(path string, b []byte) (screen, error) {
 			out.title = content(n)
 		}
 		if (topic && (has(n, "postcolor") || has(n, "post_body") || strings.HasPrefix(attr(n, "id"), "post-main-"))) || (article && (n.Data == "p" || n.Data == "h2" || n.Data == "h3")) {
+			if topic {
+				nodes(n, func(link *html.Node) {
+					if link.Data != "a" {
+						return
+					}
+					dest, err := base.Parse(attr(link, "href"))
+					if err != nil || dest.Scheme != "https" || dest.Host != "4pda.to" || dest.User != nil || !strings.HasPrefix(dest.Path, "/forum/dl/") || seen[dest.String()] {
+						return
+					}
+					seen[dest.String()] = true
+					name := content(link)
+					if name == "" {
+						name = dest.Path[strings.LastIndex(dest.Path, "/")+1:]
+					}
+					files = append(files, row{"[Файл] " + fileLabel(name), dest.String()})
+				})
+			}
 			if text := content(n); text != "" {
 				out.rows = append(out.rows, row{label: text})
 				return
@@ -90,7 +99,7 @@ func parseForum(path string, b []byte) (screen, error) {
 			}
 			text := content(n)
 			u := dest.Query()
-			if text == "" || u.Has("act") {
+			if text == "" || u.Has("act") && !(search && u.Get("act") == "search") {
 				return
 			}
 			id := dest.String()
@@ -106,7 +115,7 @@ func parseForum(path string, b []byte) (screen, error) {
 			switch {
 			case u.Has("showforum") && has(n.Parent, "board_forum_name"):
 				id = board + "?showforum=" + url.QueryEscape(u.Get("showforum"))
-			case u.Has("showtopic") && base.Query().Has("showforum") && len(text) > 4:
+			case u.Has("showtopic") && (search || base.Query().Has("showforum")) && len(text) > 4:
 				id = board + "?showtopic=" + url.QueryEscape(u.Get("showtopic"))
 			case has(n.Parent, "list-post-title"):
 			default:
@@ -137,6 +146,9 @@ func parseForum(path string, b []byte) (screen, error) {
 		}
 		out.rows = chunks
 	}
+	if len(files) > 0 {
+		out.rows = append(files, out.rows...)
+	}
 	if len(out.rows) == 0 {
 		return screen{}, errors.New("Нет открытых записей")
 	}
@@ -144,7 +156,7 @@ func parseForum(path string, b []byte) (screen, error) {
 		if topic {
 			out.mode = "T"
 		}
-		out.rows = append(out.rows, pages...)
+		out.rows = append(pages, out.rows...)
 	}
 	return out, nil
 }

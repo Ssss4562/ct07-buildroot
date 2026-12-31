@@ -17,6 +17,11 @@ static void app_actions(void) {
     switch (page) {
     case CLIENTS:
         if(client_detail || !client_mode || strchr("QYV",client_mode))return;
+        if(client_id==0 && client_mode!='E' && strcmp(client_data+1,"4PDA"))action("Найти на странице  2",'2');
+        if(client_id==0 && client_mode=='T'){
+            action("Ответить в теме  1",'1');
+            if(client_count)action("Скачать файл  3",'3');
+        }
         if(client_mode=='H'){
             action("Написать  1",'1');
             if(client_id==1){
@@ -31,6 +36,11 @@ static void app_actions(void) {
         return;
     case CHROMIUM:
         if(client_mode=='B'){
+            if(client_id==3){
+                action("Ввод для Яндекса  1",'1');
+                action("Ввод (Enter)  3",'3');
+                action("Стереть знак  7",'7');
+            }
             action("Масштаб  9",'9');
             action("Отмена",'X');
             return;
@@ -62,7 +72,7 @@ static void app_actions(void) {
     case EDITOR:
         if (!editing)
             action("Отправить SMS", 'l');
-        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":"Отправить")
+        action(editing==10 ? "Готово" : editing==9 ? (client_mode=='M'?"Искать":client_id==0?"Опубликовать":"Отправить")
                : editing == 7 ? "Вставить" : editing == 4 ? "Открыть"
                : editing == 3 || editing == 5 || editing == 8 ? "Готово"
                                               : "Сохранить",
@@ -71,7 +81,7 @@ static void app_actions(void) {
             if (editing!=8) action("Символы и смайлы", '*');
             action("Сменить раскладку", '#');
         }
-        if (editing!=5 && editing!=8 && editing!=10){
+        if (editing!=5 && editing!=8 && editing!=10 && !(editing==7 && client_mode=='B')){
             if (*entry) {action("Копировать",'c');action("Вырезать",'x');}
             if (*clipboard) {action("Вставить из буфера",'p');action("Очистить буфер",'z');}
         }
@@ -389,7 +399,7 @@ static int panel_key(char *key) {
     if(k=='c' && page==READER && hist){
         int hit=web_hit();clip_copy(hit>=0?urls[hit]:history[hist-1]);return 1;
     }
-    if(page==EDITOR && editing!=5 && editing!=8 && editing!=10){
+    if(page==EDITOR && editing!=5 && editing!=8 && editing!=10 && !(editing==7 && client_mode=='B')){
         if(k=='c'||k=='x'){
             clip_copy(entry);
             if(k=='x')explicit_bzero(entry,sizeof entry);

@@ -21,6 +21,9 @@ var authError = errors.New("Вход не выполнен. Закройте и 
 
 func prompt(mode, title string) (string, error) {
 	emit(screen{mode: mode, title: title})
+	return promptAnswer()
+}
+func promptAnswer() (string, error) {
 	var b [1024]byte
 	n, e := syscall.Read(0, b[:])
 	if e != nil || n < 2 || b[0] != 'i' {
@@ -49,9 +52,9 @@ func (a *telegramClient) open(path string) (screen, error) {
 	if a.c == nil {
 		var id int32
 		var hash string
-		b, e := os.ReadFile("telegram.api")
-		if _, err := fmt.Sscan(string(b), &id, &hash); e != nil || err != nil || id <= 0 || len(hash) != 32 || strings.Trim(hash, "abcdefABCDEF0123456789") != "" {
-			return screen{}, errors.New("Нужен telegram.api с my.telegram.org. Импорт с ПК через clients/import-telegram.")
+		b := appConfig("telegram.api", buildTelegram)
+		if _, err := fmt.Sscan(b, &id, &hash); err != nil || id <= 0 || len(hash) != 32 || strings.Trim(hash, "abcdefABCDEF0123456789") != "" {
+			return screen{}, errors.New("В этой сборке вход в Telegram не настроен. Нужна регистрация приложения CT07.")
 		}
 		c, e := tg.NewClient(tg.ClientConfig{AppID: id, AppHash: hash, Session: "telegram.session", Timeout: 12, ReqTimeout: 12, NoPreconnect: true, DeviceConfig: tg.DeviceConfig{DeviceModel: "Ctyon CT07", SystemVersion: "Buildroot Linux", AppVersion: "0.3.0", LangCode: "ru", SystemLangCode: "ru"}})
 		if e != nil || c.Connect() != nil {

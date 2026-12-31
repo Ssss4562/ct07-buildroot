@@ -88,10 +88,12 @@ func music(path string) (screen, error) {
 		}
 		return screen{"M", "Яндекс Музыка", rows}, nil
 	case "auth":
-		return screen{"L", "Вход в Яндекс", []row{{"Код устройства", "device"}, {"OAuth-токен", "token"}}}, nil
-	case "device", "token":
+		return screen{"L", "Вход в Яндекс", []row{{"По логину Яндекса", "login"}, {"Код устройства", "device"}, {"OAuth-токен", "token"}}}, nil
+	case "login", "device", "token":
 		var e error
-		if path == "device" {
+		if path == "login" {
+			token, e = yandexLogin()
+		} else if path == "device" {
 			token, e = deviceLogin()
 		} else {
 			token, e = prompt("P", "OAuth-токен Яндекса")
