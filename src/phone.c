@@ -115,7 +115,7 @@ enum Page {
     CLIENTS, CLIENT_FILE, CHROMIUM,
     CHROME_CONFIRM,
     VNC_PANEL,
-    HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK
+    HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES
 };
 static const char *apps[] = {"Сообщения",   "Контакты",   "Журнал",     "Настройки", "Галерея",
                              "Мультимедиа", "Органайзер", "Приложения", "Интернет"};
@@ -557,7 +557,10 @@ static void items(void) {
         ITEM(sound_rows[6]);
         ITEM("Фоновые рисунки");
         ITEM("Яркость");
-        ITEM(animate_icons?"Анимация иконок: вкл.":"Анимация иконок: выкл.");
+        ITEM("Анимация иконок");
+        break;
+    case ICON_MODES:
+        for(int i=0;i<MOTION_COUNT;i++)ITEM(motion_names[i]);
         break;
     case SETTINGS:
         ITEM("Темы");
@@ -767,6 +770,7 @@ static void items(void) {
 static void menu(void) {
     items();
     int ms = (int)(tick - pulse);
+    if(page==ICON_MODES){motion_picker(ms);return;}
 
     if (page == MENU && grid && SE) {
         header(se_names[sel], 0);
@@ -778,7 +782,7 @@ static void menu(void) {
                 box(x - 32, y - 30, 64, 1, 0xc0cfff, 215);
                 box(x - 32, y + 29, 64, 1, 0x655676, 215);
             }
-            if(i==sel)focus_icon(se_icons[i],x,y,ms);else icon(se_icons[i],x,y,54);
+            if(i==sel)focus_icon(se_icons[i],x,y,ms,icon_mode);else icon(se_icons[i],x,y,54);
         }
         soft("Выбрать", "", "Назад");
         return;
@@ -789,7 +793,7 @@ static void menu(void) {
             int x = 39 + i % 3 * 79, y = 50 + i / 3 * 79;
             if (i == sel)
                 selection(x - 38, y, 77, 79, 1);
-            if(i==sel)focus_icon(i,x,y+29,ms);else menu_icon(i,x,y+29,54);
+            if(i==sel)focus_icon(i,x,y+29,ms,icon_mode);else menu_icon(i,x,y+29,54);
             int f = 0;
             const char *name = apps[i];
             if (i == MEDIA - MSG)
@@ -1290,7 +1294,7 @@ static void save(void) {
         return;
     fprintf(f, "S\t%d\t%d\t%d\n", theme, brightness, grid);
     fprintf(f,"K\t%d\n",menu_sound);
-    fprintf(f,"I\t%d\n",animate_icons);
+    fprintf(f,"I\t%s\n",motion_ids[icon_mode]);
     alert_save(f);
     fprintf(f,"M\t%d\n",missed);
     for (int i=0; i<9; i++)
@@ -1314,7 +1318,7 @@ static void load(void) {
     char b[512];
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
-        if (!strncmp(b,"I\t",2)){animate_icons=b[2]!='0';continue;}
+        if (!strncmp(b,"I\t",2)){load_motion(b+2);continue;}
         if (!strncmp(b,"P\t",2)){profile_load(b+2);continue;}
         if (!strncmp(b,"M\t",2)){int n=atoi(b+2);missed=(unsigned)n<=999?n:0;continue;}
         if (!strncmp(b,"K\t",2)){menu_sound=b[2]=='1';continue;}
@@ -1914,6 +1918,11 @@ static void selectitem(void) {
         } else if (sel==6){if(profile_muted())info("Звук отключён профилем");else{menu_sound=!menu_sound;save();}}
         else { import_sms = 0; browse(4); }
         break;
+    case ICON_MODES:
+        icon_mode=sel;
+        save();
+        back();
+        break;
     case PROFILES:
         tone_stop();profile_set(sel);
         save();
@@ -1949,8 +1958,7 @@ static void selectitem(void) {
                                                 : 0;
             save();
         } else if(sel==4){
-            animate_icons=!animate_icons;
-            save();
+            go(ICON_MODES);sel=icon_mode;
         } else
             go(sel == 2 ? PHOTO : LIGHT);
         break;
@@ -2307,6 +2315,7 @@ static void press(char k) {
         chrome_click_due=0;
     }
     if(client_private() && !physical_key && k!='e')return;
+    if(page==ICON_MODES && k=='l')return; // press() has already restarted the preview.
     if(panel_key(&k))return;
     if(page==WALL_WAIT){
         if(k=='r'||k=='e'){wall_cancel();if(k=='e')home();else back();}
@@ -3023,8 +3032,13 @@ static int music_sleep(void) {
 }
 
 static int icon_moving(void){
-    return page==MENU && grid && animate_icons && !sleeping && !phone_state &&
-           tick-pulse<icon_duration(SE?se_icons[sel]:sel);
+    if(sleeping || phone_state || alerting || !pulse)return 0;
+    if(page==ICON_MODES){
+        for(int i=0;i<3;i++)
+            if(tick-pulse<icon_duration(preview_icons[i],sel))return 1;
+        return 0;
+    }
+    return page==MENU && grid && tick-pulse<icon_duration(SE?se_icons[sel]:sel,icon_mode);
 }
 #include "shot-key.h"
 #include "volume-keys.h"

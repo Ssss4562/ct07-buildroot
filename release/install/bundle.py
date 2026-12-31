@@ -19,7 +19,7 @@ def bundle_updates(system):
         (usr/'bin'/name).symlink_to('share/'+name)
     state = system/'.symlinux-ota'
     state.mkdir(mode=0o700)
-    (state/'version').write_text('2 0.5.1\n')
+    (state/'version').write_text('3 0.5.2\n')
 
 def bundle(system):
     bundle_updates(system)

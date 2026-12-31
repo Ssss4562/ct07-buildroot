@@ -37,17 +37,11 @@ def rect(x,y,w,h,r,f):return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx
 # Draw each pose from its component parts. The light source and shadow stay fixed.
 def move(s,x,y):
     return f'<g transform="translate({x} {y})">{s}</g>'
-def gear(t):
-    from math import cos,sin,pi
-    points=[]
-    for tooth in range(8):
-        for offset,r in [(-.5,21),(-.23,21),(-.16,27),(.16,27),(.23,21)]:
-            a=(tooth+offset+t)*pi/4
-            points.append(f'{32+r*cos(a):.3f} {31+r*sin(a):.3f}')
-    d='M'+'L'.join(points)+'Z'
-    return (move(path(d,'dark','#194278',2),0,2)+path(d,'metal','#f8feff',1.2)+
-            circle(32,31,17,'dark','#fff')+circle(32,31,14,'blue','#24558d')+
-            circle(32,31,8,'metal')+circle(32,31,5,'dark','#2e5585'))
+def wrench(t):
+    shape='M8 6L20 18L27 11L19 3Q40 3 35 24L59 48Q62 55 54 59Q49 62 45 57L23 32Q1 35 8 6Z'
+    tool=(path(shape,'metal','#456aa7',2)+path(shape,'metal')+
+          path('M24 24L54 54','none','#fff',2)+circle(52,52,3,'dark'))
+    return tilted(tool,23*t) if t else tool
 
 def pose(i,t):
     if i==0:  # The letter rises behind the envelope pocket.
@@ -66,7 +60,7 @@ def pose(i,t):
     if i==2:
         return (move(path('M14 37L39 12L38 4L59 24L52 24L52 39L41 40L42 28L25 46Z','blue'),2*t,-3*t)+
                 move(path('M42 35L23 57L4 36H13V24L25 25V35Z','green'),-2*t,4*t))
-    if i==3:return gear(t)
+    if i==3:return wrench(t)
     if i==4:
         return (path('M5 8L44 12V51L5 46Z','dark')+path('M12 12L37 14V47L12 44Z','glass')+''.join(path(f'M{x} {y}h3v4h-3Z','#e7faff','none') for x in [7,39] for y in range(14,44,7))+
                 f'<g transform="rotate({11*t} 39 48)">'+path('M45 3V45C34 39 22 48 27 56C32 64 50 58 50 50V22Q62 24 56 36Q66 28 56 16Z','red','#fff',1.2)+'</g>')

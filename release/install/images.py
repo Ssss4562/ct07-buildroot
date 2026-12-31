@@ -11,7 +11,7 @@ if sys.argv[1:] not in ([], ['--with-firmware'], ['--with-firmware','--online'])
     raise SystemExit('Usage: images.py [--with-firmware [--online]]')
 complete = '--with-firmware' in sys.argv
 online = '--online' in sys.argv
-release = Path('dist/v0.5.1' if online else 'dist/v0.2.1' if complete else 'dist/install')
+release = Path('dist/v0.5.2' if online else 'dist/v0.2.1' if complete else 'dist/install')
 release.mkdir(parents=True,exist_ok=True)
 if stage.exists(): shutil.rmtree(stage)
 system, data = stage/'system', stage/'userdata'

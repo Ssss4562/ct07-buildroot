@@ -23,20 +23,35 @@ static int pair_for(int id,const char *value){
 }
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
-    send_keys("oD");
-    assert(page==MENU && sel==3 && icon_moving());
+    load_motion("0");assert(icon_mode==MOTION_JUMP);
+    load_motion("1");assert(icon_mode==MOTION_JUMP);
+    send_keys("o475");
+    assert(page==ICON_MODES && sel==MOTION_JUMP && count==4 && icon_moving());
+    send_keys("D");assert(sel==MOTION_LIVE && icon_mode==MOTION_JUMP);
+    tick+=1000;assert(!icon_moving());
+    send_keys("l");assert(icon_moving()&&page==ICON_MODES && panel_owner<0);
+    send_keys("r");assert(page==DISPLAY && sel==4 && icon_mode==MOTION_JUMP);
     static unsigned original[H][W];
-    memcpy(original,fb,sizeof fb);tick+=185;render();assert(memcmp(original,fb,sizeof fb));
-    tick+=ICON_MS;render();assert(!icon_moving()&&!memcmp(original,fb,sizeof fb));
-    send_keys("o75");
-    assert(page==DISPLAY && !animate_icons);
-    send_keys("eoD");
-    assert(!icon_moving());
-    memcpy(original,fb,sizeof fb);tick+=180;render();assert(!memcmp(original,fb,sizeof fb));
-    send_keys("e");
-    real=1;save();animate_icons=1;load();assert(!animate_icons);real=0;
-    send_keys("o475e");assert(animate_icons);
-    puts("Gear frames, stationary menu, display switch and reload OK");
+    for(int m=0;m<MOTION_COUNT;m++){
+        send_keys("5");assert(page==ICON_MODES&&sel==icon_mode);
+        char pick[]={'1'+m,0};
+        send_keys(pick);
+        assert(page==DISPLAY&&icon_mode==m);
+        real=1;save();icon_mode=-1;load();assert(icon_mode==m);real=0;
+        send_keys("eoD");
+        assert(page==MENU&&sel==3&&icon_moving()==(m!=MOTION_OFF));
+        memcpy(original,fb,sizeof fb);
+        tick+=160;render();assert((memcmp(original,fb,sizeof fb)!=0)==(m!=MOTION_OFF));
+        if(m==MOTION_JUMP){
+            assert(fb[151][39]==original[156][39]);
+            tick+=160;render();assert(!icon_moving()&&!memcmp(original,fb,sizeof fb));
+        }
+        tick+=ICON_MS;render();assert(!icon_moving());
+        if(m!=MOTION_SHINE)assert(!memcmp(original,fb,sizeof fb));
+        send_keys("o7");
+    }
+    send_keys("51e");assert(icon_mode==MOTION_JUMP);
+    puts("Four icon modes, preview replay, cancel, persistence and classic 320 ms jump OK");
     send_keys("o407");assert(page==SIM_NETWORK);send_keys("e");
     int radio[2];
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,radio));
