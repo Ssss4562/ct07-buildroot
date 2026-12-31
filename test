@@ -1,6 +1,8 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
+CT07_ART=work/art.h python3 src/assets.py --if-needed
+./scripts/test-assets
 gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test.c -ljpeg -lasound -o work/test
 ./work/test
 gcc -Iwork -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/test-library.c -ljpeg -lasound -o work/test-library

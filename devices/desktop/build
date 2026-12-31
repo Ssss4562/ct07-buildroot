@@ -2,6 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p work
-if [[ ! -f work/art.h || src/assets.py -nt work/art.h ]]; then python3 src/assets.py; fi
+CT07_ART=work/art.h python3 src/assets.py --if-needed
 gcc -O1 -Iwork $(sdl-config --cflags) devices/desktop/main.c -o work/symlinux-desktop $(sdl-config --libs) -ljpeg -lasound
 SDL_VIDEODRIVER=dummy work/symlinux-desktop --test

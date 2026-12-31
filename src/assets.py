@@ -1,29 +1,27 @@
 """Generate a small, dependency-free RGBA sprite and glyph atlas for fbdev."""
-from PIL import Image, ImageFont
+import argparse
+import io
+import os
 from pathlib import Path
-import subprocess, io, os
-out=Path(os.environ.get('CT07_ART','work/art.h')).open('w')
-def array(name,b):
-    print('static const unsigned char '+name+'[] = {',file=out)
-    for i in range(0,len(b),40): print(','.join(map(str,b[i:i+40]))+',',file=out)
-    print('};',file=out)
-# Fonts use a shared baseline. UTF-8 is decoded by the renderer.
-letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓·'
-fontdir=Path(os.environ.get('FONTS','/usr/share/fonts/TTF'))
-bits=bytearray()
-print('static const struct glyph { int start,w,h,y,advance; } atlas[][%d] = {'%len(letters),file=out)
-for variant,(size,bold) in enumerate([(14,0),(17,0),(18,1),(21,1),(29,1),(13,0),(16,0),(17,0),(19,1),(27,0)]):
-    f=ImageFont.truetype(str(fontdir/('DejaVuSansCondensed'+('-Bold' if bold else '')+'.ttf')),size)
-    print('{',file=out)
-    if variant<5 and Path(os.environ.get('NOKIA_FONT','private/nokia.ttf')).is_file():
-        f=ImageFont.truetype(os.environ.get('NOKIA_FONT','private/nokia.ttf'),size)
-    for ch in letters:
-        mask,(x,y)=f.getmask2(ch,mode='L',anchor='ls')
-        print('{%d,%d,%d,%d,%d},'%(len(bits),*mask.size,y,round(f.getlength(ch))),file=out)
-        bits.extend(bytes(min(255,round(v*1.52)) for v in bytes(mask)) if variant<5 and bold else bytes(mask))
-    print('},',file=out)
-print('};',file=out)
-array('glyphs',bits)
+import shutil
+import subprocess
+import tempfile
+
+END = b"/* CT07 artwork complete */\n"
+
+
+def current(target):
+    try:
+        with target.open("rb") as f:
+            stat = os.fstat(f.fileno())
+            if stat.st_size < len(END) or stat.st_mtime_ns < Path(__file__).stat().st_mtime_ns:
+                return False
+            f.seek(-len(END), os.SEEK_END)
+            return f.read() == END
+    except FileNotFoundError:
+        return False
+
+
 defs=''
 for name,colors in dict(blue='ccfaff 53c7fe 1475d9 042781',gold='ffffa8 ffd633 ed8d00 995000',metal='ffffff f3fcff b4c9d9 597193',green='daff92 9fea36 43bb03 148631',red='fff0a0 ff7536 e3370e 9d1425',glass='ffffff 91e8ff 4089e8 2245aa',dark='6c95cc 3e5b91 1a3466 0c1030').items():
     defs+=f'<linearGradient id="{name}" x1="0" y1="0" x2="0.85" y2="1">'+''.join(f'<stop offset="{i/3}" stop-color="#{v}"/>' for i,v in enumerate(colors.split()))+'</linearGradient>'
@@ -105,10 +103,9 @@ icons.extend([
  tilted(path('M7 48L20 37H44L57 48V54H7Z','dark')+rect(22,4,20,36,9,'metal')+path('M16 21V27Q16 45 32 45Q48 45 48 27V21','none','#00cfff',4)+circle(32,15,5,'red'),-5),
 ])
 def sprite(s,w,h):
+    from PIL import Image
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 64 64"><defs>{defs}</defs><ellipse cx="33" cy="58" rx="24" ry="3" fill="#102663" opacity=".22"/>{s}</svg>'
     return Image.open(io.BytesIO(subprocess.check_output(['rsvg-convert'],input=svg.encode()))).convert('RGBA').tobytes()
-for n in [28,54,64]: array('icons%d'%n,b''.join(sprite(s,n,n) for s in icons))
-
 # Each frame is a list of changed RGBA spans relative to the resting pose.
 # This also permits random access when a slow redraw skips a frame.
 def icon_spans(base,frame):
@@ -125,49 +122,104 @@ def icon_spans(base,frame):
         data.extend(frame[start*4:end*4])
         start=end
     return data+b'\0\0\0'
-poses=bytearray()
-print('static const unsigned icon_pose[16][10]={',file=out)
-for i in range(16):
-    base=sprite(icons[i],64,64)
-    offsets=[]
-    for j in range(1,11):
-        offsets.append(len(poses))
-        poses+=icon_spans(base,sprite(pose(i,j/10),64,64))
-    print('{'+','.join(map(str,offsets))+'},',file=out)
-print('};',file=out)
-print('static const unsigned char icon_spans[] =',file=out)
-for i in range(0,len(poses),64):
-    print('"'+''.join('\\%03o'%x for x in poses[i:i+64])+'"',file=out)
-print(';',file=out)
 
-# Status artwork uses optical sizes. Rasterize the curves only at build time.
-def status(name, size, shapes):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size*8}" height="{size*8}" '
-           f'viewBox="0 0 {size} {size}"><defs>{defs}</defs>{shapes}</svg>')
-    png = subprocess.check_output(['rsvg-convert'], input=svg.encode())
-    image = Image.open(io.BytesIO(png)).convert('RGBA')
-    array(name, image.resize((size, size), Image.Resampling.LANCZOS).tobytes())
+def generate(out):
+    from PIL import Image, ImageFont
 
-status('status_bolt', 13, '''
-    <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
-          fill="#fffef0" stroke="#103354" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
-          fill="#fffbd2" stroke="#fffbd2" stroke-width=".55" stroke-linejoin="round"/>''')
-status('status_alarm', 17, '''
-    <path d="M4.6 13.6 3.3 16M12.4 13.6 13.7 16" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
-    <path d="M1 6.3A3.5 3.5 0 0 1 6.3 1.8ZM16 6.3A3.5 3.5 0 0 0 10.7 1.8Z" fill="#ffed96"/>
-    <circle cx="8.5" cy="9.2" r="6.3" fill="url(#metal)" stroke="#fff" stroke-width=".55"/>
-    <path d="M8.5 5.2V9.4L11.3 11" fill="none" stroke="#102748" stroke-width="1.65" stroke-linecap="round"/>''')
-status('status_timer', 17, '''
-    <path d="M3.7 2C3.7 7 7.3 6.9 7.3 8.5S3.7 10 3.7 15H13.3C13.3 10 9.7 10 9.7 8.5S13.3 7 13.3 2Z"
-          fill="#133962" stroke="#ecfbff" stroke-width="1.35"/>
-    <path d="M6 4H11L8.5 7ZM5.2 14L8.5 10 11.8 14Z" fill="#ffe67d"/>
-    <path d="M3 1.6H14M3 15.4H14" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>''')
-status('status_bt', 17, '''
-    <rect x="2" y=".5" width="13" height="16" rx="6" fill="#0062ca" stroke="#bceaff" stroke-width=".8"/>
-    <path d="M5 5.2 12 11.6 8.1 14.6V2.4L12 5.4 5 11.8" fill="none" stroke="#fff"
-          stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>''')
-status('status_mark', 17, '''
-    <circle cx="8.5" cy="8.5" r="7.5" fill="#08774b" stroke="#fff" stroke-width="1.4"/>
-    <path d="M4.6 8.8 7.3 11.5 12.5 5.8" fill="none" stroke="#fff"
-          stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>''')
+    def array(name,b):
+        print('static const unsigned char '+name+'[] = {',file=out)
+        for i in range(0,len(b),40): print(','.join(map(str,b[i:i+40]))+',',file=out)
+        print('};',file=out)
+    # Fonts use a shared baseline. UTF-8 is decoded by the renderer.
+    letters=''.join(chr(c) for c in range(32,127))+''.join(chr(c) for c in range(1040,1104))+'Ёё…×÷−←→°↑↓·'
+    fontdir = Path(os.environ.get("FONTS", "/usr/share/fonts/TTF"))
+    if "FONTS" not in os.environ and not (fontdir / "DejaVuSansCondensed.ttf").is_file():
+        fontdir = Path("/usr/share/fonts/truetype/dejavu")
+    bits=bytearray()
+    print('static const struct glyph { int start,w,h,y,advance; } atlas[][%d] = {'%len(letters),file=out)
+    for variant,(size,bold) in enumerate([(14,0),(17,0),(18,1),(21,1),(29,1),(13,0),(16,0),(17,0),(19,1),(27,0)]):
+        f=ImageFont.truetype(str(fontdir/('DejaVuSansCondensed'+('-Bold' if bold else '')+'.ttf')),size)
+        print('{',file=out)
+        if variant<5 and Path(os.environ.get('NOKIA_FONT','private/nokia.ttf')).is_file():
+            f=ImageFont.truetype(os.environ.get('NOKIA_FONT','private/nokia.ttf'),size)
+        for ch in letters:
+            mask,(x,y)=f.getmask2(ch,mode='L',anchor='ls')
+            print('{%d,%d,%d,%d,%d},'%(len(bits),*mask.size,y,round(f.getlength(ch))),file=out)
+            bits.extend(bytes(min(255,round(v*1.52)) for v in bytes(mask)) if variant<5 and bold else bytes(mask))
+        print('},',file=out)
+    print('};',file=out)
+    array('glyphs',bits)
+    for n in [28,54,64]: array('icons%d'%n,b''.join(sprite(s,n,n) for s in icons))
+
+    poses=bytearray()
+    print('static const unsigned icon_pose[16][10]={',file=out)
+    for i in range(16):
+        base=sprite(icons[i],64,64)
+        offsets=[]
+        for j in range(1,11):
+            offsets.append(len(poses))
+            poses+=icon_spans(base,sprite(pose(i,j/10),64,64))
+        print('{'+','.join(map(str,offsets))+'},',file=out)
+    print('};',file=out)
+    print('static const unsigned char icon_spans[] =',file=out)
+    for i in range(0,len(poses),64):
+        print('"'+''.join('\\%03o'%x for x in poses[i:i+64])+'"',file=out)
+    print(';',file=out)
+
+    # Status artwork uses optical sizes. Rasterize the curves only at build time.
+    def status(name, size, shapes):
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size*8}" height="{size*8}" '
+               f'viewBox="0 0 {size} {size}"><defs>{defs}</defs>{shapes}</svg>')
+        png = subprocess.check_output(['rsvg-convert'], input=svg.encode())
+        image = Image.open(io.BytesIO(png)).convert('RGBA')
+        array(name, image.resize((size, size), Image.Resampling.LANCZOS).tobytes())
+
+    status('status_bolt', 13, '''
+        <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
+              fill="#fffef0" stroke="#103354" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M9.4 1.6 2.4 7.35H6.3L3.7 11.4 10.6 5.65H6.7Z"
+              fill="#fffbd2" stroke="#fffbd2" stroke-width=".55" stroke-linejoin="round"/>''')
+    status('status_alarm', 17, '''
+        <path d="M4.6 13.6 3.3 16M12.4 13.6 13.7 16" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+        <path d="M1 6.3A3.5 3.5 0 0 1 6.3 1.8ZM16 6.3A3.5 3.5 0 0 0 10.7 1.8Z" fill="#ffed96"/>
+        <circle cx="8.5" cy="9.2" r="6.3" fill="url(#metal)" stroke="#fff" stroke-width=".55"/>
+        <path d="M8.5 5.2V9.4L11.3 11" fill="none" stroke="#102748" stroke-width="1.65" stroke-linecap="round"/>''')
+    status('status_timer', 17, '''
+        <path d="M3.7 2C3.7 7 7.3 6.9 7.3 8.5S3.7 10 3.7 15H13.3C13.3 10 9.7 10 9.7 8.5S13.3 7 13.3 2Z"
+              fill="#133962" stroke="#ecfbff" stroke-width="1.35"/>
+        <path d="M6 4H11L8.5 7ZM5.2 14L8.5 10 11.8 14Z" fill="#ffe67d"/>
+        <path d="M3 1.6H14M3 15.4H14" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>''')
+    status('status_bt', 17, '''
+        <rect x="2" y=".5" width="13" height="16" rx="6" fill="#0062ca" stroke="#bceaff" stroke-width=".8"/>
+        <path d="M5 5.2 12 11.6 8.1 14.6V2.4L12 5.4 5 11.8" fill="none" stroke="#fff"
+              stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>''')
+    status('status_mark', 17, '''
+        <circle cx="8.5" cy="8.5" r="7.5" fill="#08774b" stroke="#fff" stroke-width="1.4"/>
+        <path d="M4.6 8.8 7.3 11.5 12.5 5.8" fill="none" stroke="#fff"
+              stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>''')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--if-needed", action="store_true")
+    args = parser.parse_args()
+    target = Path(os.environ.get("CT07_ART", "work/art.h"))
+    if args.if_needed and current(target):
+        return
+    if not shutil.which("rsvg-convert"):
+        raise SystemExit("Missing rsvg-convert. Install librsvg (Arch) or librsvg2-bin (Debian/Ubuntu).")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Keep both files on one filesystem. A failed render or close leaves the old atlas intact.
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="ascii", dir=target.parent,
+                                      prefix=f".{target.name}.", delete=False)
+    try:
+        with tmp:
+            generate(tmp)
+            tmp.write(END.decode("ascii"))
+        os.replace(tmp.name, target)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()
