@@ -1,5 +1,6 @@
 // Run in an empty directory. No radio, account or network access.
 #define SYM_TEST 1
+#define WALL_PATH "./.wallpaper.v1"
 #define KEYPAD_LED_DIR "."
 #define main device_entry
 #include "phone.c"
@@ -140,10 +141,40 @@ static void checklist_test(void) {
     send_keys("e");
     puts("Checklist, shortcuts, persistence, failed write, deletion and capacity OK");
 }
+static void style_test(void){
+    static unsigned old[H][W];
+    send_keys("o477");
+    assert(page==SLEEP_STYLE && count==STYLE_COUNT);
+    for(int i=ORBIT;i<=WAVES;i++){
+        send_keys("Dlo");
+        assert(page==STYLE_PREVIEW && preview_style==i);
+        memcpy(old,fb,sizeof fb);
+        tick+=430;render();
+        assert(memcmp(old,fb,sizeof fb));
+        send_keys("r");
+        assert(page==SLEEP_STYLE && saver_style[SLEEP_PAPER]==ORIGINAL);
+    }
+    send_keys("loo");
+    assert(page==DISPLAY && saver_style[SLEEP_PAPER]==WAVES);
+    send_keys("82");
+    assert(page==DISPLAY && saver_style[BOOT_PAPER]==ORBIT);
+    real=1; save();
+    saver_style[BOOT_PAPER]=saver_style[SLEEP_PAPER]=0;
+    load();real=0;
+    assert(saver_style[SLEEP_PAPER]==WAVES && saver_style[BOOT_PAPER]==ORBIT);
+    send_keys("76");
+    assert(saver_style[SLEEP_PAPER]==DISABLED && page==DISPLAY);
+    send_keys("75"); // Simulator has no storage picker.
+    assert(page==INFO && pick_target==SLEEP_PAPER);
+    send_keys("e");
+    saver_style[BOOT_PAPER]=saver_style[SLEEP_PAPER]=0;
+    puts("Sleep and startup animations, preview, cancel, apply and reload OK");
+}
 int main(void){
     booting=0;real=0;menu_sound=0;physical_key=1;tick=999;wallpaper();
     text_test();
     keypad_test();
+    style_test();
     checklist_test();
     load_motion("0");assert(icon_mode==MOTION_JUMP);
     load_motion("1");assert(icon_mode==MOTION_JUMP);

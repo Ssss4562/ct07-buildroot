@@ -422,7 +422,7 @@ static void drawfiles(void) {
         if (file_mark[i]) sprite(status_mark,26,y+24,17);
         text(39, y + 25, width(1, files[i]) < 194 ? 1 : 0, i == sel ? INK : WHITE, files[i]);
     }
-    soft("Обнов.", kind==13 && nf && !folder[sel] ? "Устан." : kind==14 && nf && !folder[sel] ? "На фон" : marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
+    soft("Обнов.", kind==13 && nf && !folder[sel] ? "Устан." : kind==14 && nf && !folder[sel] ? "Выбрать" : marked_count && nf && !folder[sel] ? "Метка" : "Открыть", "Назад");
 }
 static void import_nth(int fd) {
     char tmp[]="/run/phone/.nth.XXXXXX";
@@ -456,7 +456,18 @@ static int is_webp(int fd) {
     unsigned char h[12];
     return pread(fd,h,sizeof h,0)==sizeof h && !memcmp(h,"RIFF",4) && !memcmp(h+8,"WEBP",4);
 }
+static int pick_target;
+static void pick_paper(int target){
+    pick_target=target;
+    browse(14);
+}
 static void open_picture(int fd){
+    char sig[6];
+    if(pread(fd,sig,6,0)==6 && (!memcmp(sig,"GIF87a",6)||!memcmp(sig,"GIF89a",6))){
+        if(gif_open(fd,rgb))go(IMAGE);
+        else info("Ошибка изображения");
+        return;
+    }
     pid_t p = fork();
     if (!p) {
         dup2(fd, 0);
@@ -549,14 +560,8 @@ static void address(void) {
 }
 #include "browser-keys.h"
 static void visuals(void) {
-    if (booting) {
-        int t = (int)(tick - boot_time);
-        sym_boot(t);
-    } else if (sleeping) {
-        box(0, 0, W, H, 0, 255);
-        int t = (tick - last_input) / 80;
-        int x = 62 + abs(t % 232 - 116), y = 50 + abs(t % 418 - 209);
-        center(x, y, 4, 0xb5e7ff, clocktext);
-        center(x, y + 21, 0, 0x77aac6, datetext);
-    }
+    if (booting)
+        draw_style(BOOT_PAPER,saver_style[BOOT_PAPER],tick-boot_time);
+    else if (sleeping==1)
+        draw_style(SLEEP_PAPER,saver_style[SLEEP_PAPER],tick-last_input-screen_time*1000);
 }

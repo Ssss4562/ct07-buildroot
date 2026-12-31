@@ -74,7 +74,8 @@ int main(int argc, char **argv) {
     if (!getuid() && (setgroups(0, NULL) || setgid(65534) || setuid(65534)))
         return 1;
     alarm(5);
-    if (argc == 2 && !strcmp(argv[1], "--wallpaper")) return wall_decode();
+    if (argc == 2 && !strcmp(argv[1], "--wallpaper")) return wall_decode(0);
+    if (argc == 2 && !strcmp(argv[1], "--gallery")) return wall_decode(1);
     if (argc == 2 && !strcmp(argv[1], "--nth"))
         return nth();
     int large = argc == 2 && !strcmp(argv[1], "--large");

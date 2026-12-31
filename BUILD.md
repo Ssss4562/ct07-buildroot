@@ -236,7 +236,7 @@ release/install/check /path/to/stock/system.img /path/to/virt/Image
 
 ## Полная сборка из main
 
-Ветка main собирает версию 0.5.4. Для сборки опубликованного выпуска используйте исходники и [инструкцию из тега v0.5.2](https://github.com/Ssss4562/ct07-buildroot/blob/v0.5.2/BUILD.md).
+Ветка main собирает версию 0.5.5. Для сборки опубликованного выпуска используйте исходники и [инструкцию из тега v0.5.2](https://github.com/Ssss4562/ct07-buildroot/blob/v0.5.2/BUILD.md).
 
 Для [установщика обновлений](ota/README.md) и терминальных программ нужны Go, CMake 3.31, Ninja, tic и доступ к архивам исходников в ветке ota-ct07.
 
@@ -254,7 +254,7 @@ export SYSTEM_IMG="$CT07_STOCK"
 ./scripts/ui
 ./test
 ./release/install/build-full
-(cd dist/v0.5.4 && sha256sum -c SHA256SUMS)
+(cd dist/v0.5.5 && sha256sum -c SHA256SUMS)
 ```
 
 Скрипт использует текущие бинарники из work, в том числе оболочку work/ct07. Если доступен локальный шрифт private/nokia.ttf, при генерации work/art.h используются его растровые глифы. Сам TTF в Git не входит. Без него используется DejaVu. Скрипт не читает разделы подключённого телефона. Клиенты 4PDA, MAX, Telegram, ICQ и Яндекс Музыки собираются отдельной программой [ct07-clients](clients/README.md). Для неё требуются Go 1.27.5 и Python 3. Скачивать APK MAX, Telegram или 4PDA для сборки не требуется. Среда ART в system.img содержит нужные для notPipe компоненты system из runtime.tgz. Установщик произвольных APK в этот комплект не входит.

@@ -14,6 +14,9 @@ static int wall_length(int fd) {
        st.st_size%sizeof(struct wall_frame))return 0;
     return st.st_size/sizeof(struct wall_frame);
 }
+static unsigned wall_color(unsigned p){
+    return ((p&0xf800)<<8)|((p&0x7e0)<<5)|((p&31)<<3);
+}
 static int wall_step(void) {
     static struct wall_frame frame;
     if(!wall_count || pread(wall_fd,&frame,sizeof frame,wall_index*sizeof frame)!=sizeof frame){
@@ -22,11 +25,11 @@ static int wall_step(void) {
     }
     for(int y=0;y<H;y++)for(int x=0;x<W;x++){
         unsigned p=frame.pixels[y][x];
-        unsigned c=((p&0xf800)<<8)|((p&0x7e0)<<5)|((p&31)<<3);
+        unsigned c=wall_color(p);
         // A light shade keeps the white standby text readable on bright photos.
         wall_pixels[y][x]=mix(c,0,45);
     }
-    wall_due=tick+(frame.delay<70?70:frame.delay>600000?600000:frame.delay);
+    wall_due=tick+(frame.delay<20?100:frame.delay>600000?600000:frame.delay);
     wall_index=(wall_index+1)%wall_count;
     return 1;
 }

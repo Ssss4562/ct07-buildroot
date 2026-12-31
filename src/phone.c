@@ -117,7 +117,7 @@ enum Page {
     CHROME_CONFIRM,
     VNC_PANEL,
     HAPP, VPN_SERVERS, MULTITOOL, TASKS, UPDATES, UPDATE_CONFIRM, UPDATE_PROGRESS, TRANSFER, TRANSFER_CONFIRM, SIM_NETWORK, ICON_MODES,
-    TODO_LIST, TODO_DELETE, TODO_CLEAR, KEYPAD_LIGHT, PAGE_COUNT
+    TODO_LIST, TODO_DELETE, TODO_CLEAR, KEYPAD_LIGHT, SLEEP_STYLE, INTRO_STYLE, STYLE_PREVIEW, PAGE_COUNT
 };
 // Unregistered pages still use the common menu and the legacy switches.
 // List pages can supply items and select while sharing navigation and drawing.
@@ -403,6 +403,8 @@ static const char *usb_names[] = {"mtp", "net", "adb", "charge"};
 #include "connections.h"
 #include "nth-menu.h"
 #include "icon-motion.h"
+#include "gallery-gif.h"
+#include "saver.h"
 static void items(void) {
     count = 0;
     title = "";
@@ -556,17 +558,19 @@ static void items(void) {
         break;
     case DISPLAY:
         title = "Экран";
-        snprintf(sound_rows[5], 80, "Заставка: %d с", screen_time);
+        snprintf(sound_rows[5], 80, "До сна: %d с", screen_time);
         if (lock_seconds)
             snprintf(sound_rows[6], 80, "Автоблок.: %d с", lock_seconds);
         else
             copy_text(sound_rows[6], sizeof sound_rows[6], "Автоблок.: выкл.");
         ITEM(sound_rows[5]);
         ITEM(sound_rows[6]);
-        ITEM("Фоновые рисунки");
+        ITEM("Обои и GIF");
         ITEM("Яркость");
         ITEM("Анимация иконок");
         ITEM("Подсветка клавиш");
+        ITEM(paper_label[SLEEP_PAPER]);
+        ITEM(paper_label[BOOT_PAPER]);
         break;
     case SETTINGS:
         ITEM("Темы");
@@ -618,7 +622,7 @@ static void items(void) {
     case GALLERY:
         ITEM("Изображения");
         ITEM("Все файлы");
-        ITEM("Фоновые рисунки");
+        ITEM("Обои и GIF");
         ITEM("Записи диктофона");
         ITEM("Камера");
         ITEM("Видео");
@@ -847,7 +851,8 @@ static void menu(void) {
                 x = 40;
             }
             const char *s = labels[i];
-            if ((page == KEYPAD_LIGHT && i == keypad_mode) ||
+            if (((page==SLEEP_STYLE || page==INTRO_STYLE) && i==saver_style[style_target()]) ||
+                (page == KEYPAD_LIGHT && i == keypad_mode) ||
                 (page == USB_PANEL && i < 4 && usb_modes[i] == usb_mode) || (page == PROFILES && i == profile) || (page == RING_LIST && i == ringtone) ||
                 (page == SMS_LIST && i == sms_tone) ||
                 (page == PHOTO && i == (background < 0 ? 4 : background==4 ? 5 : background)) ||
@@ -1211,6 +1216,7 @@ static void go(int target) {
     }
 }
 static void back(void) {
+    if(page==IMAGE)gif_close();
     if(page==EDITOR && editing==9 && !reply_sending)reply_detach();
     if (page == USB_PANEL)
         usb_popup = 0;
@@ -1225,6 +1231,7 @@ static void back(void) {
         page = HOME;
 }
 static void home(void) {
+    gif_close();
     if (client_fd>=0){client_close();explicit_bzero(entry,sizeof entry);}
     if (page == SHELL) shell_close();
     if (page == CT_APP) cta_close();
@@ -1255,6 +1262,7 @@ static void save(void) {
     fprintf(f,"K\t%d\n",menu_sound);
     fprintf(f,"I\t%s\n",motion_ids[icon_mode]);
     fprintf(f, "B\t%d\n", keypad_seconds[keypad_mode]);
+    fprintf(f,"Z\t%d\t%d\n",saver_style[SLEEP_PAPER],saver_style[BOOT_PAPER]);
     alert_save(f);
     fprintf(f,"M\t%d\n",missed);
     for (int i=0; i<9; i++)
@@ -1278,6 +1286,14 @@ static void load(void) {
     char b[512];
     while (fgets(b, sizeof b, f)) {
         b[strcspn(b, "\r\n")] = 0;
+        if (!strncmp(b,"Z\t",2)){
+            int a,bstyle;
+            if(sscanf(b+2,"%d%d",&a,&bstyle)==2 && (unsigned)a<STYLE_COUNT && (unsigned)bstyle<STYLE_COUNT){
+                saver_style[SLEEP_PAPER]=a;
+                saver_style[BOOT_PAPER]=bstyle;
+            }
+            continue;
+        }
         if (!strncmp(b,"B\t",2)) { keypad_load(b+2); continue; }
         if (!strncmp(b,"I\t",2)){load_motion(b+2);continue;}
         if (!strncmp(b,"P\t",2)){profile_load(b+2);continue;}
@@ -1928,6 +1944,9 @@ static void selectitem(void) {
         } else if (sel == 5) {
             go(KEYPAD_LIGHT);
             sel = keypad_mode;
+        } else if (sel==6 || sel==7) {
+            go(sel==6 ? SLEEP_STYLE : INTRO_STYLE);
+            sel=saver_style[style_target()];
         } else
             go(sel == 2 ? PHOTO : LIGHT);
         break;
@@ -2122,7 +2141,7 @@ static void selectitem(void) {
         }
         break;
     case PHOTO:
-        if(sel==5){browse(14);break;}
+        if(sel==5){pick_paper(DESKTOP_PAPER);break;}
         background = sel == 4 ? -1 : sel;
         wallpaper();
         save();
@@ -2312,6 +2331,9 @@ static const struct screen_ops screens[PAGE_COUNT] = {
     [FM_PANEL] = {fm_screen, fm_key},
     [GPS_PANEL] = {gps_screen, gps_key},
     [VIEWFINDER] = {viewfinder, viewfinder_key},
+    [SLEEP_STYLE] = {.items=style_items,.select=style_select},
+    [INTRO_STYLE] = {.items=style_items,.select=style_select},
+    [STYLE_PREVIEW] = {preview_screen,preview_key},
     [WALL_WAIT] = {wall_wait_screen, wall_wait_key},
 };
 
@@ -2552,7 +2574,7 @@ static void press(char k) {
         return;
     }
     if (page == FILES) {
-        if(kind==14 && ok && nf && !folder[sel]){wall_set(sel);return;}
+        if(kind==14 && ok && nf && !folder[sel]){wall_set(sel,pick_target);return;}
         if(kind==13 && ok && nf && !folder[sel]){install_selected();return;}
         if((kind==13 || kind==14) && k=='*')return;
         if(kind==17){
@@ -3067,6 +3089,7 @@ int main(int argc, char **argv) {
     mkdir("/run/phone", 0700);
     pkg_init();
     load();
+    booting=saver_style[BOOT_PAPER]!=DISABLED;
     // An ADB install can stage an already decoded theme for the next safe UI reload.
     if (!access(NTH_FILE, R_OK) && !unlink(NTH_FILE ".apply")) {
         theme=4;
@@ -3087,7 +3110,7 @@ int main(int argc, char **argv) {
     wired_headphones = jack_refresh(tick);
     if (wired_headphones < 0) wired_headphones = 0;
     struct pollfd input[] = {{keys, POLLIN, 0}, {inject, POLLIN, 0}, {-1, POLLIN, 0},
-                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1,POLLIN,0}};
+                             {headset_input(), POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}, {-1,POLLIN,0}, {-1,POLLIN,0}};
     int dirty = 1;
     int64_t next = tick + 2500, repeat = 0;
     char held = 0;
@@ -3118,6 +3141,7 @@ int main(int argc, char **argv) {
         input[9].fd = chrome_fd;
         input[10].fd = vnc_fd;
         input[11].fd = client_fd;
+        input[12].fd = gif_active() && gif_used<sizeof gif_next ? gif_socket : -1;
         int moving=icon_moving();
         int r = poll(input, sizeof input / sizeof *input,
                      js_pid > 0 && js_control < 0 ? 10 :
@@ -3125,11 +3149,14 @@ int main(int argc, char **argv) {
                      android_app && mouse_timed() ? 20 :
                      page == VIEWFINDER ? 40 : held || booting || moving ? 30
                      : page == WATCH && started                              ? 100
-                     : sleeping == 1                                         ? 80
+                     : sleeping == 1 ? (saver_style[SLEEP_PAPER]==ORIGINAL ? 80 : 40)
+                     : page==STYLE_PREVIEW && !sleeping ? 40
                                                                              : wall_timeout());
         tick = now();
         if(update_pid && page==UPDATE_PROGRESS){update_read();dirty=1;}
         if(toast_end>0 && tick>=toast_end){toast_end=0;dirty=1;}
+        if(input[12].fd>=0 && input[12].revents)gif_read();
+        if(gif_active() && gif_used==sizeof gif_next && tick>=gif_due){gif_display(rgb);dirty=1;}
         if(wall_active() && tick>=wall_due)dirty |= wall_step();
         if (r < 0 && errno != EINTR) {
             keypad_dark();
@@ -3512,11 +3539,11 @@ int main(int argc, char **argv) {
         if (page == WATCH && started)
             dirty = 1;
         if (booting) {
-            if (tick - boot_time >= 1350)
+            if (tick - boot_time >= (saver_style[BOOT_PAPER]==CUSTOM ? 3500 : 1350))
                 booting = 0;
             dirty = 1;
         }
-        if (moving || icon_moving())
+        if (moving || icon_moving() || (page==STYLE_PREVIEW && !sleeping))
             dirty = 1;
         web_images_next();
         if(fm_timer()) dirty=1;
@@ -3524,8 +3551,9 @@ int main(int argc, char **argv) {
         if (!phone_state && page != SMS_WAIT && page != AUDIO && page != JAVA && page != VIEWFINDER &&
             !gps_pid && !gps_retry_at && !(page == WATCH && started) && tick - last_input > screen_time * 1000) {
             if (!sleeping) {
-                sleeping = dim = 1;
-                led(12);
+                sleeping = saver_style[SLEEP_PAPER]==DISABLED ? 2 : 1;
+                dim = 1;
+                led(sleeping==2 ? 0 : 12);
             }
             if (tick - last_input > (screen_time + 30) * 1000 && sleeping == 1) {
                 sleeping = 2;

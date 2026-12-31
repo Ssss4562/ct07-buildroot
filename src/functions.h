@@ -15,6 +15,12 @@ static void app_actions(void) {
     if (phone_state || alerting)
         return;
     switch (page) {
+    case SLEEP_STYLE:
+    case INTRO_STYLE:
+        if(sel!=DISABLED)action("Просмотр",'v');
+        action(sel==CUSTOM?"Выбрать файл":"Выбрать",'o');
+        action("Назад",'r');
+        return;
     case TASKS:
         action(sel?"Вернуться":"Рабочий стол",'o');
         if(task_can_close())action("Закрыть приложение",'J');
@@ -115,8 +121,12 @@ static void app_actions(void) {
         return;
     case FILES:
         if(kind==12 || kind==16 || kind==17){action("Выбрать",'o');action("Назад",'r');return;}
-        if(kind==14){action(nf&&!folder[sel]?"На рабочий стол":"Открыть",'o');action("Назад",'r');return;}
-        if(nf && !marked_count && !folder[sel] && photo(files[sel]))action("На рабочий стол",'W');
+        if(kind==14){action(nf&&!folder[sel]?paper_label[pick_target]:"Открыть",'o');action("Назад",'r');return;}
+        if(nf && !marked_count && !folder[sel] && photo(files[sel])){
+            action("На рабочий стол",'W');
+            action("Заставка сна",'z');
+            action("При включении",'b');
+        }
         if(kind==13){action(nf&&!folder[sel]?"Установить":"Открыть",'o');action("Назад",'r');return;}
         if (nf && !marked_count)
             action("Открыть", 'o');
@@ -176,6 +186,8 @@ static void app_actions(void) {
         break;
     case IMAGE:
         action("На рабочий стол",'W');
+        action("Заставка сна",'z');
+        action("При включении",'b');
         action("Следующее", 'R');
         action("Предыдущее", 'L');
         break;
@@ -480,8 +492,10 @@ static int panel_key(char *key) {
         back();
         return 1;
     }
-    if((page==IMAGE || page==FILES) && k=='W'){
-        wall_set(page==IMAGE && depth?stack[depth-1][1]:sel);
+    if((page==SLEEP_STYLE || page==INTRO_STYLE) && k=='v'){style_preview();return 1;}
+    if((page==IMAGE || page==FILES) && (k=='W' || k=='z' || k=='b')){
+        wall_set(page==IMAGE && depth?stack[depth-1][1]:sel,
+                 k=='W' ? DESKTOP_PAPER : k=='z' ? SLEEP_PAPER : BOOT_PAPER);
         return 1;
     }
     if(page==APP_LIBRARY && k=='I'){go(APP_CATALOG);return 1;}

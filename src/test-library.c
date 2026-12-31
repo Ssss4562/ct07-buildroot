@@ -127,6 +127,18 @@ int main(void) {
     sleeping=0;
     go(MENU);assert(!wall_active());back();
     assert(wall_step() && wall_pixels[0][0]>0x800000);
+    go(LOCK);assert(wall_active());back();
+    assert(!link(WALL_PATH,paper_tmp[SLEEP_PAPER]));
+    wall_target=SLEEP_PAPER;
+    go(WALL_WAIT);wall_done(0);back();
+    assert(saver_style[SLEEP_PAPER]==CUSTOM && saver_style[BOOT_PAPER]==ORIGINAL);
+    assert(custom_frame(SLEEP_PAPER,0) && fb[0][0]==0xf80000);
+    assert(custom_frame(SLEEP_PAPER,119) && fb[0][0]==0xf80000);
+    assert(custom_frame(SLEEP_PAPER,120) && fb[0][0]==248);
+    assert(custom_frame(SLEEP_PAPER,350) && fb[0][0]==0xf80000);
+    assert(!custom_frame(BOOT_PAPER,0));
+    custom_frame_reset();
+    wall_target=DESKTOP_PAPER;
     wall_pid=123;
     go(WALL_WAIT);
     mock_file(WALL_PATH ".new");

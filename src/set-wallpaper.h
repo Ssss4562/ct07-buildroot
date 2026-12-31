@@ -1,5 +1,5 @@
 #pragma once
-static void wall_set(int i) {
+static void wall_set(int i,int target) {
     if(!physical_key || !real || wall_pid || i<0 || i>=nf || folder[i])return;
     int dir=deletion_dir("/run"),fd=-1;
     if(dir>=0){
@@ -7,9 +7,10 @@ static void wall_set(int i) {
         close(dir);
     }
     if(fd<0){info("Файл недоступен");return;}
-    unlink(WALL_PATH ".new");
-    int out=open(WALL_PATH ".new",O_CREAT|O_EXCL|O_CLOEXEC|O_WRONLY,0600);
-    if(out<0){close(fd);info("Нет места для обоев");return;}
+    wall_target=target;
+    unlink(paper_tmp[wall_target]);
+    int out=open(paper_tmp[wall_target],O_CREAT|O_EXCL|O_CLOEXEC|O_WRONLY,0600);
+    if(out<0){close(fd);info("Недостаточно места");return;}
     wall_pid=fork();
     if(!wall_pid){
         if(dup2(fd,0)<0 || dup2(out,1)<0)_exit(1);
@@ -20,25 +21,32 @@ static void wall_set(int i) {
     close(out);
     close(fd);
     if(wall_pid<0){
-        wall_pid=0;unlink(WALL_PATH ".new");info("Мало памяти");return;
+        wall_pid=0;unlink(paper_tmp[wall_target]);info("Мало памяти");return;
     }
     go(WALL_WAIT);
 }
 static void wall_cancel(void) {
     if(wall_pid>0)kill(wall_pid,SIGKILL);
     wall_pid=0;
-    unlink(WALL_PATH ".new");
+    unlink(paper_tmp[wall_target]);
 }
 static void wall_done(int status) {
     wall_pid=0;
-    if(page!=WALL_WAIT){unlink(WALL_PATH ".new");return;}
+    if(page!=WALL_WAIT){unlink(paper_tmp[wall_target]);return;}
     back();
-    int fd=open(WALL_PATH ".new",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    int fd=open(paper_tmp[wall_target],O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     int ok=!status && wall_length(fd) && !fsync(fd);
     if(fd>=0)close(fd);
-    if(!ok || rename(WALL_PATH ".new",WALL_PATH)){
-        unlink(WALL_PATH ".new");
+    if(!ok || rename(paper_tmp[wall_target],paper_path[wall_target])){
+        unlink(paper_tmp[wall_target]);
         info(WIFEXITED(status)&&WEXITSTATUS(status)==2 ? "GIF длиннее 180 кадров" : "Не удалось загрузить\nПроверьте файл и память");
+        return;
+    }
+    if(wall_target!=DESKTOP_PAPER){
+        custom_frame_reset();
+        saver_style[wall_target]=CUSTOM;
+        save();
+        info(wall_target==BOOT_PAPER ? "Заставка включения\nустановлена" : "Заставка сна\nустановлена");
         return;
     }
     background=4;
@@ -47,16 +55,21 @@ static void wall_done(int status) {
     info(wall_count>1?"GIF на рабочем столе":"Обои установлены");
 }
 static int wall_active(void) {
-    return page==HOME && wall_count>1 && !sleeping && !dim && !booting && !alerting && !phone_state;
+    return (page==HOME || page==LOCK) && wall_count>1 && !sleeping && !dim && !booting && !alerting && !phone_state;
+}
+static int gif_active(void){
+    return page==IMAGE && gif_socket>=0 && !sleeping && !dim && !booting && !alerting && !phone_state;
 }
 static int wall_timeout(void) {
+    if(gif_active() && gif_used==sizeof gif_next && gif_due<=tick+220)
+        return gif_due>tick ? (int)(gif_due-tick) : 0;
     if(!wall_active() || wall_due>tick+220)return 220;
     return wall_due>tick?(int)(wall_due-tick):0;
 }
 
 static void wall_wait_screen(void) {
-    header("Обои", 0);
-    center(120, 155, 1, WHITE, "Подготовка обоев…");
+    header(paper_label[wall_target], 0);
+    center(120, 155, 1, WHITE, "Подготовка…");
     soft("", "", "Отмена");
 }
 static void wall_wait_key(char k) {
@@ -64,4 +77,33 @@ static void wall_wait_key(char k) {
     wall_cancel();
     if (k == 'e') home();
     else back();
+}
+
+static void style_select(void){
+    int target=style_target();
+    if(sel==CUSTOM){pick_paper(target);return;}
+    saver_style[target]=sel;
+    save();
+    back();
+}
+static void style_preview(void){
+    preview_target=style_target();
+    preview_style=sel;
+    custom_frame_reset();
+    if(sel==CUSTOM && !custom_frame(preview_target,0)){
+        info("Сначала выберите\nфото или GIF");
+        return;
+    }
+    preview_start=tick;
+    go(STYLE_PREVIEW);
+}
+static void preview_key(char k){
+    if(k=='e'){home();return;}
+    if(k!='r' && k!='o')return;
+    back();
+    if(k=='o'){
+        saver_style[preview_target]=preview_style;
+        save();
+        back();
+    }
 }
