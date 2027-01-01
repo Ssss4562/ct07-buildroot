@@ -232,7 +232,7 @@ release/install/check /path/to/stock/system.img /path/to/virt/Image
 
 Для CT Apps 2 выполните `./scripts/ui`, `./ctapp/build` и `./ctapp/doom-build`. Сборка использует libcurl из Buildroot и исходники [DoomGeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71) под GPL. Архив проверяется по SHA-256. Системный образ получает движок и лицензию через `scripts/post-build`. Игровые данные не включаются.
 
-Для тестов нужен образ Buildroot rootfs.cpio.gz и ядро ARM64 для QEMU virt. Передайте путь к ядру через `QEMU_KERNEL` и запустите `./ctapp/test-v2`. Дополнительная переменная `CTAPP_TEST_IWAD` принимает путь к собственному IWAD для проверки видеовывода. Команда `./ctapp/package-v2` создаёт `work/ctapp/CTApps-2.zip` для локальной установки через ADB, требуются zip, unzip и luac5.4. [Описание среды и примеры](ctapp/AGENTS.md).
+Для тестов нужен образ Buildroot rootfs.cpio.gz и ядро ARM64 для QEMU virt. Передайте путь к ядру через `QEMU_KERNEL` и запустите `./ctapp/test-v2`. Дополнительная переменная `CTAPP_TEST_IWAD` принимает путь к собственному IWAD для проверки видеовывода. Добавьте `CTAPP_TEST_SFX=1`, чтобы проверить эффект открытия меню из IWAD с непустым DMX-сэмплом DSSWTCHN через тестовый приёмник PCM. Команда `./ctapp/package-v2` создаёт `work/ctapp/CTApps-2.zip` для локальной установки через ADB, требуются zip, unzip и luac5.4. [Описание среды и примеры](ctapp/AGENTS.md).
 
 Команда ./ctapp/build скачивает исходники Lua 5.4.8 с lua.org, проверяет SHA-256 и собирает отдельный процесс ct07-app. Основная сборка вызывает её через scripts/helpers. Команды ./scripts/ui и ./player/build собирают интерфейс и декодер обложек.
 

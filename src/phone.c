@@ -3164,6 +3164,7 @@ int main(int argc, char **argv) {
         input[4].fd = (js_used == 5 && !js_left) ? -1 : js_pipe;
         input[5].fd = js_control;
         input[7].fd = shell_fd;
+        if (cta_pcm_fd>=0 && !cta_pcm_allowed()) cta_pcm_close();
         input[8].fd = (page==CT_APP && !sleeping && !phone_state && !alerting) ? cta_fd : -1;
         input[9].fd = chrome_fd;
         input[10].fd = vnc_fd;
@@ -3226,7 +3227,7 @@ int main(int argc, char **argv) {
             client_request('r',"");
         }
         if (chrome_fd>=0 && input[9].revents) {chrome_update();dirty=1;}
-        if (cta_fd >= 0 && input[8].revents) { cta_receive(); dirty=1; }
+        if (cta_fd >= 0 && input[8].revents) dirty |= cta_receive();
         if (shell_fd >= 0 && input[7].revents) dirty |= shell_poll();
         if (input[0].revents & (POLLHUP | POLLERR)) {
             keypad_dark();
@@ -3620,6 +3621,11 @@ int main(int argc, char **argv) {
             else if (p == cta_pid) cta_pid = 0;
             else if (p == shell_pid) shell_pid = 0;
             else if (p == js_pid) js_finished(status);
+            else if (p==cta_pcm_pid) {
+                cta_pcm_pid=0;
+                cta_pcm_close();
+                cta_pcm_retry=tick+1000;
+            }
             else if(p==click_pid) click_pid=0;
             else if (p == wifi_pid) {
                 wifi_done(WIFEXITED(status) ? WEXITSTATUS(status) : 1);

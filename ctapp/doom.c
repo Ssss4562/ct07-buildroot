@@ -73,7 +73,7 @@ int DG_GetKey(int *down, unsigned char *key) {
 }
 int main(int argc, char **argv) {
     struct rlimit mem = {96<<20,96<<20}, size = {4<<20,4<<20};
-    if (argc != 2 || (strcmp(argv[1],"doom.wad") && strcmp(argv[1],"doom2.wad"))) return 1;
+    if ((argc != 2 && argc != 3) || (strcmp(argv[1],"doom.wad") && strcmp(argv[1],"doom2.wad"))) return 1;
     wad = argv[1];
     if (prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0) || setrlimit(RLIMIT_AS,&mem) ||
         setrlimit(RLIMIT_FSIZE,&size)) return 1;
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
                        setgid(11016) || setuid(11016))) return 1;
     clearenv();
     setenv("HOME","/",1);
-    char *args[] = {"ct07-doom", "-iwad", argv[1], "-nosound", "-nomouse",
+    char *args[] = {"ct07-doom", "-iwad", argv[1], argc==3 && !strcmp(argv[2],"sfx")?"-nomusic":"-nosound", "-nomouse",
                     "-nojoy", "-novert", "-nogui", NULL};
     doomgeneric_Create(8,args);
     for (;;) doomgeneric_Tick();

@@ -40,7 +40,14 @@ chmod 644 COPYING
 mv -f COPYING /usr/share/licenses/doomgeneric/COPYING
 for f in Doom.ctapp Buildroot.ctapp Monitor.ctapp; do
     target=/run/phone/Apps/$f
-    if test -e "$target" || test -L "$target"; then
+    # Only migrate the unmodified silent launcher shipped in the first package.
+    if test "$f" = Doom.ctapp && test -f "$target" && ! test -L "$target" &&
+       echo "0fb63f27608ce874b7c30f419602676e0813db8a52df8165abd6b6b27a0f23e8  $target" | sha256sum -cs -; then
+        cp "$target" previous-Doom.ctapp
+        tmp=$(mktemp /run/phone/Apps/.cta2.XXXXXX)
+        cat "$f" >"$tmp"
+        mv -f "$tmp" "$target"
+    elif test -e "$target" || test -L "$target"; then
         echo "Оставлен существующий $f"
     else
         tmp=$(mktemp /run/phone/Apps/.cta2.XXXXXX)

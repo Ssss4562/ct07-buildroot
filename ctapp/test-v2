@@ -15,6 +15,7 @@ sed -n '/^~~~lua$/,/^~~~$/p' ctapp/AGENTS.md | sed '1d;$d' >"$stage/Monitor.ctap
 if [[ -n ${CTAPP_TEST_IWAD:-} ]]; then
     cp "$CTAPP_TEST_IWAD" "$stage/run/internal/Downloads/doom.wad"
     touch "$stage/iwad.test"
+    if [[ ${CTAPP_TEST_SFX:-0} == 1 ]]; then touch "$stage/sfx.test"; fi
 fi
 cat >"$stage/clock.ctapp" <<'LUA'
 CTAPP/2 Clock

@@ -13,6 +13,12 @@ echo "26f8f60daa6c6e4d3c01e5eac9fb700d592dede803d13ac848154ff356b2a2e7  $archive
 tar -xzf "$archive" -C "$out" "doomgeneric-$rev/doomgeneric" "doomgeneric-$rev/LICENSE"
 src=$out/doomgeneric-$rev/doomgeneric
 cp "$src/../LICENSE" "$out/COPYING"
+# Register only our PCM module without pulling in the SDL or MIDI backends.
+sed -i '/^static sound_module_t \*sound_modules/i extern sound_module_t DG_sound_module;
+        /^static sound_module_t \*sound_modules/,/^};/s/#ifdef FEATURE_SOUND/#if 1/' "$src/i_sound.c"
+# The upstream music layer looks up music lumps even with -nomusic.
+sed -i '/^void S_ChangeMusic(int musicnum, int looping)/{n;a\    return;
+}' "$src/s_sound.c"
 cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
 read -ra objects <<< "$(sed -n 's/^SRC_DOOM = //p' "$src/Makefile")"
 sources=()
@@ -21,4 +27,4 @@ for obj in "${objects[@]}"; do
 done
 "$cc" -std=gnu11 -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 \
-    -I"$src" ctapp/doom.c "${sources[@]}" -Wl,--wrap=fopen -lm -o "$out/ct07-doom"
+    -I"$src" ctapp/doom.c ctapp/doom-sfx.c "${sources[@]}" -Wl,--wrap=fopen -lm -o "$out/ct07-doom"

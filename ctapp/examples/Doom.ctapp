@@ -1,5 +1,5 @@
 CTAPP/2 DoomGeneric
--- caps doom
+-- caps doom sound
 local game, help = 1, false
 local names = {"doom.wad", "doom2.wad"}
 local function line(y, text, color)

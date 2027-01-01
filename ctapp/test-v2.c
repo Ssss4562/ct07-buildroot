@@ -39,6 +39,45 @@ static void keys(const char *s) {
         receive_frame();
     }
 }
+// Exercise the real game socket and PCM worker with a local Bluetooth sink.
+static int capture_socket(void) {
+    int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    struct sockaddr_un dst={.sun_family=AF_UNIX,.sun_path="/run/bt-pcm"};
+    assert(fd>=0 && !bind(fd,(void *)&dst,sizeof dst));
+    return fd;
+}
+static void check_audio(void) {
+    int receiver=capture_socket(), pair[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,pair));
+    go(CT_APP);
+    cta_fd=pair[0];
+    cta_game=1;
+    struct doom_pcm pcm={.samples={1024,-1024}};
+    assert(!cta_pcm_allowed());
+    cta_caps=CTA_SOUND;
+    int old=profile;
+    profile=1;
+    assert(!cta_pcm_allowed());
+    profile=0;
+    phone_state=1;
+    assert(!cta_pcm_allowed());
+    phone_state=0;
+    assert(cta_pcm_allowed());
+    assert(send(pair[1],&pcm,sizeof pcm,0)==sizeof pcm);
+    assert(!cta_receive() && !cta_ready && cta_pcm_fd>=0);
+    struct pollfd s={receiver,POLLIN,0};
+    assert(poll(&s,1,3000)>0);
+    int16_t samples[DOOM_FRAMES*2];
+    assert(recv(receiver,samples,sizeof samples,MSG_TRUNC)==sizeof samples);
+    assert(samples[0]>0 && samples[0]==-samples[1]);
+    profile=old;
+    press('r');
+    assert(cta_pcm_fd<0 && !cta_pcm_pid);
+    close(pair[1]);
+    close(receiver);
+    unlink("/run/bt-pcm");
+    puts("Game stereo PCM, permission, silent profile, call priority and exit OK");
+}
 int main(void) {
     alarm(45);
     physical_key=real=1;
@@ -63,7 +102,7 @@ int main(void) {
     keys("oooRo");
     assert(contains_text("3"));
     press('r');
-    open_app("Doom.ctapp",CTA_DOOM);
+    open_app("Doom.ctapp",CTA_DOOM|CTA_SOUND);
     assert(contains_text("doom.wad"));
     keys("l");
     assert(contains_text("Огонь"));
@@ -103,8 +142,10 @@ int main(void) {
     assert(contains_text("safe"));
     press('r');
     puts("Timer, sound packet, denied reads, blocked plain HTTP OK");
+    check_audio();
     if (!access("iwad.test",R_OK)) {
-        open_app("Doom.ctapp",CTA_DOOM);
+        int capture=!access("sfx.test",R_OK)?capture_socket():-1;
+        open_app("Doom.ctapp",CTA_DOOM|CTA_SOUND);
         keys("o");
         assert(cta_game==1 && cta_fd>=0);
         receive_frame();
@@ -116,7 +157,21 @@ int main(void) {
         cta_game_key('l',1);
         receive_frame();
         assert(cta_game && cta_ready);
+        if (capture>=0) {
+            struct pollfd p={capture,POLLIN,0};
+            for (int i=0;i<60 && poll(&p,1,0)==0;i++) {
+                receive_frame();
+                assert(cta_game);
+            }
+            int16_t pcm[DOOM_FRAMES*2];
+            assert(recv(capture,pcm,sizeof pcm,MSG_DONTWAIT|MSG_TRUNC)==sizeof pcm);
+            int peak=0;
+            for (int i=0;i<DOOM_FRAMES*2;i++) if (abs(pcm[i])>peak) peak=abs(pcm[i]);
+            assert(peak>0);
+            printf("IWAD menu effect reached PCM sink, peak %d\n",peak);
+        }
         press('r');
+        if (capture>=0) { close(capture); unlink("/run/bt-pcm"); }
         puts("DoomGeneric display, rotation, menu and exit OK");
     }
     puts("CTAPP2 PASS");

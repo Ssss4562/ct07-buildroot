@@ -11,7 +11,8 @@ static int cta_spawn(int fd,int game,int saves) {
         close(2);
         for (int i=4;i<4096;i++) close(i);
         if (game) {
-            execl("/usr/bin/ct07-doom","ct07-doom",game==1?"doom.wad":"doom2.wad",(char *)0);
+            execl("/usr/bin/ct07-doom","ct07-doom",game==1?"doom.wad":"doom2.wad",
+                  (cta_caps&CTA_SOUND)?"sfx":NULL,(char *)0);
         } else {
             char arg[16];
             snprintf(arg,sizeof arg,"%d",cta_caps);
@@ -68,7 +69,7 @@ static int cta_wad(int game) {
     return -1;
 }
 static void cta_start_game(int game) {
-    int fd=cta_wad(game);
+    int fd=cta_wad(game), sound=cta_caps&CTA_SOUND;
     cta_close();
     if (fd<0) {
         back();
@@ -79,19 +80,28 @@ static void cta_start_game(int game) {
     int dir=-1;
     if (!mkdir(path,0700) || errno==EEXIST)
         dir=open(path,O_DIRECTORY|O_NOFOLLOW|O_RDONLY|O_CLOEXEC);
+    cta_caps=sound;
     if (dir<0 || fchown(dir,11016,11016) || fchmod(dir,0700) ||
         !cta_spawn(fd,game,dir)) {
+        cta_close();
         back();
         info(tr("Ошибка запуска"));
     }
     if (dir>=0) close(dir);
     close(fd);
 }
-static void cta_receive(void) {
+static int cta_receive(void) {
+    // Packets on this socket are ordered. Never draw sound data as pixels.
+    if (cta_game && recv(cta_fd,NULL,0,MSG_DONTWAIT|MSG_PEEK|MSG_TRUNC)==sizeof(struct doom_pcm)) {
+        struct doom_pcm packet;
+        if (recv(cta_fd,&packet,sizeof packet,MSG_DONTWAIT|MSG_TRUNC)==sizeof packet)
+            cta_pcm_send(&packet);
+        return 0;
+    }
     struct cta_v2 next;
     size_t size=cta_game?sizeof cta_pixels:cta_caps?sizeof next:sizeof cta;
     ssize_t n=recv(cta_fd,cta_game?(void*)cta_pixels:(void*)&next,size,MSG_DONTWAIT|MSG_TRUNC);
-    if (n<0 && (errno==EAGAIN || errno==EINTR)) return;
+    if (n<0 && (errno==EAGAIN || errno==EINTR)) return 0;
     if (n!=(ssize_t)size || (!cta_game && next.basic.count>CTA_MAX)) {
         int game=cta_game, shown=cta_ready;
         cta_close();
@@ -100,13 +110,13 @@ static void cta_receive(void) {
             if (!game) info(tr("Ошибка CT App\nПроверьте файл"));
             else if (!shown) info(tr("Ошибка запуска IWAD"));
         }
-        return;
+        return 1;
     }
     cta_ready=1;
-    if (cta_game) return;
+    if (cta_game) return 1;
     cta=next.basic;
     cta.title[sizeof cta.title-1]=cta.left[sizeof cta.left-1]=cta.ok[sizeof cta.ok-1]=0;
-    if (!cta_caps || page!=CT_APP || sleeping || phone_state || alerting) return;
+    if (!cta_caps || page!=CT_APP || sleeping || phone_state || alerting) return 1;
     if ((cta_caps&CTA_SOUND) && next.hz>=100 && next.hz<=3000 && next.ms>=20 && next.ms<=400)
         cta_tone(next.hz,next.ms);
     if ((cta_caps&CTA_DOOM) && (next.game==1 || next.game==2)) cta_start_game(next.game);
@@ -115,6 +125,7 @@ static void cta_receive(void) {
         back();
         go(SHELL_CONFIRM);
     }
+    return 1;
 }
 static void cta_game_key(char k,int release) {
     if (k=='0') {
