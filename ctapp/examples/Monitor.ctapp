@@ -1,0 +1,14 @@
+CTAPP/2 Монитор
+-- caps rootfs
+local paused, seconds = false, "?"
+function frame(k)
+  if k == "l" then paused = not paused end
+  if not paused or k == "o" then
+    local text = readfile("/proc/uptime")
+    seconds = (text or ""):match("^%d+") or "?"
+  end
+  screen(0x10243b, paused and "Дальше" or "Пауза", "ОК")
+  label(120, 55, 1, 0x94daca, "Время работы, с", true)
+  label(120, 117, 3, 0xffffff, seconds, true)
+  if not paused then after(1000) end
+end

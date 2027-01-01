@@ -7,8 +7,10 @@ static uint16_t cta_pixels[200][320];
 static struct cta_frame cta;
 
 #include "ctapp-audio.h"
+#include "ctapp-bundle.h"
 static void cta_close(void) {
     cta_pcm_close();
+    cta_worker_clean();
     if (cta_pending>=0) close(cta_pending);
     cta_pending=-1;
     cta_caps=cta_game=cta_wide=0;

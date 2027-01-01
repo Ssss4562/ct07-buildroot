@@ -3,6 +3,8 @@ static void cta_tone(int,int);
 static int cta_spawn(int fd,int game,int saves) {
     int pair[2];
     if (socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)) return 0;
+    const char *program=cta_program(game);
+    if (!program) { close(pair[0]); close(pair[1]); return 0; }
     pid_t p=fork();
     if (!p) {
         if (prctl(PR_SET_PDEATHSIG,SIGKILL) || getppid()==1 ||
@@ -11,24 +13,24 @@ static int cta_spawn(int fd,int game,int saves) {
         close(2);
         for (int i=4;i<4096;i++) close(i);
         if (game) {
-            execl("/usr/bin/ct07-doom","ct07-doom",game==1?"doom.wad":"doom2.wad",
+            execl(program,"ct07-doom",game==1?"doom.wad":"doom2.wad",
                   (cta_caps&CTA_SOUND)?"sfx":NULL,(char *)0);
         } else {
             char arg[16];
             snprintf(arg,sizeof arg,"%d",cta_caps);
-            execl("/usr/bin/ct07-app","ct07-app",cta_caps?arg:NULL,(char *)0);
+            execl(program,"ct07-app",cta_caps?arg:NULL,(char *)0);
         }
         _exit(127);
     }
     close(pair[1]);
-    if (p<0) { close(pair[0]); return 0; }
+    if (p<0) { cta_worker_clean(); close(pair[0]); return 0; }
     cta_pid=p;
     cta_fd=pair[0];
     cta_game=game;
     return 1;
 }
 static void cta_open(int fd) {
-    if (cta_fd>=0 || cta_pending>=0 || access("/usr/bin/ct07-app", X_OK) ||
+    if (cta_fd>=0 || cta_pending>=0 ||
         (mkdir("/run/ct07-app-empty",0700) && errno!=EEXIST)) {
         info(tr("CT Apps недоступны"));
         return;
@@ -112,6 +114,7 @@ static int cta_receive(void) {
         }
         return 1;
     }
+    cta_worker_clean();
     cta_ready=1;
     if (cta_game) return 1;
     cta=next.basic;

@@ -15,10 +15,25 @@ static int contains_text(const char *s) {
     return 0;
 }
 static void open_app(const char *name,int expected) {
-    int fd=open(name,O_RDONLY|O_CLOEXEC);
-    assert(fd>=0);
-    cta_open(fd);
-    close(fd);
+#ifdef CTAPP_BUNDLE
+    int sample=!strcmp(name,"Doom.ctapp")?0:!strcmp(name,"Buildroot.ctapp")?1:
+               !strcmp(name,"Monitor.ctapp")?2:-1;
+    if (sample>=0) {
+        home();
+        go(APP_LIBRARY);
+        items();
+        for (sel=0;sel<count-3 && pkg_rows[sel]!=SAMPLE_ID+sample;sel++) {}
+        assert(sel<count-3);
+        render();
+        press('o');
+    } else
+#endif
+    {
+        int fd=open(name,O_RDONLY|O_CLOEXEC);
+        assert(fd>=0);
+        cta_open(fd);
+        close(fd);
+    }
     assert(page==CT_APP && cta_caps==expected);
     if (expected) {
         assert(cta_pending>=0 && cta_fd<0);
@@ -83,6 +98,14 @@ int main(void) {
     physical_key=real=1;
     tick=now();
     wallpaper();
+#ifdef CTAPP_BUNDLE
+    assert(access("/usr/bin/ct07-app",F_OK) && access("/usr/bin/ct07-doom",F_OK));
+    pkg_init();
+    assert(pkg_installed(SAMPLE_ID) && pkg_remove(SAMPLE_ID));
+    pkg_init();
+    assert(!pkg_installed(SAMPLE_ID) && pkg_install(SAMPLE_ID) && pkg_installed(SAMPLE_ID));
+    puts("Bundled CT Apps catalog, removal and reinstall OK");
+#endif
     assert(cta_permissions("CTAPP/2 Bad\n-- caps bogus\n")<0);
     int f=open("Buildroot.ctapp",O_RDONLY);
     assert(f>=0);

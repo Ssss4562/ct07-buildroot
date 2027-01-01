@@ -6,11 +6,14 @@ seq=${1:?sequence}
 version=${2:?version}
 out=$(realpath -m "${3:-work/symlinux/channel}")
 grep -Fxq "#define SYM_VERSION \"$version\"" src/symlinux.h
+./ctapp/build
+./ctapp/doom-build
+./scripts/ui --ota
 ./clients/build
 ./ota/build
 stage=$(mktemp -d "$PWD/work/symlinux/pkg-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-install -Dm755 work/ct07 "$stage/bin/ct07"
+install -Dm755 work/symlinux/ct07-ota "$stage/bin/ct07"
 install -m755 work/ports/ct07-clients work/picture "$stage/bin/"
 install -d "$stage/bin/share" "$stage/share"
 install -m755 work/fastfetch/pkg/bin/share/{htop,fastfetch} "$stage/bin/share/"

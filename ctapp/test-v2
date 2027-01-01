@@ -8,10 +8,16 @@ stage=$(mktemp -d "$out/qemu.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 chmod 755 "$stage"
 mkdir -p "$stage/usr/bin" "$stage/run/internal/Downloads" "$stage/ct07-system"
-cp "$out/ct07-app" work/doom/ct07-doom "$stage/usr/bin/"
+bundle=()
+if [[ ${CTAPP_TEST_BUNDLE:-0} == 1 ]]; then
+    bundle=(-DCTAPP_BUNDLE ctapp/bundle.S)
+    touch "$stage/bundle.test"
+else
+    cp "$out/ct07-app" work/doom/ct07-doom "$stage/usr/bin/"
+fi
 cp ctapp/examples/*.ctapp "$stage/"
 sed -n '/^~~~lua$/,/^~~~$/p' ctapp/AGENTS.md | sed '1d;$d' >"$stage/Monitor.ctapp"
-"$o/host/bin/aarch64-linux-gcc" -Iwork -O0 -s ctapp/test-v2.c -ljpeg -lasound -o "$stage/test-v2"
+"$o/host/bin/aarch64-linux-gcc" -Iwork -O0 -s "${bundle[@]}" ctapp/test-v2.c -ljpeg -lasound -o "$stage/test-v2"
 if [[ -n ${CTAPP_TEST_IWAD:-} ]]; then
     cp "$CTAPP_TEST_IWAD" "$stage/run/internal/Downloads/doom.wad"
     touch "$stage/iwad.test"
@@ -61,6 +67,9 @@ export PATH=/bin:/usr/bin:/sbin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
+if test -e /bundle.test; then
+    rm -f /usr/bin/ct07-app /usr/bin/ct07-doom /Doom.ctapp /Monitor.ctapp
+fi
 /test-v2
 poweroff -f
 SH

@@ -843,7 +843,7 @@ static void menu(void) {
                       : page == GALLERY  ? (int[]){4, 11, 17, 20, 9, 5, 4}[i]
                       : page == APPS     ? (int[]){14, 16, 19, 3, 7, 11, 9, 12, 4, 14, 7, 14, 20, 10, 0, 0, 18}[i]
                       : page == APP_LIBRARY || page == APP_CATALOG ?
-                            (i<count-(page==APP_LIBRARY?3:1) ? (int[]){10,0,0,18,0,5}[pkg_rows[i]] : 7)
+                            (i<count-(page==APP_LIBRARY?3:1) ? (int[]){10,0,0,18,0,5,7,10,7}[pkg_rows[i]] : 7)
                       : page == QUICK    ? (int[]){3, 14, 6, 20, 17, 3, 18, 16, 16, 12, 7, 17}[i]
                       : page == CAMERA   ? 9
                       : page == BOOK     ? 1
@@ -2030,6 +2030,13 @@ static void selectitem(void) {
         else if(real && physical_key){
             int id=pkg_rows[sel];
             if(!pkg_installed(id))info(tr("Приложение недоступно"));
+#ifdef CTAPP_BUNDLE
+            else if (id>=SAMPLE_ID) {
+                int fd=cta_sample_fd(id-SAMPLE_ID);
+                if (fd<0) info(tr("Ошибка запуска"));
+                else { cta_open(fd); close(fd); }
+            }
+#endif
             else if(id!=PIPE_ID)client_start(id);
             else if(audio_pid)info(tr("Остановите музыку"));
             else launch_vm(2);
@@ -2050,7 +2057,7 @@ static void selectitem(void) {
     case APP_REMOVE:
         if(sel)back();
         else if(real && physical_key){
-            int ok=pkg_installed(pkg_selected) && !unlink(pkg_entry(pkg_selected));
+            int ok=pkg_installed(pkg_selected) && pkg_remove(pkg_selected);
             back();
             info(ok?tr("Удалено\nДанные сохранены"):tr("Не удалось удалить"));
         }

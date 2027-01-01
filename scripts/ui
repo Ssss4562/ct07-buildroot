@@ -6,3 +6,7 @@ CT07_ART=work/art.h python3 src/assets.py --if-needed
 opts=(-Os -std=gnu11 -Wall -Wextra -Iwork src/phone.c -s -ljpeg -lasound)
 gcc "${opts[@]}" -o work/preview
 work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc "${opts[@]}" -o work/ct07
+if [[ ${1:-} == --ota ]]; then
+    mkdir -p work/symlinux
+    work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc -DCTAPP_BUNDLE ctapp/bundle.S "${opts[@]}" -o work/symlinux/ct07-ota
+fi

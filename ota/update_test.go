@@ -105,6 +105,35 @@ func TestPackage(t *testing.T) {
 	if path == "" {
 		t.Skip("set SYM_TEST_OTA")
 	}
+	root := t.TempDir()
+	s := installation{root + "/usr", root + "/state"}
+	if err := os.Mkdir(s.base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	paths := applyTestPackage(t, s, path)
+	if runtime.GOARCH == "arm64" {
+		buf, err := exec.Command(s.usr+"/bin/ct07", "--preview", "o4UUUo").Output()
+		if err != nil || !bytes.HasPrefix(buf, []byte("P6")) {
+			t.Fatal("preview", err)
+		}
+		for _, tool := range []string{"fastfetch", "htop"} {
+			if err := exec.Command(s.usr+"/bin/"+tool, "--version").Run(); err != nil {
+				t.Fatal(tool, err)
+			}
+		}
+	}
+	if err := s.rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if _, e := os.Lstat(s.usr + "/" + p); !os.IsNotExist(e) {
+			t.Fatal(p)
+		}
+	}
+}
+
+func applyTestPackage(t *testing.T, s installation, path string) []string {
+	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -118,12 +147,7 @@ func TestPackage(t *testing.T) {
 	if err != nil || !hashOK(bytes.NewReader(body), m) {
 		t.Fatal("package")
 	}
-	root := t.TempDir()
-	s := installation{root + "/usr", root + "/state"}
-	if err = os.Mkdir(s.base, 0700); err != nil {
-		t.Fatal(err)
-	}
-	stage := root + "/stage"
+	stage := t.TempDir()
 	paths, err := unpack(bytes.NewReader(body), m, stage)
 	if err != nil {
 		t.Fatal(err)
@@ -135,23 +159,56 @@ func TestPackage(t *testing.T) {
 	if err = s.apply(stage, paths, build{m.Sequence, m.Version}); err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOARCH == "arm64" {
-		buf, err := exec.Command(s.usr+"/bin/ct07", "--preview", "o4UUUo").Output()
-		if err != nil || !bytes.HasPrefix(buf, []byte("P6")) {
-			t.Fatal("preview", err)
-		}
-		for _, tool := range []string{"fastfetch", "htop"} {
-			if err := exec.Command(s.usr+"/bin/"+tool, "--version").Run(); err != nil {
-				t.Fatal(tool, err)
-			}
-		}
+	return paths
+}
+
+// Verify a real in-place update with the previous package and its tool aliases.
+func TestSignedUpgrade(t *testing.T) {
+	previous, path := os.Getenv("SYM_PREVIOUS_OTA"), os.Getenv("SYM_TEST_OTA")
+	if previous == "" || path == "" {
+		t.Skip("set SYM_PREVIOUS_OTA and SYM_TEST_OTA")
 	}
-	if err = s.rollback(); err != nil {
+	root := t.TempDir()
+	s := installation{root + "/usr", root + "/state"}
+	if err := os.Mkdir(s.base, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range paths {
-		if _, e := os.Lstat(s.usr + "/" + p); !os.IsNotExist(e) {
-			t.Fatal(p)
+	original := applyTestPackage(t, s, previous)
+	old, err := s.current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]os.FileInfo{}
+	for _, p := range original {
+		st, e := os.Lstat(s.usr + "/" + p)
+		if e != nil {
+			t.Fatal(e)
+		}
+		files[p] = st
+	}
+	installed := applyTestPackage(t, s, path)
+	current, err := s.current()
+	if err != nil || current.Seq <= old.Seq {
+		t.Fatal(current, err)
+	}
+	t.Logf("%s -> %s (%d files)", old.Version, current.Version, len(installed))
+	if err := s.rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.current(); err != nil || got != old {
+		t.Fatal(got, err)
+	}
+	for p, want := range files {
+		st, e := os.Lstat(s.usr + "/" + p)
+		if e != nil || !os.SameFile(st, want) {
+			t.Fatalf("rollback mismatch: %s", p)
+		}
+	}
+	for _, p := range installed {
+		if _, ok := files[p]; !ok {
+			if _, err := os.Lstat(s.usr + "/" + p); !os.IsNotExist(err) {
+				t.Fatal(p)
+			}
 		}
 	}
 }
