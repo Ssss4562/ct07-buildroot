@@ -1,0 +1,42 @@
+CTAPP/2 DoomGeneric
+-- caps doom
+local game, help = 1, false
+local names = {"doom.wad", "doom2.wad"}
+local function line(y, text, color)
+  label(120, y, 0, color or 0xd5dfe6, text, true)
+end
+
+function frame(k)
+  if k == "l" then help = not help
+  elseif help then
+    if k == "o" then help = false end
+  elseif k == "U" or k == "D" or k == "L" or k == "R" then
+    game = 3 - game
+  elseif k == "o" then
+    doom(names[game])
+  end
+  screen(0x10151c, help and "Назад" or "Кнопки", help and "ОК" or "Старт")
+  rect(0, 0, 240, 4, 0xfe7339)
+  if help then
+    label(120, 33, 2, 0xffae6d, "Управление", true)
+    line(60, "Стрелки   Ход и поворот")
+    line(81, "ОК   Огонь / выбор")
+    line(102, "Зелёная   Действие")
+    line(123, "* и #   Шаг вбок")
+    line(144, "1–8   Оружие     9   Карта")
+    line(165, "0   Поворот экрана")
+    line(186, "Левая   Меню игры")
+    line(207, "Правая   Выход")
+    return
+  end
+  label(120, 40, 3, 0xffae6d, "DoomGeneric", true)
+  line(65, "Выберите свой IWAD")
+  for i, name in ipairs(names) do
+    local y = 81 + (i - 1) * 44
+    rect(12, y, 216, 39, i == game and 0x9e3b18 or 0x1e2b37)
+    if i == game then rect(12, y, 4, 39, 0xffb160) end
+    label(120, y + 26, 2, 0xffffff, name, true)
+  end
+  line(193, "E:/Downloads  или  F:/", 0xffae6d)
+  line(216, "Также C:/Downloads")
+end

@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+out=work/ctapp/CTApps-2
+mkdir -p "$out"
+install -m755 work/ct07 work/ctapp/ct07-app work/doom/ct07-doom ctapp/install-v2 "$out/"
+install -m644 ctapp/examples/{Doom,Buildroot}.ctapp ctapp/{AGENTS,README}.md work/doom/COPYING "$out/"
+sed -n '/^~~~lua$/,/^~~~$/p' ctapp/AGENTS.md | sed '1d;$d' >"$out/Monitor.ctapp"
+cd "$out"
+files=(ct07 ct07-app ct07-doom Doom.ctapp Buildroot.ctapp Monitor.ctapp COPYING)
+sha256sum "${files[@]}" >SHA256SUMS
+for f in *.ctapp;do tail -n +2 "$f" | luac5.4 -p -;done
+cd ..
+rm -f CTApps-2.zip
+zip -q CTApps-2.zip "${files[@]/#/CTApps-2/}" CTApps-2/{SHA256SUMS,install-v2,AGENTS.md,README.md}
+unzip -tq CTApps-2.zip

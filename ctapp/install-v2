@@ -1,0 +1,62 @@
+#!/bin/bash
+# Host side. Run from the extracted CTApps-2 directory on Linux.
+set -euo pipefail
+cd "$(dirname "$0")"
+sha256sum -c SHA256SUMS
+stage=$(adb shell 'set -e
+test -e /etc/ct07-buildroot
+test -e /run/system-ready
+test -e /run/persistent
+test -d /run/phone/Apps
+test -x /usr/bin/ct07-app
+test -f /usr/lib/libcurl.so.4
+grep -q "^0 " /run/call
+if test -f /ct07-system/.symlinux-ota/version; then
+    grep -qx "7 0.5.6" /ct07-system/.symlinux-ota/version
+fi
+if pidof ct07-app ct07-doom >/dev/null; then exit 1; fi
+mktemp -d /usr/bin/.cta2.XXXXXX' | tr -d '\r')
+if [[ ! $stage =~ ^/usr/bin/\.cta2\.[a-zA-Z0-9]{6}$ ]]; then
+    echo 'Проверьте ADB, версию SymLinux 0.5.6 и хранение на system. Завершите звонок и закройте CT Apps.' >&2
+    exit 1
+fi
+for file in ct07 ct07-app ct07-doom Doom.ctapp Buildroot.ctapp Monitor.ctapp COPYING SHA256SUMS; do
+    adb push "$file" "$stage/$file"
+done
+# Keep the previous UI and worker until the user can check the update.
+apply=$(cat <<'SH'
+set -e
+sha256sum -c SHA256SUMS
+chmod 755 ct07 ct07-app ct07-doom
+./ct07 --preview o >/dev/null
+test -e /run/system-ready
+grep -q "^0 " /run/call
+if pidof ct07-app ct07-doom >/dev/null; then exit 1; fi
+cp /usr/bin/ct07 previous-ui
+cp /usr/bin/ct07-app previous-app
+if test -f /usr/bin/ct07-doom; then cp /usr/bin/ct07-doom previous-doom; fi
+mkdir -p /usr/share/licenses/doomgeneric
+chmod 644 COPYING
+mv -f COPYING /usr/share/licenses/doomgeneric/COPYING
+for f in Doom.ctapp Buildroot.ctapp Monitor.ctapp; do
+    target=/run/phone/Apps/$f
+    if test -e "$target" || test -L "$target"; then
+        echo "Оставлен существующий $f"
+    else
+        tmp=$(mktemp /run/phone/Apps/.cta2.XXXXXX)
+        cat "$f" >"$tmp"
+        ln "$tmp" "$target"
+        unlink "$tmp"
+    fi
+done
+mv -f ct07-doom /usr/bin/ct07-doom
+mv -f ct07-app /usr/bin/ct07-app
+mv -f ct07 /usr/bin/ct07
+sync
+kill -USR1 $(pidof ct07)
+echo CTAPPS2_INSTALLED
+SH
+)
+adb shell "cd $stage || exit 1
+$apply" | tr -d '\r' | tee /dev/stderr | grep -x CTAPPS2_INSTALLED >/dev/null
+echo "Предыдущие файлы на телефоне сохранены в $stage"

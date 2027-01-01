@@ -1,0 +1,59 @@
+CTAPP/2 Buildroot
+-- caps rootfs console net sound
+local choices = {"Версия ядра", "Память", "Время работы", "Диски", "HTTPS", "Звук", "Терминал"}
+local row, data, first, pending = 1, {}, 1, false
+
+local function show(s)
+  if not s then data, first = {"Нет данных"}, 1; return end
+  data, first = {}, 1
+  for line in s:gmatch("[^\n\r]+") do
+    line = line:gsub("%s+", " "):gsub("[^ -~]", "?")
+    for pos = 1, #line, 22 do
+      data[#data + 1] = line:sub(pos, pos + 21)
+    end
+  end
+  if #data == 0 then data[1] = "Empty" end
+end
+
+function frame(k)
+  if pending then
+    pending = false
+    if k ~= "l" then
+      local body, code = https_get("https://example.com/")
+      if body then show("HTTP " .. code .. "\n" .. body:sub(1, 200))
+      else show("HTTPS " .. code) end
+    else data = {} end
+  elseif #data > 0 then
+    if k == "l" or k == "o" then data = {}
+    elseif k == "D" then first = math.max(1, math.min(#data - 8, first + 1))
+    elseif k == "U" then first = math.max(1, first - 1) end
+  elseif k == "U" then row = (row - 2) % #choices + 1
+  elseif k == "D" then row = row % #choices + 1
+  elseif k == "o" then
+    if row == 1 then show(readfile("/proc/version"))
+    elseif row == 2 then show(readfile("/proc/meminfo"))
+    elseif row == 3 then show(console("uptime"))
+    elseif row == 4 then show(console("df -h"))
+    elseif row == 5 then pending = true; after(50)
+    elseif row == 6 then beep(740, 145)
+    else terminal() end
+  end
+  if pending then
+    screen(0x0c1c25, "Назад", "")
+    label(120, 110, 1, 0x88f6d8, "GET example.com", true)
+  elseif #data == 0 then
+    screen(0x0c1c25, "", "Выбор")
+    for i, name in ipairs(choices) do
+      local y = 5 + (i - 1) * 33
+      if i == row then rect(5, y, 230, 31, 0x146052) end
+      label(14, y + 22, 1, 0x88f6d8, i)
+      label(39, y + 22, 1, 0xffffff, name)
+    end
+  else
+    screen(0x0c1c25, "Назад", "ОК")
+    label(9, 24, 1, 0x88f6d8, choices[row])
+    for i = first, math.min(#data, first + 8) do
+      label(9, 49 + (i - first) * 22, 0, 0xffffff, data[i])
+    end
+  end
+end

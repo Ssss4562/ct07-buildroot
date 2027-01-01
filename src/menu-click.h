@@ -12,17 +12,17 @@ static void dial_wave(int16_t *pcm, int index) {
         pcm[2*i] = pcm[2*i+1] = sample * envelope / 32;
     }
 }
-static void menu_click(char key) {
+static void click_play(char key,int hz,int ms) {
     const char *pad = "123456789*0#";
     const char *digit = (page == NUMBER || (page == EDITOR && editing == 3) ||
                          (page == DEVICE_ID && key == '#')) && key ? strchr(pad, key) : NULL;
     if (digit && click_pid > 0 && waitpid(click_pid, NULL, WNOHANG) == click_pid)
         click_pid = 0;
-    if (!real || !menu_sound || profile_muted() || sleeping || alerting || phone_state || tone_pid ||
+    if (!real || (!hz && !menu_sound) || profile_muted() || sleeping || alerting || phone_state || tone_pid ||
         click_pid || audio_pid || fm_pid || cam_pid || jpid || wired_headphones ||
-        (!digit && (tick - click_at < 140 || !strchr("UDLRolr", key))) || !access("/run/bt-pcm", F_OK))
+        (!digit && (tick - click_at < 140 || (!hz && !strchr("UDLRolr", key)))) || !access("/run/bt-pcm", F_OK))
         return;
-    if (!digit && !(page == MENU || page == QUICK || page == FILES || page == SETTINGS || page == SOUNDS ||
+    if (!hz && !digit && !(page == MENU || page == QUICK || page == FILES || page == SETTINGS || page == SOUNDS ||
           (page >= MSG && page <= NET) || panel_owner == page || symbol_page))
         return;
     click_at = tick;
@@ -44,17 +44,25 @@ static void menu_click(char key) {
                             40000)) {
         static const int wave[] = {0, 49,  90,  117,  127,  117,  90,  49,
                                    0, -49, -90, -117, -127, -117, -90, -49};
-        int16_t samples[6144] = {0};
-        if (digit)
+        static int16_t samples[2*480*40];
+        int frames=hz?ms*48:digit?3072:1536;
+        if (hz) {
+            for (int i=0;i<frames;i++) {
+                int env=i<240?i:frames-i<240?frames-i:240;
+                samples[2*i]=samples[2*i+1]=wave[(i*hz/3000)%16]*env/20;
+            }
+        } else if (digit)
             dial_wave(samples, digit-pad);
         else for (int i = 0; i < 960; i++) {
             int amp = i < 80 ? i * 11 : 960 - i;
             samples[i * 2] = samples[i * 2 + 1] = wave[(i / (key == 'o' ? 3 : 4)) % 16] * amp / 96;
         }
         snd_pcm_nonblock(pcm, 0);
-        if (snd_pcm_writei(pcm, samples, digit ? 3072 : 1536) > 0)
+        if (snd_pcm_writei(pcm, samples, frames) > 0)
             snd_pcm_drain(pcm);
     }
     snd_pcm_close(pcm);
     _exit(0);
 }
+static void menu_click(char key) { click_play(key,0,0); }
+static void cta_tone(int hz,int ms) { click_play(0,hz,ms); }

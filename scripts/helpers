@@ -6,6 +6,7 @@ cc=$o/host/bin/aarch64-linux-gcc
 "$cc" -Os -Wall -Wextra -I"$o/staging/usr/include/libxml2" -s src/fetch.c -lcurl -lxml2 -o work/fetch
 ./scripts/picture
 ./ctapp/build
+./ctapp/doom-build
 ./scripts/hardware
 "$cc" -Os -Wall -s camera/check.c -o work/seninf
 "$cc" -Os -Wall -s camera/trace.c -o work/camtrace

@@ -1,0 +1,73 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+kernel=${QEMU_KERNEL:-$HOME/trassir-re/kbuild/linux-6.6.70/arch/arm64/boot/Image}
+o=work/buildroot-2026.02.3/output
+out=work/ctapp
+stage=$(mktemp -d "$out/qemu.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+chmod 755 "$stage"
+mkdir -p "$stage/usr/bin" "$stage/run/internal/Downloads" "$stage/ct07-system"
+cp "$out/ct07-app" work/doom/ct07-doom "$stage/usr/bin/"
+cp ctapp/examples/*.ctapp "$stage/"
+sed -n '/^~~~lua$/,/^~~~$/p' ctapp/AGENTS.md | sed '1d;$d' >"$stage/Monitor.ctapp"
+"$o/host/bin/aarch64-linux-gcc" -Iwork -O0 -s ctapp/test-v2.c -ljpeg -lasound -o "$stage/test-v2"
+if [[ -n ${CTAPP_TEST_IWAD:-} ]]; then
+    cp "$CTAPP_TEST_IWAD" "$stage/run/internal/Downloads/doom.wad"
+    touch "$stage/iwad.test"
+fi
+cat >"$stage/clock.ctapp" <<'LUA'
+CTAPP/2 Clock
+-- caps timer
+function frame(k)
+  assert(not readfile("/proc/version"))
+  screen(0)
+  label(0,20,0,1,"clock")
+  after(50)
+end
+LUA
+cat >"$stage/limits.ctapp" <<'LUA'
+CTAPP/2 Limits
+-- caps rootfs console
+function frame(k)
+  screen(0)
+  assert(not readfile("/etc/passwd") and not console("uptime | cat"))
+  assert(console("id"):find("11017"))
+  for i=1,5 do assert(readfile("/proc/uptime")) end
+  local value, reason = readfile("/proc/uptime")
+  assert(not value and reason=="limit")
+  label(0,20,0,1,"limits")
+end
+LUA
+cat >"$stage/probe.ctapp" <<'LUA'
+CTAPP/2 Probe
+-- caps net sound
+function frame(k)
+  screen(0,"","")
+  assert(not io and not os and not require)
+  if k == "" then after(60); label(0,20,0,1,"ready")
+  elseif k == "t" then assert(beep(500,80)); label(0,20,0,1,"tick")
+  else
+    assert(not readfile("/etc/os-release") and not console("id") and not terminal())
+    assert(not doom("doom.wad") and not https_get("http://example.com/"))
+    label(0,20,0,1,"safe")
+  end
+end
+LUA
+cat >"$stage/start-test" <<'SH'
+#!/bin/sh
+export PATH=/bin:/usr/bin:/sbin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+/test-v2
+poweroff -f
+SH
+chmod +x "$stage/start-test"
+cat "$o/images/rootfs.cpio.gz" >"$out/v2.cpio.gz"
+(cd "$stage" && find . -print0 | cpio --null -o -H newc --owner 0:0 | gzip -1) >>"$out/v2.cpio.gz"
+timeout 70 qemu-system-aarch64 -machine virt -cpu cortex-a53 -m 512 -smp 2 -nographic -no-reboot \
+    -nic none -kernel "$kernel" -initrd "$out/v2.cpio.gz" \
+    -append 'console=ttyAMA0 rdinit=/start-test loglevel=4' >"$out/v2-qemu.log" 2>&1
+tail -16 "$out/v2-qemu.log"
+grep -q 'CTAPP2 PASS' "$out/v2-qemu.log"

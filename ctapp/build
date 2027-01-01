@@ -14,4 +14,4 @@ src=work/ctapp/$v/src
 cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
 "$cc" -std=gnu11 -Os -Wall -Wextra -s -I"$src" ctapp/run.c \
     "$src"/{lapi,lcode,lctype,ldebug,ldo,ldump,lfunc,lgc,llex,lmem,lobject,lopcodes,lparser,lstate,lstring,ltable,ltm,lundump,lvm,lzio,lauxlib,lbaselib,lmathlib,lstrlib,ltablib,lutf8lib}.c \
-    -lm -o work/ctapp/ct07-app
+    -lcurl -lm -o work/ctapp/ct07-app

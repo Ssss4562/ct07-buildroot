@@ -16,7 +16,8 @@
 #include "protocol.h"
 
 static char source[CTA_SIZE+1];
-static struct cta_frame frame;
+static struct cta_v2 packet;
+#define frame packet.basic
 static void budget(lua_State *L, lua_Debug *ar) {
     (void)ar;
     luaL_error(L, "instruction limit");
@@ -26,6 +27,7 @@ static int number(lua_State *L, int arg, int lo, int hi) {
     luaL_argcheck(L, v >= lo && v <= hi, arg, "out of range");
     return (int)v;
 }
+#include "services.h"
 static struct cta_item *item(lua_State *L) {
     if (frame.count >= CTA_MAX) luaL_error(L, "too many items");
     struct cta_item *i = &frame.item[frame.count++];
@@ -74,7 +76,7 @@ static void setup(lua_State *L) {
     lua_register(L,"rect",rect);
     lua_register(L,"label",label);
 }
-int main(void) {
+int main(int argc, char **argv) {
     struct stat st;
     struct rlimit mem = {16<<20,16<<20};
     signal(SIGALRM, SIG_DFL);
@@ -85,31 +87,45 @@ int main(void) {
     alarm(2);
     if (fstat(3,&st) || !S_ISREG(st.st_mode) || st.st_size < 10 || st.st_size > CTA_SIZE ||
         setrlimit(RLIMIT_AS,&mem) || prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)) return 1;
+    if (argc==2) {
+        caps=atoi(argv[1]);
+        if (caps<1 || caps>CTA_TIMER) return 2;
+        for (int i=1;i<=2;i++)
+            if (fcntl(i,F_GETFD)<0 && open("/dev/null",O_RDWR)!=i) return 2;
+        if (start_service()) return 2;
+    }
     if (!geteuid() && (chroot("/run/ct07-app-empty") || chdir("/") ||
                        setgroups(0,NULL) || setgid(11011) || setuid(11011))) return 1;
     if (pread(3,source,st.st_size,0) != st.st_size || memchr(source,0,st.st_size)) return 2;
     close(3);
     char *body = strchr(source,'\n');
-    if (!body || memcmp(source,"CTAPP/1 ",8) || body-source > 71) return 2;
+    if (!body || memcmp(source,caps?"CTAPP/2 ":"CTAPP/1 ",8) || (caps && cta_permissions(source)!=caps) || body-source > 71) return 2;
     *body++ = 0;
     source[strcspn(source,"\r")] = 0;
     if (!source[8]) return 2;
     lua_State *L = luaL_newstate();
     if (!L) return 3;
     setup(L);
+    if (caps) api2(L);
     lua_sethook(L,budget,LUA_MASKCOUNT,150000);
     if (luaL_loadbufferx(L,body,strlen(body),"ctapp","t") || lua_pcall(L,0,0,0)) return 3;
     char key[2] = {0};
-    do {
+    size_t bytes=caps?sizeof packet:sizeof frame;
+    for (;;) {
+        calls=online=0;
+        delay=-1;
         alarm(1);
-        memset(&frame,0,sizeof frame);
+        memset(&packet,0,sizeof packet);
         strcpy(frame.title,source+8);
         lua_sethook(L,budget,LUA_MASKCOUNT,150000);
         lua_getglobal(L,"frame");
         lua_pushstring(L,key);
         if (lua_pcall(L,1,0,0)) return 4;
-        if (send(0,&frame,sizeof frame,MSG_NOSIGNAL) != sizeof frame) return 5;
+        if (send(0,&packet,bytes,MSG_NOSIGNAL) != (ssize_t)bytes) return 5;
         alarm(0);
-    } while (recv(0,key,1,0)==1);
+        struct pollfd input={.fd=0,.events=POLLIN};
+        if (delay>0 && poll(&input,1,delay)==0) key[0]='t';
+        else if (recv(0,key,1,0)!=1) break;
+    }
     return 0;
 }

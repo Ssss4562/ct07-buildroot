@@ -934,6 +934,7 @@ static pid_t audio_pid;
 static void browse(int type);
 #include "winamp.h"
 #include "multitool.h"
+static int sleeping;
 #include "ctapp.h"
 #include "sms-notice.h"
 static void shell_screen(void);
@@ -3163,7 +3164,7 @@ int main(int argc, char **argv) {
         input[4].fd = (js_used == 5 && !js_left) ? -1 : js_pipe;
         input[5].fd = js_control;
         input[7].fd = shell_fd;
-        input[8].fd = cta_fd;
+        input[8].fd = (page==CT_APP && !sleeping && !phone_state && !alerting) ? cta_fd : -1;
         input[9].fd = chrome_fd;
         input[10].fd = vnc_fd;
         input[11].fd = client_fd;
@@ -3292,6 +3293,17 @@ int main(int argc, char **argv) {
                 char k = keycode(ev.code);
                 // Catch the physical press before deferred shortcuts consume it.
                 keypad_event(k, ev.value, sleeping);
+                if (page==CT_APP && cta_game && !sleeping && !phone_state && !alerting &&
+                    k && k!='e' && k!='r') {
+                    held=0;
+                    if (ev.value==1) {
+                        physical_key=1;
+                        press(k);
+                        physical_key=0;
+                        dirty=1;
+                    } else if (!ev.value) cta_game_key(k,1);
+                    continue;
+                }
                 if(left_due || ev.code==KEY_LEFTALT){
                     dirty=1;
                     if(left_event(ev.code,ev.value)){held=0;continue;}

@@ -5,7 +5,7 @@
 #include <sys/socket.h>
 #include <ctype.h>
 static int64_t boot_time;
-static int sleeping, booting;
+static int booting;
 static int live_md(void) {
     if (!real)
         return -1;

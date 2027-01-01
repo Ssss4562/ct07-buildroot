@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+out=work/doom
+mkdir -p "$out"
+rev=e257a09527062bfb986b6e5e0780839b6cbd5b71
+archive=$out/engine.tar.gz
+if ! test -s "$archive"; then
+    curl -fsSL --retry 3 "https://codeload.github.com/ozkl/doomgeneric/tar.gz/$rev" -o "$archive.part"
+    mv "$archive.part" "$archive"
+fi
+echo "26f8f60daa6c6e4d3c01e5eac9fb700d592dede803d13ac848154ff356b2a2e7  $archive" | sha256sum -c -
+tar -xzf "$archive" -C "$out" "doomgeneric-$rev/doomgeneric" "doomgeneric-$rev/LICENSE"
+src=$out/doomgeneric-$rev/doomgeneric
+cp "$src/../LICENSE" "$out/COPYING"
+cc=work/buildroot-2026.02.3/output/host/bin/aarch64-linux-gcc
+read -ra objects <<< "$(sed -n 's/^SRC_DOOM = //p' "$src/Makefile")"
+sources=()
+for obj in "${objects[@]}"; do
+    [[ "$obj" == doomgeneric_xlib.o ]] || sources+=("$src/${obj%.o}.c")
+done
+"$cc" -std=gnu11 -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 \
+    -I"$src" ctapp/doom.c "${sources[@]}" -Wl,--wrap=fopen -lm -o "$out/ct07-doom"
